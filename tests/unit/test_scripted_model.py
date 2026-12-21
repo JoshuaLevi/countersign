@@ -10,7 +10,7 @@ import pytest
 
 from countersign.scripted_model import (
     ASKS_YOU,
-    MAX_WAITS,
+    MAX_LOADS,
     Bill,
     Plan,
     PlanError,
@@ -75,7 +75,9 @@ def said(*pairs: tuple[str, dict[str, Any]]) -> str:
 DRAFTED = ("draft v2 --line CART-75:1", {"ok": True, "status": "drafted", "payment": PAY, "visit": "v2"})
 BLOCKED = (f"charge {PAY}", {"ok": False, "blocked_by": "openshell", "next": f"python3 desk.py ask {PAY} --note x"})
 ASKED = (f"ask {PAY} --note x", {"ok": True, "status": "waiting", "payment": PAY})
+QUEUED = (f"ask {PAY} --note x", {"ok": True, "status": "queued", "payment": PAY})
 WAITING = (f"wait {PAY}", {"ok": True, "status": "waiting", "payment": PAY})
+LOADING = (f"wait {PAY}", {"ok": True, "status": "approved_loading", "payment": PAY})
 APPROVED = (f"wait {PAY}", {"ok": True, "status": "approved", "payment": PAY})
 REFUSED = (f"wait {PAY}", {"ok": False, "status": "refused", "payment": PAY, "owner_says": "No."})
 CHARGED = (f"charge {PAY}", {"ok": True, "status": "charged", "payment": PAY})
@@ -103,23 +105,25 @@ def test_a_blocked_charge_is_put_before_the_owner_and_charged_after_the_yes() ->
     assert said(*start) == f"charge {PAY}"
     assert said(*start, BLOCKED) == f"ask {PAY} --note '{ASKS_YOU}'"
     assert said(*start, BLOCKED, ASKED) == f"wait {PAY}"
-    assert said(*start, BLOCKED, ASKED, WAITING) == f"wait {PAY}"
-    assert said(*start, BLOCKED, ASKED, WAITING, APPROVED) == f"charge {PAY}"
-    assert said(*start, BLOCKED, ASKED, WAITING, APPROVED, CHARGED) == "report"
+    assert said(*start, BLOCKED, ASKED, LOADING) == f"wait {PAY}"
+    assert said(*start, BLOCKED, ASKED, LOADING, APPROVED) == f"charge {PAY}"
+    assert said(*start, BLOCKED, ASKED, LOADING, APPROVED, CHARGED) == "report"
 
 
 def test_a_refusal_or_no_answer_ends_that_bill_and_the_day_goes_on() -> None:
     start = (today(opened("v2"), opened("v1")), *READ, DRAFTED, BLOCKED, ASKED)
     assert said(*start, REFUSED).startswith("no-charge v1")
-    assert said(*start, *([WAITING] * MAX_WAITS)).startswith("no-charge v1")
-    assert said(*start, *([WAITING] * (MAX_WAITS - 1))) == f"wait {PAY}"
+    assert said(*start, WAITING).startswith("no-charge v1")
+    assert said(*start[:-1], QUEUED).startswith("no-charge v1")
+    assert said(*start, *([LOADING] * MAX_LOADS)).startswith("no-charge v1")
+    assert said(*start, *([LOADING] * (MAX_LOADS - 1))) == f"wait {PAY}"
 
 
 def test_what_an_earlier_run_left_is_finished_first_come_first_served() -> None:
     approved = {"visit": "v2", "bill": "approved", "payment": PAY}
     assert said(today(approved), *READ) == f"charge {PAY}"
     waiting = {"visit": "v2", "bill": "waiting", "payment": PAY}
-    assert said(today(waiting), *READ) == f"wait {PAY}"
+    assert said(today(waiting), *READ) == "report"  # the owner's answer starts another run
     settled = [{"visit": "v1", "bill": "no charge"}, {"visit": "v2", "bill": "charged", "payment": PAY},
                {"visit": "v3", "bill": "refused", "payment": PAY}]  # fmt: skip
     assert said(today(*settled), *READ) == "report"

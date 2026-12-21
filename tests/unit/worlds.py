@@ -142,6 +142,7 @@ class FakeGateway:
         self.down = False
 
     def offer(self, rule: dict[str, Any], sandbox: str, chunk_id: str, note: str = "") -> None:
+        self._make_way(rule, sandbox, chunk_id)
         self.items.append(
             Proposal(
                 chunk_id=chunk_id, sandbox=sandbox, status="pending", rule_name=rule.get("name", "r"),
@@ -149,6 +150,19 @@ class FakeGateway:
                 security_notes="",
             )
         )  # fmt: skip
+
+    def _make_way(self, rule: dict[str, Any], sandbox: str, chunk_id: str) -> None:
+        """OpenShell 0.1.12 keeps one pending proposal per destination and program: the newest."""
+
+        def key(rule: dict[str, Any]) -> tuple[Any, ...]:
+            endpoint = (rule.get("endpoints") or [{}])[0]
+            binary = (rule.get("binaries") or [{}])[0]
+            return endpoint.get("host"), endpoint.get("port"), binary.get("path")
+
+        for older in self.items:
+            if (older.sandbox, older.status, key(older.rule)) == (sandbox, "pending", key(rule)):
+                self._decided(older.chunk_id, "rejected")
+                self.rejected.append((sandbox, older.chunk_id, f"superseded by chunk {chunk_id}"))
 
     def _up(self) -> None:
         if self.down:
@@ -237,11 +251,12 @@ class World:
         self.payments.known[charge.payment_id] = make_payment(charge, **overrides)
 
     def propose(
-        self, charge: Charge, sandbox: str = TENANT_A.sandbox, chunk_id: str = CHUNK, note: str = ""
+        self, charge: Charge, sandbox: str = TENANT_A.sandbox, chunk_id: str = CHUNK, note: str = "",
+        program: str = "/usr/bin/bash",
     ) -> dict[str, Any]:
         """Draft the charge at Stripe and ask the gateway for the route that would confirm it."""
         self.draft(charge)
-        rule = charge_rule(charge.payment_id)
+        rule = charge_rule(charge.payment_id, binaries=(program,))
         self.ask(rule, sandbox, chunk_id, note)
         return rule
 

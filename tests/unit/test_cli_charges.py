@@ -84,7 +84,8 @@ def test_the_device_of_another_customer_opens_nothing(
 def test_with_more_than_one_charge_waiting_the_chunk_has_to_be_named(terminal: Terminal) -> None:
     terminal.run("enroll-test-device", A)
     terminal.propose(make_charge())
-    terminal.propose(make_charge(FILTER, payment_id=OTHER_PAYMENT_ID, visit="2026-12-17"), chunk_id="chunk-2")
+    second = make_charge(FILTER, payment_id=OTHER_PAYMENT_ID, visit="2026-12-17")
+    terminal.propose(second, chunk_id="chunk-2", program="/usr/bin/curl")
     assert terminal.run("sign", A) == 1
     assert terminal.run("sign", A, "--chunk", "chunk-2") == 0
     assert [chunk for _, chunk, _ in terminal.gateway.approved] == ["chunk-2"]

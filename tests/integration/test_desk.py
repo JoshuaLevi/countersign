@@ -11,7 +11,7 @@ import pytest
 
 from tests.unit.factories import CARD_B, TENANT_A
 
-from .street import Street, open_street
+from .street import SANDBOX, Street, open_street
 
 pytestmark = pytest.mark.integration
 
@@ -170,6 +170,33 @@ def test_a_refusal_is_news_and_so_is_a_message_on_a_closed_visit(street: Street)
     assert street.run("news")["news"][-1] == "2026-12-19: message 2"
 
 
+def test_the_owner_gets_one_question_at_a_time_and_the_next_when_it_is_answered(street: Street) -> None:
+    first, second = asked(street, FILTER), street.run(*HEATER)["payment"]
+    queued = street.run("ask", second, "--note", "The heater works again.")
+    assert queued["status"] == "queued" and "2026-12-17" in queued["message"]
+    assert [v["bill"] for v in street.run("today")["visits"][1:3]] == ["waiting", "queued"]
+    assert not any("2026-12-17" in item or "2026-12-18" in item for item in street.run("news")["news"])
+    assert "2026-12-18  goes to the owner next, USD 385.00" in street.run("report")["lines"][2]
+    street.says_yes()
+    news = street.run("news")["news"]
+    assert "2026-12-17: approved" in news and "2026-12-18: drafted" in news
+    assert street.run("charge", first)["status"] == "charged"
+    assert street.run("ask", second, "--note", "The heater works again.")["status"] == "waiting"
+    street.says_yes()
+    assert street.run("charge", second)["status"] == "charged" and street.charged() == [6400, 38500]
+
+
+def test_a_request_that_openshell_replaced_is_not_a_refusal_by_the_owner(street: Street) -> None:
+    payment = asked(street)
+    replaced = street.gateway.items[-1]
+    street.ask(replaced.rule, SANDBOX, "chunk-other", "another request for the same destination")
+    street.gateway.reject(SANDBOX, "chunk-other", "not this one")
+    bill = visit(street, "2026-12-18")
+    assert (bill["bill"], "owner_says" in bill) == ("drafted", False)
+    assert street.run("wait", payment)["error"] == "not_asked"
+    assert street.run("ask", payment, "--note", "The heater works again.")["status"] == "waiting"
+
+
 def test_no_visit_is_billed_twice(street: Street) -> None:
     payment = street.run(*FILTER)["payment"]
     open_draft = street.run(*FILTER)
@@ -249,6 +276,29 @@ def test_an_unreachable_stripe_is_not_mistaken_for_a_block(street: Street) -> No
     file.write_text(json.dumps({**json.loads(file.read_text()), "stripe_url": "http://127.0.0.1:9"}))
     answer = street.run("today")
     assert answer["error"] == "no_connection" and "blocked_by" not in answer
+
+
+def test_an_answer_lost_while_a_route_closes_does_not_bill_twice(street: Street) -> None:
+    street.loses = ["GET", "POST"]
+    payment = street.run(*FILTER)["payment"]
+    assert street.loses == [] and [i.id for i in street.double.intents.values()] == [payment]
+    street.loses = ["GET"] * 2
+    assert visit(street, "2026-12-17")["bill"] == "drafted"
+
+
+def test_a_charge_whose_answer_was_lost_is_looked_up_and_never_repeated(street: Street) -> None:
+    payment = asked(street)
+    street.says_yes()
+    street.loses = ["POST"]
+    answer = street.run("charge", payment)
+    assert (answer["status"], answer["total"]) == ("charged", "USD 385.00")
+    assert street.sent.count(("POST", f"/v1/payment_intents/{payment}/confirm")) == 1 and street.charged() == [38500]
+
+
+def test_waiting_once_is_enough_because_the_answer_starts_the_next_run(street: Street) -> None:
+    waiting = street.run("wait", asked(street))
+    assert waiting["status"] == "waiting" and "next" not in waiting
+    assert "started again when the owner answers" in waiting["message"]
 
 
 def test_a_missing_or_damaged_home_file_is_a_clear_error(street: Street) -> None:

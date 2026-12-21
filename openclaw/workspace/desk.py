@@ -30,6 +30,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -45,11 +46,14 @@ VISIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 PAYMENT = re.compile(r"^pi_[A-Za-z0-9]{10,64}$")
 LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.5)?)$")
 HTTP_TIMEOUT_SECONDS = 30
+RETRY_PAUSES = (0.5, 1.5)  # OpenShell drops open connections while it loads a changed policy
 WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_GRACE_SECONDS = 8, 50, 10
 MOST_TEXT, MOST_NOTE, MOST_PAYMENTS = 300, 200, 99
 MOST_REFUSALS = 2
-WAKES_FOR = ("open", "approved", "refused")
+QUEUE_PATIENCE_SECONDS = 6  # an answer within the owner's own limits comes this fast
+WAKES_FOR = ("open", "drafted", "approved", "refused")
 RUN = "python3 desk.py"
+GO_ON = "Go on with the next visit; you are started again when the owner answers."
 
 
 class Problem(Exception):
@@ -88,6 +92,18 @@ def remember(section: str, name: str, value: str) -> None:
 
 
 # Talking to Stripe and to OpenShell
+
+
+def patiently(attempt: Callable[[], tuple[int, Any]]) -> tuple[int, Any]:
+    """Again after a lost connection. Only for requests that may safely arrive twice."""
+    for pause in RETRY_PAUSES:
+        try:
+            return attempt()
+        except Problem as problem:
+            if problem.answer["error"] != "no_connection":
+                raise
+            time.sleep(pause)
+    return attempt()
 
 
 def http(method: str, url: str, body: bytes | None, headers: dict[str, str], timeout: float) -> tuple[int, Any]:
@@ -132,18 +148,20 @@ def accepted(status: int, doc: Any) -> Any:
 def payments_of(home: dict[str, str]) -> list[dict[str, Any]]:
     """Every payment on this home's card, newest first."""
     query = urllib.parse.urlencode({"customer": home["customer"], "limit": MOST_PAYMENTS})
-    return accepted(*stripe(home, "GET", f"{PAYMENTS}?{query}"))["data"]
+    return accepted(*patiently(lambda: stripe(home, "GET", f"{PAYMENTS}?{query}")))["data"]
 
 
 def decision(chunk: str, seconds: int = 1) -> tuple[str, str]:
     """What the owner decided about one request, and the reason of a refusal."""
     url = f"{ADVISOR_URL}/v1/proposals/{chunk}/wait?timeout={seconds}"
-    status, doc = http("GET", url, None, {}, seconds + WAIT_GRACE_SECONDS)
+    status, doc = patiently(lambda: http("GET", url, None, {}, seconds + WAIT_GRACE_SECONDS))
     state = doc.get("status")
     if state == "approved":
         return ("approved" if doc.get("policy_reloaded") else "approved_loading"), ""
     if state == "rejected":
-        return "refused", doc.get("rejection_reason") or ""
+        reason = doc.get("rejection_reason") or ""
+        # OpenShell drops a request itself when a newer one comes in. That is not the owner's no.
+        return ("unknown", "") if reason.startswith("superseded by") else ("refused", reason)
     return ("waiting" if state == "pending" or status in (408, 504) else "unknown"), ""
 
 
@@ -227,9 +245,10 @@ def bill_of(visit: str, payments: list[dict[str, Any]], notebook: dict[str, dict
     state, reason = decision(chunk) if chunk else ("unknown", "")
     if not drafted or state == "refused":
         return {**shown(visit, "refused", latest), "owner_says": reason, **paperwork(visit)}
-    steps = {"waiting": "wait", "approved_loading": "wait"}
-    bill = "drafted" if state == "unknown" else "approved" if state.startswith("approved") else "waiting"
-    return {**shown(visit, bill, latest), "next": f"{RUN} {steps.get(state, 'charge')} {latest['id']}"}
+    if state == "waiting":
+        return shown(visit, "waiting", latest)
+    step = "wait" if state == "approved_loading" else "charge"
+    return {**shown(visit, "drafted" if state == "unknown" else "approved", latest), "next": f"{RUN} {step} {latest['id']}"}
 
 
 def shown(visit: str, bill: str, payment: dict[str, Any]) -> dict[str, Any]:
@@ -237,12 +256,20 @@ def shown(visit: str, bill: str, payment: dict[str, Any]) -> dict[str, Any]:
     return {"visit": visit, "bill": bill, "payment": payment["id"], "total": total}
 
 
+def in_line(bills: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The owner gets one question at a time, so while one waits the other bills are queued."""
+    if not any(bill["bill"] == "waiting" for bill in bills):
+        return bills
+    queued = {"bill": "queued", "next": "nothing now; it goes to the owner after the bill that is waiting"}
+    return [{**bill, **queued} if bill["bill"] == "drafted" else bill for bill in bills]
+
+
 def cmd_today(_: argparse.Namespace) -> dict[str, Any]:
     home = load_home()
     payments, notebook = payments_of(home), load_notebook()
     return {
         "ok": True, "company": home["company"], "home": home["home"], "card": home["card"],
-        "visits": [bill_of(visit, payments, notebook) for visit in visit_names()],
+        "visits": in_line([bill_of(visit, payments, notebook) for visit in visit_names()]),
     }  # fmt: skip
 
 
@@ -302,7 +329,8 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
         "payment_method": home["payment_method"], "description": why,
         "metadata[visit]": visit, "metadata[items]": items,
     }  # fmt: skip
-    payment = accepted(*stripe(home, "POST", PAYMENTS, form))
+    # The guard gives the same bill the same idempotency key, so sending it twice makes one draft.
+    payment = accepted(*patiently(lambda: stripe(home, "POST", PAYMENTS, form)))
     return {
         "ok": True, "status": "drafted", "payment": payment["id"], "visit": visit,
         "total": money(total, home["currency"]),
@@ -324,7 +352,7 @@ def cmd_no_charge(args: argparse.Namespace) -> dict[str, Any]:
 def own_payment(home: dict[str, str], payment: str) -> dict[str, Any]:
     if not PAYMENT.match(payment):
         raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
-    return accepted(*stripe(home, "GET", f"{PAYMENTS}/{payment}"))
+    return accepted(*patiently(lambda: stripe(home, "GET", f"{PAYMENTS}/{payment}")))
 
 
 def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
@@ -335,9 +363,14 @@ def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
     try:
         doc = accepted(*stripe(home, "POST", path, {"off_session": "true"}))
     except Problem as problem:
-        if problem.answer["error"] != "policy_denied":
+        if problem.answer["error"] == "policy_denied":
+            return why_blocked(home, args.payment)
+        if problem.answer["error"] != "no_connection":
             raise
-        return why_blocked(home, args.payment)
+        # Never send a charge twice: Stripe knows whether it went through.
+        doc = own_payment(home, args.payment)
+        if doc["status"] != "succeeded":
+            raise
     if doc.get("status") != "succeeded":
         raise Problem("not_charged", f"Stripe did not charge the card: {doc.get('status')}")
     total = money(doc["amount_received"], doc["currency"])
@@ -354,8 +387,10 @@ def why_blocked(home: dict[str, str], payment: str) -> dict[str, Any]:
         return {**blocked, "reason": "canceled", "message": "The owner refused this bill. It can never be charged."}
     chunk = load_notebook()["asked"].get(payment)
     state = decision(chunk)[0] if chunk else "unknown"
-    if state in ("waiting", "approved_loading"):
-        return {**blocked, "message": "The owner's answer is not in yet.", "next": f"{RUN} wait {payment}"}
+    if state == "approved_loading":
+        return {**blocked, "message": "The owner said yes; the route is not open yet.", "next": f"{RUN} wait {payment}"}
+    if state == "waiting":
+        return {**blocked, "message": f"The owner was asked and has not answered yet. {GO_ON}"}
     return {
         **blocked,
         "message": "Not allowed: the owner of the card has not said yes to this charge.",
@@ -363,9 +398,26 @@ def why_blocked(home: dict[str, str], payment: str) -> dict[str, Any]:
     }
 
 
+def still_waiting(home: dict[str, str], payment: str) -> str:
+    """The visit whose bill the owner is looking at now, or nothing when they can be asked."""
+    asked = load_notebook()["asked"]
+    for other in payments_of(home):
+        chunk = asked.get(other["id"])
+        if other["id"] == payment or other["status"] != "requires_confirmation" or not chunk:
+            continue
+        if decision(chunk, QUEUE_PATIENCE_SECONDS)[0] == "waiting":
+            return str((other.get("metadata") or {}).get("visit"))
+    return ""
+
+
 def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
     home, note = load_home(), plain(args.note, MOST_NOTE, "--note")
     payment = own_payment(home, args.payment)["id"]
+    # OpenShell keeps one request per destination: a second one would push the first off the phone.
+    first = still_waiting(home, payment)
+    if first:
+        message = f"The owner has not answered the bill of visit {first} yet. This one goes next. {GO_ON}"
+        return {"ok": True, "status": "queued", "payment": payment, "message": message}
     target = urllib.parse.urlsplit(home["stripe_url"])
     name = f"charge_{payment[-12:].lower()}"
     # The narrowest rule that lets this one charge through: one method, one exact path.
@@ -402,8 +454,10 @@ def cmd_wait(args: argparse.Namespace) -> dict[str, Any]:
         return {**answer, "ok": False, "error": "refused", "owner_says": reason, "next": advice}
     if state == "unknown":
         raise Problem("not_asked", f"OpenShell does not know this request; ask again about {args.payment}")
-    message = "No answer yet. The owner can still answer later; the next run picks it up."
-    return {**answer, "message": message, "next": f"{RUN} wait {args.payment}"}
+    if state == "approved_loading":
+        message = "The owner said yes. OpenShell is opening the route for this one charge."
+        return {**answer, "message": message, "next": f"{RUN} wait {args.payment}"}
+    return {**answer, "message": f"No answer yet. {GO_ON}"}
 
 
 # The report
@@ -416,6 +470,7 @@ def report_line(bill: dict[str, Any]) -> str:
         "open": lambda: "open: nobody has decided about this bill yet",
         "drafted": lambda: f"drafted, not asked yet, {bill['total']} ({bill['payment']})",
         "waiting": lambda: f"waiting for the owner, {bill['total']} ({bill['payment']})",
+        "queued": lambda: f"goes to the owner next, {bill['total']} ({bill['payment']})",
         "approved": lambda: f"approved, not charged yet, {bill['total']} ({bill['payment']})",
         "refused": lambda: f"refused by the owner, {bill['total']}: {bill['owner_says'] or 'no reason given'}",
     }[bill["bill"]]

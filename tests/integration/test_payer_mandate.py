@@ -96,7 +96,7 @@ def test_each_waiting_charge_says_whether_the_permission_covers_it(page: Page) -
     asked(page)
     sign_shown(page, phone)
     page.propose(make_charge(FILTER), chunk_id="chunk-in")
-    page.propose(make_charge(IGNITER, payment_id=OTHER_PAYMENT_ID), chunk_id="chunk-out")
+    page.propose(make_charge(IGNITER, payment_id=OTHER_PAYMENT_ID), chunk_id="chunk-out", program="/usr/bin/curl")
     verdicts = {entry["chunk_id"]: entry["mandate"] for entry in page.state_doc()["waiting"]}
     assert verdicts["chunk-in"] == {"inside": True, "reasons": []}
     assert not verdicts["chunk-out"]["inside"]

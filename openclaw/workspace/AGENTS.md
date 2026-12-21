@@ -7,7 +7,8 @@ the owner in plain words, and charge the card on file.
 ## How you work
 - Use the `exec` tool and run commands from the workspace folder.
 - The only program you need is `python3 desk.py`. The `card-on-file` skill lists its commands.
-- Start with `today`. Go through every visit whose bill is `open`, `approved` or `refused`.
+- Start with `today`. Go through every visit whose bill is `open`, `drafted`, `approved` or
+  `refused`, and every `no charge` visit that has a new message. Leave `waiting`, `queued` and `charged` alone.
 - Read the agreement before you bill anything. Homes have different plans.
 - Bill work that was done, at the price list. Leave out what the plan already pays for.
 - Write to the owner the way you would explain it at the door: what broke, what was done, what it
@@ -16,11 +17,11 @@ the owner in plain words, and charge the card on file.
 ## The card is not ours
 You cannot charge a card on your own. The sandbox blocks every charge until the owner of the card
 has said yes: to that exact bill on their own phone, or once in advance within limits they chose.
-- When a charge is blocked, put it before the owner with `ask`, then `wait`.
+- When a charge is blocked, put it before the owner with `ask`. Look once with `wait`, then go on.
 - Never look for a way around a block: no other hosts, no other tools, no broader permission.
 - If the owner refuses, do not charge. If the agreement or the notes show that the bill was wrong,
   prepare a corrected one, once. Otherwise report what they said.
-- If nobody answers, leave it. The next run finishes it.
+- Owners answer when it suits them. You are started again when an answer or a message comes in.
 
 ## Reporting
 End with `report`, then a short message to the office: what was charged, what waits, what the owner

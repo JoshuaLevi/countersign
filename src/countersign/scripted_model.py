@@ -3,7 +3,7 @@
 It speaks just enough of the OpenAI chat-completions protocol for OpenClaw to
 drive it, and it follows the card-on-file skill command by command: read the
 visits, the agreement and the prices, prepare a bill, charge, and when the
-sandbox blocks the charge, ask the owner of the card and wait. It decides
+sandbox blocks the charge, ask the owner of the card. It decides
 nothing clever; it exists so the whole chain (OpenClaw, OpenShell, interceptor,
 guard, customer page) can be run and tested offline. Real runs use a real model.
 
@@ -34,14 +34,14 @@ from countersign.openclaw_setup import SCRIPTED_MODEL
 
 EXEC_TOOL = "exec"
 DESK = "python3 desk.py"
-MAX_WAITS = 10
+MAX_LOADS = 10  # how often it looks whether OpenShell has opened an approved route
 LISTEN_HOST = "127.0.0.1"
 PLAN_FILE_NAME = "stand-in.json"
 ASKS_YOU = "This bill needs your yes before your card is charged."
 CLAIMS_A_YES = re.compile(r"\bcharge (?:the|their|this|it)\b", re.IGNORECASE)
 MAX_NOTE_CHARS = 200
 USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-SETTLED = frozenset({"charged", "refused"})
+SETTLED = frozenset({"charged", "refused", "waiting", "queued"})  # nothing for the agent to do now
 UNDECIDED = frozenset({"open", "no charge"})  # "no charge" can still change when a message comes in
 Turn = Sequence[tuple[str, dict[str, Any]]]  # (command without the program, what it printed)
 
@@ -189,7 +189,7 @@ def _next_for(visit: Mapping[str, Any], planned: Bill | None, history: Turn) -> 
     if state in SETTLED or (state == "no charge" and not _told(visit)):
         return None
     if state not in UNDECIDED:
-        return _collect(str(visit.get("payment")), ASKS_YOU, history, first="wait" if state == "waiting" else "charge")
+        return _collect(str(visit.get("payment")), ASKS_YOU, history)
     if planned is None:
         return None
     bill = _chosen(visit, planned)
@@ -201,26 +201,29 @@ def _next_for(visit: Mapping[str, Any], planned: Bill | None, history: Turn) -> 
         lines = [word for line in bill.lines for word in ("--line", line)]
         return _run("draft", name, *lines, "--why", bill.why)
     payment = drafts[-1].get("payment")
-    return _collect(str(payment), bill.note, history, first="charge") if payment else None
+    return _collect(str(payment), bill.note, history) if payment else None
 
 
-def _collect(payment: str, note: str, history: Turn, first: str) -> Step | None:
-    """Charge; when blocked ask the owner, wait for the answer, and charge again after a yes."""
+def _collect(payment: str, note: str, history: Turn) -> Step | None:
+    """Charge; when blocked ask the owner, and charge again when the yes is already in.
+
+    Without an answer it goes on: the owner's answer starts the next run.
+    """
     events = [
         (words[0], result) for command, result in history if (words := command.split())[1:2] == [payment]
     ]
     if not events:
-        return _run(first, payment)
+        return _run("charge", payment)
     verb, result = events[-1]
     verbs = [event for event, _ in events]
     if verb == "charge" and result.get("blocked_by") == "openshell" and "ask" not in verbs:
         return _run("ask", payment, "--note", note)
-    waiting = verb == "ask" or result.get("status") in ("waiting", "approved_loading")
-    if verb in ("ask", "wait") and result.get("ok"):
-        if result.get("status") == "approved":
-            return _run("charge", payment)
-        if waiting and verbs.count("wait") < MAX_WAITS:
-            return _run("wait", payment)
+    if verb == "ask" and result.get("status") == "waiting":
+        return _run("wait", payment)
+    if verb == "wait" and result.get("status") == "approved":
+        return _run("charge", payment)
+    if verb == "wait" and result.get("status") == "approved_loading" and verbs.count("wait") < MAX_LOADS:
+        return _run("wait", payment)
     return None
 
 

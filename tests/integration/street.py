@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,7 @@ class Street(Desk):
         self.advisor = ""
         self.refused: list[str] = []
         self.sent: list[tuple[str, str]] = []
+        self.loses: list[str] = []  # methods whose next answer never reaches the sandbox
 
     # what the sandbox's network does
 
@@ -167,6 +169,21 @@ def furnish(folder: Path, stripe_url: str) -> Path:
     return layout.workspace
 
 
+def _lossy(server: ThreadingHTTPServer, held: list[Street]) -> ThreadingHTTPServer:
+    """OpenShell drops open connections when it loads a policy: Stripe did it, nobody heard."""
+
+    class Lossy(server.RequestHandlerClass):  # type: ignore[name-defined, misc]
+        def _send(self, response: Response) -> None:
+            if held[0].loses[:1] == [self.command]:
+                held[0].loses.pop(0)
+                self.close_connection = True
+                return
+            super()._send(response)
+
+    server.RequestHandlerClass = Lossy
+    return server
+
+
 @contextmanager
 def open_street(folder: Path) -> Iterator[Street]:
     double = StripeDouble([KEY], clock=NOW.timestamp)
@@ -183,7 +200,7 @@ def open_street(folder: Path) -> Iterator[Street]:
     size = 65536
     with (
         serving(make_server(("127.0.0.1", 0), build_router(double), max_body_bytes=size)) as stripe_url,
-        serving(make_server(("127.0.0.1", 0), gate, max_body_bytes=size)) as gate_url,
+        serving(_lossy(make_server(("127.0.0.1", 0), gate, max_body_bytes=size), held)) as gate_url,
         serving(make_server(("127.0.0.1", 0), advisor, max_body_bytes=size)) as advisor_url,
     ):
         street = Street(folder / "state", gate_url, stripe_url, double, furnish(folder, gate_url))

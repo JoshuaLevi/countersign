@@ -24,9 +24,12 @@ The first `charge` is normally refused with `"blocked_by": "openshell"`. That is
 Stripe: the owner has not said yes yet.
 
 5. `python3 desk.py ask pi_... --note 'one plain sentence for the owner'` puts the exact bill on the
-   owner's phone.
-6. `python3 desk.py wait pi_...` waits a few seconds for the answer.
-   - `waiting` or `approved_loading`: run it again, up to 10 times, then go on with the next visit.
+   owner's phone. The owner gets one question at a time: `queued` means another bill has to be
+   answered first. Go on; you are started again when it is.
+6. `python3 desk.py wait pi_...` shows whether the answer is already in.
+   - `waiting`: go on with the next visit. The owner may answer hours later; you are started again
+     when they do.
+   - `approved_loading`: run it again in a moment.
    - `approved`: run `python3 desk.py charge pi_...` again, once.
    - `refused`: do not charge. Read `owner_says`.
 7. `python3 desk.py report --note 'remark for the office'` ends the run.

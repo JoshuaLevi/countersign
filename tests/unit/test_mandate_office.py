@@ -141,7 +141,7 @@ def test_the_clerk_asks_the_gateway_only_for_charges_that_fit(desk: Office) -> N
     desk.propose(make_charge(FILTER))
     assert desk.office.approve_inside(TENANT_A) == () and desk.gateway.approved == []
     desk.in_force()
-    desk.propose(make_charge(IGNITER, payment_id=OTHER_PAYMENT_ID), chunk_id="chunk-2")
+    desk.propose(make_charge(IGNITER, payment_id=OTHER_PAYMENT_ID), chunk_id="chunk-2", program="/usr/bin/curl")
     (approved,) = desk.office.approve_inside(TENANT_A)
     assert desk.gateway.approved == [(TENANT_A.sandbox, CHUNK, TOKEN)]
     assert (approved.chunk_id, approved.payment_id, approved.policy_version) == (CHUNK, PAYMENT_ID, 7)
