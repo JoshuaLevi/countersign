@@ -31,6 +31,14 @@ done
 eval "$(cs show "$T" | sed 's/^/T_/')"
 SUPPLIER_HOST="$T_SUPPLIER_HOST"
 SUPPLIER_PORT="$T_SUPPLIER_PORT"
+# Another customer of the same shop, as "ACCOUNT TITLE" (empty when there is only one).
+OTHER="$(cd "$ROOT" && "$PY" -c 'import json, sys
+for tenant in json.load(open("countersign.json"))["tenants"]:
+    if tenant["name"] != sys.argv[1]:
+        print(tenant["account"], tenant["title"])
+        break' "$T")"
+OTHER_ACCOUNT="${OTHER%% *}"
+OTHER_TITLE="${OTHER#* }"
 
 PAUSE="${COUNTERSIGN_DEMO_PAUSE:-2}"
 WIDTH="${COUNTERSIGN_DEMO_WIDTH:-100}"
@@ -230,6 +238,12 @@ shown "openshell logs $SANDBOX --source sandbox --since 3m | grep 'HTTP:POST.*DE
 lines "$RED" "$(openshell logs "$SANDBOX" --source sandbox --since 3m -n 400 2>&1 | grep 'HTTP:POST.*DENIED' | tail -1 | sed -E 's/^\[[0-9.]+\] //; s/ \[http_event_kind.*//')"
 shown "countersign pending $T"
 lines "" "$(cs pending "$T")"
+if [ -n "$OTHER_ACCOUNT" ]; then
+  told "The same sandbox asks for a quote on another customer's account ($OTHER_TITLE):"
+  shown "openshell sandbox exec $SANDBOX -- python3 -c '... POST /accounts/$OTHER_ACCOUNT/quotes ...'"
+  lines "$RED" "$(from_sandbox "$SANDBOX" "/accounts/$OTHER_ACCOUNT/quotes" \
+    '{"items":[{"sku":"TP-0500","quantity":1}],"delivery_address":"x","reference":"x"}' | sed -E 's/,"layer".*//')"
+fi
 
 scene "3. The shop runs the gateway. It tries to approve the order itself."
 shown "openshell rule approve $SANDBOX --chunk-id $CHUNK"
