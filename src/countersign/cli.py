@@ -1,7 +1,7 @@
 """Command line for the host, for tests and for the scripted demo.
 
 Set up, once:
-    countersign stripe-setup --key-file FILE | --offline   a test card for every customer
+    countersign stripe-setup --key-file FILE | --offline [--fresh]   a test card for every customer
     countersign guard-setup [--address IP]   certificate and gateway key for the guard
     countersign gateway-block add|remove|only|check   our part of the gateway's configuration
     countersign preflight            check every condition the promise rests on
@@ -10,6 +10,7 @@ Per customer:
     countersign provision TENANT     create the customer's sandbox in OpenShell
     countersign teardown TENANT      remove it again
     countersign openclaw-setup TENANT [--models ID..]   an OpenClaw agent for this customer
+    countersign openclaw-jobs TENANT [--every 5m] | --off   start the agent daily, and on news
     countersign openclaw-note TENANT VISIT TEXT | --clear   a message on a visit
     countersign link TENANT [--invite] [--base URL]   the customer's page link
     countersign devices TENANT       the customer's signing devices
@@ -18,6 +19,7 @@ Per customer:
 
 Without a phone (software test device):
     countersign enroll-test-device TENANT
+    countersign sandboxes TENANT     the customer's running sandboxes
     countersign pending TENANT       what is waiting for the customer
     countersign sign TENANT          sign it and approve
     countersign reject TENANT CHUNK REASON

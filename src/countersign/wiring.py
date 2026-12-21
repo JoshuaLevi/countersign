@@ -93,6 +93,11 @@ def devices(settings: Settings) -> Devices:
     return Devices(payer_keys(settings), payer_ledger(settings), now_utc)
 
 
+def roster(settings: Settings, gateway: GatewayClient) -> GatewayScope:
+    """Which running sandboxes belong to which customer."""
+    return GatewayScope(settings, gateway)
+
+
 def approvals(settings: Settings, gateway: GatewayClient) -> ApprovalService:
     return ApprovalService(
         settings=settings,
@@ -101,7 +106,7 @@ def approvals(settings: Settings, gateway: GatewayClient) -> ApprovalService:
         keys=payer_keys(settings),
         signatures=signatures(settings),
         ledger=payer_ledger(settings),
-        sandboxes_of=GatewayScope(settings, gateway).sandboxes_of,
+        sandboxes_of=roster(settings, gateway).sandboxes_of,
         clock=now_utc,
     )
 

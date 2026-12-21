@@ -121,6 +121,14 @@ def test_each_customer_has_its_own_port(tmp_path: Path) -> None:
     assert [gateway_port(settings, tenant) for tenant in settings.tenants] == [18801, 18802]
 
 
+def test_a_hosted_model_may_think_briefly_and_still_has_room_to_answer(tmp_path: Path) -> None:
+    doc = config(tmp_path, models=("vendor/model",))
+    (hosted,) = doc["models"]["providers"]["relay"]["models"]
+    (stand_in,) = doc["models"]["providers"]["scripted"]["models"]
+    assert (hosted["reasoning"], stand_in["reasoning"]) == (True, False)
+    assert hosted["maxTokens"] >= 8192 and doc["agents"]["defaults"]["thinkingDefault"] == "low"
+
+
 def test_models_are_only_reachable_through_local_endpoints(tmp_path: Path) -> None:
     providers = config(tmp_path)["models"]["providers"]
     assert set(providers) == {"relay", "scripted"}

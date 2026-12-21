@@ -16,11 +16,13 @@ from countersign.cards import CardStore
 from countersign.gateway import GatewayAddress
 from countersign.guard.trust import GatewayTrust, load_trust
 from countersign.signing_base import b64url_encode
+from countersign.storage import MandateStore
 from countersign.stripe.keys import load_key, save_key
 
 from .commands import cards_on_file, run, write_settings
 from .factories import CARD_A, TENANT_A
 from .test_stripe_setup import CardDesk
+from .worlds import World
 
 pytestmark = pytest.mark.unit
 
@@ -53,8 +55,22 @@ def test_stripe_setup_keeps_the_key_and_shows_only_the_cards(
     assert load_key(tmp_path / "state") == KEY and KEY not in shown
     assert f"{TENANT_A.name}: Visa ending 4242, USD" in shown
     first = CardStore(tmp_path / "state").card(TENANT_A.name)
-    assert run(config, "stripe-setup", "--key-file", str(source), "--fresh") == 0
+    assert run(config, "stripe-setup", "--fresh") == 0  # the key is on file already
     assert CardStore(tmp_path / "state").card(TENANT_A.name) != first
+
+
+def test_a_new_card_ends_the_standing_permission_that_was_signed_for_the_old_one(
+    config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(wiring, "stripe_client", lambda settings: CardDesk())
+    save_key(tmp_path / "state", KEY)
+    store = MandateStore(tmp_path / "state" / "mandates")
+    world = World(tmp_path / "state")
+    world.allow_in_advance()
+    assert run(config, "stripe-setup") == 0 and store.signed(TENANT_A.name) is not None
+    assert run(config, "stripe-setup", "--fresh") == 0 and store.signed(TENANT_A.name) is None
+    assert "standing permission withdrawn" in capsys.readouterr().out
+    assert "mandate_withdrawn" in (tmp_path / "state" / wiring.PAYER_LEDGER_NAME).read_text()
 
 
 def test_the_offline_set_up_goes_with_offline_settings_only(

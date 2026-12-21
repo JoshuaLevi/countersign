@@ -18,6 +18,7 @@ from countersign.guard.trust import fetch_trust
 from countersign.moments import now_utc
 from countersign.provision import DEFAULT_IMAGE, OpenShell, provision, teardown
 from countersign.registration import GuardEndpoint, is_registered, render_block, strip_block
+from countersign.storage import MandateStore
 from countersign.stripe.keys import (
     OFFLINE_PREFIX,
     KeyFileError,
@@ -40,13 +41,35 @@ def _offline_key(settings: Settings) -> str:
     return key if key.startswith(OFFLINE_PREFIX) else new_offline_key()
 
 
+def _stripe_key(settings: Settings, key_file: Path | None) -> str:
+    """From the file when one is given; otherwise the key an earlier set-up stored."""
+    if key_file is not None:
+        return read_key_file(key_file)
+    try:
+        key = load_key(settings.state_dir)
+    except KeyFileError:
+        key = OFFLINE_PREFIX
+    if key.startswith(OFFLINE_PREFIX):
+        raise CliError("give --key-file: a file with a line STRIPE_TEST_KEY=...")
+    return key
+
+
+def _end_permissions(settings: Settings) -> None:
+    """A standing permission is for one card. With a new card on file it covers nothing."""
+    store = MandateStore(settings.state_dir / "mandates")
+    for tenant in settings.tenants:
+        mandate_id = store.withdraw(tenant.name)
+        if mandate_id is not None:
+            record = {"tenant": tenant.name, "mandate_id": mandate_id}
+            wiring.payer_ledger(settings).append("mandate_withdrawn", record)
+            print(f"  {tenant.name}: standing permission withdrawn, it was for the previous card")
+
+
 def cmd_stripe_setup(settings: Settings, args: argparse.Namespace) -> int:
     offline = bool(settings.processor.local_url)
     if args.offline != offline:
         raise CliError("--offline goes with settings that name a local stand-in, and the other way around")
-    if not offline and args.key_file is None:
-        raise CliError("give --key-file: a file with a line STRIPE_TEST_KEY=...")
-    save_key(settings.state_dir, _offline_key(settings) if offline else read_key_file(args.key_file))
+    save_key(settings.state_dir, _offline_key(settings) if offline else _stripe_key(settings, args.key_file))
     store = CardStore(settings.state_dir)
     if offline:
         cards = make_offline_cards(settings, store, args.currency, fresh=args.fresh)
@@ -56,6 +79,8 @@ def cmd_stripe_setup(settings: Settings, args: argparse.Namespace) -> int:
     print(f"{'offline stand-in' if offline else 'Stripe test mode'}: key on file (not shown)")
     for card in cards:
         print(f"  {card.tenant}: {card.label}, {card.currency.upper()}")
+    if args.fresh:
+        _end_permissions(settings)
     return 0
 
 

@@ -57,7 +57,8 @@ TOKEN_BYTES = 32
 LOCAL_ENDPOINT_KEY = "local-endpoint-not-a-secret"
 MODEL_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,120}$")
 CONTEXT_WINDOW_TOKENS = 128000
-MAX_OUTPUT_TOKENS = 4096
+MAX_OUTPUT_TOKENS = 8192  # a model that thinks first needs room left for the answer
+THINKING = "low"
 PRIVATE_FILE_MODE = 0o600
 PRIVATE_DIR_MODE = 0o700
 
@@ -131,7 +132,7 @@ def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) 
             raise SetupError(f"{model!r} is not a model id like vendor/model-name")
     providers = {SCRIPTED_PROVIDER: _local_provider(runtime.scripted_port, (SCRIPTED_MODEL,))}
     if runtime.models:
-        providers[RELAY_PROVIDER] = _local_provider(runtime.relay_port, runtime.models)
+        providers[RELAY_PROVIDER] = _local_provider(runtime.relay_port, runtime.models, thinks=True)
     return {
         "gateway": {
             "mode": "local",
@@ -142,6 +143,7 @@ def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) 
         "agents": {
             "defaults": {
                 "model": {"primary": runtime.primary_model},
+                "thinkingDefault": THINKING,
                 "workspace": str(layout.workspace),
                 "sandbox": {
                     "mode": "all",
@@ -180,12 +182,12 @@ def _plugin(tenant: Tenant, runtime: Runtime) -> dict[str, Any]:
     }
 
 
-def _local_provider(port: int, model_ids: Sequence[str]) -> dict[str, Any]:
+def _local_provider(port: int, model_ids: Sequence[str], *, thinks: bool = False) -> dict[str, Any]:
     """A model endpoint on this machine; its 'key' is a fixed dummy, not a secret."""
     free = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
     models = [
         {
-            "id": model, "name": model, "reasoning": False, "input": ["text"], "cost": free,
+            "id": model, "name": model, "reasoning": thinks, "input": ["text"], "cost": free,
             "contextWindow": CONTEXT_WINDOW_TOKENS, "maxTokens": MAX_OUTPUT_TOKENS,
         }
         for model in model_ids

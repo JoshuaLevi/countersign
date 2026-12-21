@@ -169,7 +169,15 @@ def test_the_agent_starts_every_morning_and_when_there_is_news(
     assert "python3 desk.py news" in Path(value(watch, "--trigger-script")).read_text()
     for job in (morning, watch):
         assert (value(job, "--session"), value(job, "--message")) == ("isolated", "Do today's billing.")
-        assert "--no-deliver" in job and value(job, "--tools") == "exec"
+        # Without "read" OpenClaw leaves the skill out of the prompt.
+        assert "--no-deliver" in job and value(job, "--tools") == "exec,read"
+
+
+def test_the_automations_can_be_switched_off(host: Path, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    openclaw = Jobs([{"id": "old-1", "name": "morning"}, {"id": "old-2", "name": "desk-watch"}])
+    monkeypatch.setattr(cli_openclaw.subprocess, "run", openclaw)
+    assert run("openclaw-jobs", HOME, "--off") == 0
+    assert [call[1:] for call in openclaw.calls] == [["list", "--json"], ["rm", "old-1"], ["rm", "old-2"]]
 
 
 def test_a_gateway_that_is_not_running_is_said_so(

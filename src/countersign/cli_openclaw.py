@@ -128,9 +128,13 @@ def cmd_openclaw_jobs(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
     for job in _jobs_named(tenant.name, (MORNING_JOB, WATCH_JOB)):
         _openclaw(tenant.name, "cron", "rm", job)
-    # Every run starts with an empty session and may only run commands, in the sandbox.
+    if args.off:
+        print(f"{tenant.title}: the agent only starts when somebody starts it")
+        return 0
+    # Every run starts with an empty session. It may run commands in the sandbox and read files
+    # there; without "read" OpenClaw leaves the skill out of the prompt.
     shared = (
-        "--session", "isolated", "--message", TASK, "--tools", "exec", "--no-deliver",
+        "--session", "isolated", "--message", TASK, "--tools", "exec,read", "--no-deliver",
         "--timeout-seconds", str(RUN_SECONDS), *(("--model", args.model) if args.model else ()),
     )  # fmt: skip
     zone = ("--tz", args.tz) if args.tz else ()
@@ -174,6 +178,7 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     jobs.add_argument("--every", default=WATCH_EVERY, help="how often to look for news, for example 2m")
     jobs.add_argument("--tz", default="", help="time zone of the morning run, for example America/New_York")
     jobs.add_argument("--model", default="", help="model for these runs, for example scripted/scripted-1")
+    jobs.add_argument("--off", action="store_true", help="remove both automations")
     jobs.set_defaults(handler=cmd_openclaw_jobs)
     note = commands.add_parser("openclaw-note", help="a message on a visit, as the office would forward it")
     note.add_argument("tenant")

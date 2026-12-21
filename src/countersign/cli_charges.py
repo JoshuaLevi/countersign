@@ -102,11 +102,20 @@ def cmd_link(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sandboxes(settings: Settings, args: argparse.Namespace) -> int:
+    for name in wiring.roster(settings, gateway_client()).sandboxes_of(tenant_named(settings, args.tenant)):
+        print(name)
+    return 0
+
+
 def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     enroll = commands.add_parser("enroll-test-device", help="put a software key on file as a customer's device")
     enroll.add_argument("tenant")
     enroll.add_argument("--label", default="software test device")
     enroll.set_defaults(handler=cmd_enroll_test_device)
+    sandboxes = commands.add_parser("sandboxes", help="a customer's running sandboxes")
+    sandboxes.add_argument("tenant")
+    sandboxes.set_defaults(handler=cmd_sandboxes)
     pending = commands.add_parser("pending", help="what is waiting for a customer")
     pending.add_argument("tenant")
     pending.add_argument("--json", action="store_true")

@@ -53,6 +53,7 @@ def terminal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Terminal:
         monkeypatch.setattr(module, "gateway_client", lambda: world.gateway)
     monkeypatch.setattr(wiring, "approvals", lambda settings, gateway: world.service)
     monkeypatch.setattr(wiring, "mandate_office", lambda settings, gateway: world.office)
+    monkeypatch.setattr(wiring, "roster", lambda settings, gateway: world)
     monkeypatch.setattr(wiring, "devices", lambda s: Devices(world.keys, wiring.payer_ledger(s), world.clock))
     return world
 
@@ -148,3 +149,10 @@ def test_amounts_that_are_not_amounts_are_refused(
 ) -> None:
     assert terminal.run("mandate", "draft", A, f"--most={amount}", "--monthly", "250") == 1
     assert "error:" in capsys.readouterr().err
+
+
+def test_scripts_can_ask_which_sandboxes_a_customer_has(
+    terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert terminal.run("sandboxes", A) == 0
+    assert capsys.readouterr().out.split() == list(terminal.sandboxes_of(TENANT_A))
