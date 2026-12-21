@@ -1,0 +1,322 @@
+#!/usr/bin/env node
+// Plays the customer on the payer page, in a separate headless Chrome.
+//
+// The page and the passkey protocol are the real ones. The customer's device is
+// not: Chrome's "virtual authenticator" stands in for the secure chip, so the
+// whole signing path can be tested without anyone touching a fingerprint
+// reader. Nothing here reaches the browser you use yourself.
+//
+//   node scripts/browser.mjs --profile DIR --url URL [--shots DIR] [--label NAME] [--phone] ACTION...
+//
+// Actions run in order:
+//   setup-passkey          set this device up with a passkey (the URL must be a set-up link)
+//   setup-browser-key      set it up with a key kept in the browser instead
+//   wait-order[=SECONDS]   wait until an order is waiting for a signature
+//   sign-order             press "Sign for ..." on the first order; it must be accepted
+//   sign-order-fails       press it; the signature must NOT go through
+//   refuse-order=REASON    refuse the first order
+//   sign-mandate | sign-mandate-fails | decline-mandate | withdraw-mandate
+//   stranger               the device stops recognising the person
+//   owner                  the device recognises the person again
+//   wait-text=TEXT         wait until the page shows TEXT
+//   shot=NAME              save NAME.png under --shots
+//
+// Needs Node 22 or newer and Google Chrome (set CHROME_BINARY to point elsewhere).
+
+import { spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const CHROME = process.env.CHROME_BINARY || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const UI_WAIT_SECONDS = 30;
+const ORDER_WAIT_SECONDS = 180;
+const POLL_MS = 250;
+const PHONE = { width: 430, height: 932, deviceScaleFactor: 2, mobile: true };
+const DESKTOP = { width: 900, height: 1100, deviceScaleFactor: 2, mobile: false };
+const AUTHENTICATOR = {
+  protocol: "ctap2",
+  transport: "internal",
+  hasResidentKey: true,
+  hasUserVerification: true,
+  isUserVerified: true,
+  automaticPresenceSimulation: true,
+};
+
+function parseArguments(argv) {
+  const options = { profile: "", url: "", shots: "", label: "", phone: false, actions: [] };
+  for (let index = 0; index < argv.length; index += 1) {
+    const word = argv[index];
+    if (word === "--phone") options.phone = true;
+    else if (["--profile", "--url", "--shots", "--label"].includes(word)) options[word.slice(2)] = argv[(index += 1)] || "";
+    else if (word.startsWith("--")) throw new Error(`unknown option ${word}`);
+    else options.actions.push(word);
+  }
+  if (!options.profile || !options.url) throw new Error("--profile DIR and --url URL are required");
+  return options;
+}
+
+// --- Chrome and its debugging connection -------------------------------------
+
+function startChrome(profile) {
+  const flags = [
+    "--headless=new",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profile}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-extensions",
+    "about:blank",
+  ];
+  const child = spawn(CHROME, flags, { stdio: ["ignore", "ignore", "pipe"] });
+  const endpoint = new Promise((resolveEndpoint, reject) => {
+    let seen = "";
+    child.stderr.on("data", (chunk) => {
+      seen += chunk;
+      const match = seen.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (match) resolveEndpoint(match[1]);
+    });
+    child.on("exit", (code) => reject(new Error(`Chrome exited early (code ${code})`)));
+    child.on("error", (error) => reject(new Error(`cannot start Chrome at ${CHROME}: ${error.message}`)));
+  });
+  return { child, endpoint };
+}
+
+class Connection {
+  constructor(socket) {
+    this.socket = socket;
+    this.nextId = 1;
+    this.waiting = new Map();
+    this.problems = [];
+    socket.addEventListener("message", (event) => this.receive(JSON.parse(event.data)));
+  }
+
+  static open(url) {
+    return new Promise((resolveOpen, reject) => {
+      const socket = new WebSocket(url);
+      socket.addEventListener("open", () => resolveOpen(new Connection(socket)));
+      socket.addEventListener("error", () => reject(new Error(`cannot connect to ${url}`)));
+    });
+  }
+
+  receive(message) {
+    if (message.id && this.waiting.has(message.id)) {
+      const { resolveCall, reject } = this.waiting.get(message.id);
+      this.waiting.delete(message.id);
+      if (message.error) reject(new Error(message.error.message));
+      else resolveCall(message.result);
+      return;
+    }
+    // Remember what went wrong inside the page; a clean run has none of these.
+    if (message.method === "Runtime.exceptionThrown") {
+      this.problems.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+    } else if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
+      this.problems.push(message.params.entry.text);
+    }
+  }
+
+  send(method, params = {}) {
+    const id = this.nextId;
+    this.nextId += 1;
+    return new Promise((resolveCall, reject) => {
+      this.waiting.set(id, { resolveCall, reject });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+}
+
+async function pageConnection(browserEndpoint) {
+  const port = new URL(browserEndpoint).port;
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const page = targets.find((target) => target.type === "page");
+  if (!page) throw new Error("Chrome opened no page");
+  return Connection.open(page.webSocketDebuggerUrl);
+}
+
+// --- talking to the page --------------------------------------------------------
+
+async function evaluate(cdp, expression, gesture = false) {
+  const reply = await cdp.send("Runtime.evaluate", {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+    userGesture: gesture,
+  });
+  if (reply.exceptionDetails) {
+    throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
+  }
+  return reply.result.value;
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function waitFor(cdp, expression, what, seconds = UI_WAIT_SECONDS) {
+  const deadline = Date.now() + seconds * 1000;
+  while (Date.now() < deadline) {
+    const value = await evaluate(cdp, expression);
+    if (value) return value;
+    await sleep(POLL_MS);
+  }
+  const notice = await evaluate(cdp, `document.getElementById("notice")?.textContent || ""`);
+  throw new Error(`timed out after ${seconds}s waiting for ${what}${notice ? ` (page says: ${notice})` : ""}`);
+}
+
+const quote = (text) => JSON.stringify(text);
+const click = (cdp, selector) => evaluate(cdp, `document.querySelector(${quote(selector)}).click()`, true);
+const present = (selector) => `Boolean(document.querySelector(${quote(selector)}))`;
+
+// Press a button, then wait for the page's verdict: a green or a red notice.
+async function pressAndRead(cdp, selector, what) {
+  await waitFor(cdp, present(`${selector}:not([disabled])`), what);
+  await evaluate(cdp, `document.getElementById("notice").hidden = true`);
+  await click(cdp, selector);
+  const verdict = `(() => {
+    const notice = document.getElementById("notice");
+    if (notice.hidden || !notice.textContent) return null;
+    return { good: notice.classList.contains("notice--good"), text: notice.textContent };
+  })()`;
+  return waitFor(cdp, verdict, `an answer after ${what}`);
+}
+
+async function expectGood(cdp, selector, what) {
+  const verdict = await pressAndRead(cdp, selector, what);
+  if (!verdict.good) throw new Error(`the page refused: ${verdict.text}`);
+  return verdict.text;
+}
+
+async function expectBad(cdp, selector, what) {
+  const verdict = await pressAndRead(cdp, selector, what);
+  if (verdict.good) throw new Error(`it went through, but it should not have: ${verdict.text}`);
+  return `refused as expected: ${verdict.text}`;
+}
+
+async function setUp(cdp, means, label) {
+  const button = `form.setup button[data-means="${means}"]`;
+  await waitFor(cdp, present(button), `the set-up form with a "${means}" button`);
+  if (label) {
+    await evaluate(cdp, `document.querySelector("form.setup input[name=label]").value = ${quote(label)}`);
+  }
+  return expectGood(cdp, button, "setting up this device");
+}
+
+async function refuse(cdp, reason) {
+  await waitFor(cdp, present("#orders .slip .button--refuse"), "an order to refuse");
+  await click(cdp, "#orders .slip .button--refuse");
+  await waitFor(cdp, present("#orders .refusal textarea"), "the reason field");
+  await evaluate(cdp, `document.querySelector("#orders .refusal textarea").value = ${quote(reason)}`);
+  return expectGood(cdp, "#orders .refusal button[type=submit]", "sending the refusal");
+}
+
+async function screenshot(cdp, directory, name) {
+  if (!directory) throw new Error("shot needs --shots DIR");
+  const { cssContentSize: size } = await cdp.send("Page.getLayoutMetrics");
+  const clip = { x: 0, y: 0, width: size.width, height: size.height, scale: 1 };
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true });
+  mkdirSync(directory, { recursive: true });
+  const file = join(directory, `${name}.png`);
+  writeFileSync(file, Buffer.from(data, "base64"));
+  return file;
+}
+
+// --- the stand-in device --------------------------------------------------------------
+
+async function addAuthenticator(cdp, storeFile) {
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: AUTHENTICATOR });
+  // Chrome forgets a virtual device when it closes; put its passkeys back.
+  if (existsSync(storeFile)) {
+    for (const credential of JSON.parse(readFileSync(storeFile, "utf8"))) {
+      await cdp.send("WebAuthn.addCredential", { authenticatorId, credential });
+    }
+  }
+  return authenticatorId;
+}
+
+async function saveAuthenticator(cdp, authenticatorId, storeFile) {
+  const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
+  writeFileSync(storeFile, JSON.stringify(credentials), { mode: 0o600 });
+  chmodSync(storeFile, 0o600);
+}
+
+// --- actions ------------------------------------------------------------------------------
+
+async function perform(cdp, action, context) {
+  const [name, value = ""] = action.split(/=(.*)/s);
+  const recognise = (isUserVerified) =>
+    cdp.send("WebAuthn.setUserVerified", { authenticatorId: context.authenticatorId, isUserVerified });
+  switch (name) {
+    case "setup-passkey":
+      return setUp(cdp, "passkey", context.label);
+    case "setup-browser-key":
+      return setUp(cdp, "browser key", context.label);
+    case "wait-order":
+      await waitFor(cdp, present("#orders .slip"), "an order", Number(value) || ORDER_WAIT_SECONDS);
+      return evaluate(cdp, `document.querySelector("#orders .slip .total__amount").textContent`);
+    case "sign-order":
+      return expectGood(cdp, "#orders .slip .button--sign", "signing the order");
+    case "sign-order-fails":
+      return expectBad(cdp, "#orders .slip .button--sign", "signing the order");
+    case "refuse-order":
+      return refuse(cdp, value || "This is not what we agreed");
+    case "sign-mandate":
+      return expectGood(cdp, "#mandate .permit--draft .button--sign", "signing the standing permission");
+    case "sign-mandate-fails":
+      return expectBad(cdp, "#mandate .permit--draft .button--sign", "signing the standing permission");
+    case "decline-mandate":
+      return expectGood(cdp, "#mandate .permit--draft .button--quiet", "declining the standing permission");
+    case "withdraw-mandate":
+      return expectGood(cdp, "#mandate .permit--active .button--quiet", "withdrawing the standing permission");
+    case "stranger":
+      await recognise(false);
+      return "the device no longer recognises the person";
+    case "owner":
+      await recognise(true);
+      return "the device recognises the person again";
+    case "wait-text":
+      await waitFor(cdp, `document.body.innerText.includes(${quote(value)})`, `the text "${value}"`);
+      return "shown";
+    case "shot":
+      return screenshot(cdp, context.shots, value || "page");
+    default:
+      throw new Error(`unknown action ${name}`);
+  }
+}
+
+async function run(options) {
+  const profile = resolve(options.profile);
+  mkdirSync(profile, { recursive: true });
+  const storeFile = join(profile, "virtual-passkeys.json");
+  const chrome = startChrome(profile);
+  let failed = false;
+  try {
+    const cdp = await pageConnection(await chrome.endpoint);
+    await Promise.all(["Page.enable", "Runtime.enable", "Log.enable"].map((method) => cdp.send(method)));
+    await cdp.send("Emulation.setDeviceMetricsOverride", options.phone ? PHONE : DESKTOP);
+    const authenticatorId = await addAuthenticator(cdp, storeFile);
+    await cdp.send("Page.navigate", { url: options.url });
+    await waitFor(cdp, `document.getElementById("job")?.textContent.trim().length > 1`, "the page to load");
+    const context = { authenticatorId, shots: options.shots, label: options.label };
+    for (const action of options.actions) {
+      try {
+        console.log(`ok    ${action}: ${await perform(cdp, action, context)}`);
+      } catch (error) {
+        console.log(`FAIL  ${action}: ${error.message}`);
+        failed = true;
+        break;
+      }
+    }
+    await saveAuthenticator(cdp, authenticatorId, storeFile);
+    for (const problem of cdp.problems) console.log(`page error: ${problem}`);
+    failed = failed || cdp.problems.length > 0;
+    await cdp.send("Browser.close").catch(() => {});
+  } finally {
+    chrome.child.kill();
+  }
+  return failed ? 1 : 0;
+}
+
+try {
+  process.exitCode = await run(parseArguments(process.argv.slice(2)));
+} catch (error) {
+  console.error(`browser.mjs: ${error.message}`);
+  process.exitCode = 2;
+}
