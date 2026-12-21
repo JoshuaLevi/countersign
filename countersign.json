@@ -1,0 +1,33 @@
+{
+  "state_dir": "state",
+  "shop": "Harbor Garage",
+  "payer_port": 18991,
+  "statement_ttl_seconds": 600,
+  "quote_ttl_seconds": 1800,
+  "route_ttl_seconds": 120,
+  "agent_binaries": [
+    "/usr/bin/bash",
+    "/usr/bin/curl",
+    "/usr/local/bin/python3",
+    "/usr/local/bin/python3.13"
+  ],
+  "supplier": {
+    "host": "host.docker.internal",
+    "port": 18990,
+    "local_url": "http://127.0.0.1:18990"
+  },
+  "tenants": [
+    {
+      "name": "customer-a",
+      "sandbox": "job-a",
+      "account": "acct-a",
+      "title": "Job 1001 - 2015 Toyota Corolla"
+    },
+    {
+      "name": "customer-b",
+      "sandbox": "job-b",
+      "account": "acct-b",
+      "title": "Job 1002 - 2017 Honda Civic"
+    }
+  ]
+}

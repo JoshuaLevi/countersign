@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f4f1ea">
+  <title>Countersign</title>
+  <link rel="stylesheet" href="/static/page.css">
+</head>
+<body>
+  <main class="sheet">
+    <header class="masthead">
+      <p class="masthead__shop" id="shop">&nbsp;</p>
+      <h1 class="masthead__job" id="job">&nbsp;</h1>
+      <p class="masthead__rule">Nothing is bought for this job without your signature from this device.</p>
+    </header>
+
+    <section class="device" id="device" aria-live="polite"></section>
+
+    <p class="notice" id="notice" role="status" hidden></p>
+
+    <section id="mandate" aria-label="Standing permission"></section>
+
+    <section id="orders" aria-label="Orders waiting for your signature"></section>
+
+    <section id="blocked" aria-label="Requests that were blocked"></section>
+
+    <section class="log" id="log" aria-label="What you decided" hidden>
+      <h2 class="log__title">Your decisions</h2>
+      <ol class="log__list" id="log-list"></ol>
+    </section>
+
+    <footer class="colophon">
+      <p>Your signature is checked by the gateway that controls the shop's AI agent, not by the agent and not by the shop's staff.</p>
+    </footer>
+  </main>
+  <script src="/static/passkey.js"></script>
+  <script src="/static/mandate.js"></script>
+  <script src="/static/page.js"></script>
+</body>
+</html>

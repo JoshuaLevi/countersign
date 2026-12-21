@@ -1,0 +1,611 @@
+/* Payer page. One job: let a customer read an order like a paper slip and sign it. */
+
+:root {
+  --paper: #f4f1ea;
+  --slip: #fffdf8;
+  --ink: #17130f;
+  --ink-soft: #5d554b;
+  --rule: #cfc7b8;
+  --go: #0d5f38;
+  --go-ink: #ffffff;
+  --stop: #9b1c1c;
+  --stop-tint: #f7e9e6;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --gap: 1rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem/1.45 var(--sans);
+}
+
+.sheet {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.1rem max(2.5rem, env(safe-area-inset-bottom));
+}
+
+/* Masthead */
+
+.masthead {
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--ink);
+}
+
+.masthead__shop {
+  margin: 0;
+  font: 600 0.8rem/1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.masthead__job {
+  margin: 0.35rem 0 0.5rem;
+  font-size: 1.55rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.masthead__rule {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+
+/* Signing device */
+
+.device {
+  margin: var(--gap) 0;
+  font-size: 0.9rem;
+}
+
+.device__line {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.device__line strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.device__how {
+  color: var(--ink-soft);
+}
+
+.device__line + .setup {
+  margin-top: 0.8rem;
+}
+
+.setup button + button {
+  margin-top: 0.6rem;
+}
+
+.setup {
+  padding: 1rem;
+  border: 2px solid var(--ink);
+  background: var(--slip);
+}
+
+.setup h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+}
+
+.setup p {
+  margin: 0 0 0.8rem;
+  color: var(--ink-soft);
+}
+
+.field {
+  display: block;
+  margin-bottom: 0.8rem;
+}
+
+.field span {
+  display: block;
+  margin-bottom: 0.25rem;
+  font: 600 0.75rem/1.2 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.field textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+/* Notices */
+
+.notice {
+  margin: var(--gap) 0;
+  padding: 0.75rem 0.9rem;
+  border-left: 4px solid var(--ink);
+  background: var(--slip);
+  overflow-wrap: anywhere;
+}
+
+.notice--good {
+  border-left-color: var(--go);
+}
+
+.notice--bad {
+  border-left-color: var(--stop);
+  background: var(--stop-tint);
+}
+
+.empty {
+  margin: 2rem 0;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* The order slip */
+
+.slip {
+  position: relative;
+  margin: var(--gap) 0 1.5rem;
+  padding: 1.1rem 1rem 1rem;
+  border: 1.5px solid var(--ink);
+  background: var(--slip);
+}
+
+.slip::before {
+  /* torn edge of a receipt */
+  position: absolute;
+  top: -7px;
+  left: -1.5px;
+  right: -1.5px;
+  height: 7px;
+  background:
+    linear-gradient(135deg, var(--paper) 50%, transparent 50%) 0 0 / 10px 7px repeat-x,
+    linear-gradient(225deg, var(--paper) 50%, transparent 50%) 0 0 / 10px 7px repeat-x,
+    var(--ink);
+  content: "";
+}
+
+.slip__kicker {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.6rem;
+  font: 600 0.72rem/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.slip__supplier {
+  margin: 0 0 0.8rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px dashed var(--rule);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.line__name {
+  overflow-wrap: anywhere;
+}
+
+.line__qty {
+  font-weight: 700;
+}
+
+.line__qty--large {
+  padding: 0 0.3rem;
+  background: var(--stop);
+  color: #fff;
+}
+
+.line__amount,
+.total__amount {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.line__sku {
+  grid-column: 1 / -1;
+  color: var(--ink-soft);
+  font: 0.78rem/1.2 var(--mono);
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0.7rem 0 0.9rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 2px solid var(--ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.total__amount {
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 0.9rem;
+  margin: 0 0 0.9rem;
+}
+
+.facts dt {
+  color: var(--ink-soft);
+  font: 600 0.72rem/1.6 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts .mono {
+  font: 0.82rem/1.5 var(--mono);
+}
+
+.claim {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--rule);
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.claim b {
+  display: block;
+  margin-bottom: 0.15rem;
+  color: var(--ink);
+  font: 600 0.7rem/1.3 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Buttons */
+
+.actions {
+  display: grid;
+  gap: 0.6rem;
+}
+
+button {
+  min-height: 3.1rem;
+  padding: 0.7rem 1rem;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 1rem/1.2 var(--sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--go);
+  outline-offset: 2px;
+}
+
+button[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button--sign {
+  border-color: var(--go);
+  background: var(--go);
+  color: var(--go-ink);
+  font-size: 1.1rem;
+}
+
+.button--refuse {
+  border-color: var(--stop);
+  color: var(--stop);
+}
+
+.button--quiet {
+  min-height: 2.6rem;
+  border-width: 1.5px;
+  font-weight: 500;
+}
+
+.refusal {
+  margin-top: 0.9rem;
+}
+
+/* Blocked requests */
+
+.blocked {
+  margin: var(--gap) 0;
+  padding: 0.85rem 0.9rem;
+  border: 1.5px solid var(--stop);
+  background: var(--stop-tint);
+}
+
+.blocked h2 {
+  margin: 0 0 0.3rem;
+  color: var(--stop);
+  font: 700 0.75rem/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.blocked p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.blocked .blocked__detail {
+  margin-top: 0.5rem;
+  color: var(--ink-soft);
+  font: 0.78rem/1.4 var(--mono);
+}
+
+/* Standing permission */
+
+.permit {
+  margin: var(--gap) 0;
+  padding: 0.95rem 0.9rem 1rem;
+  border: 1.5px solid var(--ink);
+  background: var(--slip);
+}
+
+.permit--active {
+  border-color: var(--go);
+}
+
+.permit--over {
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+
+.permit__kicker {
+  margin: 0 0 0.5rem;
+  font: 700 0.72rem/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.permit--active .permit__kicker {
+  color: var(--go);
+}
+
+.permit__lead {
+  margin: 0 0 0.7rem;
+  font-size: 1.02rem;
+}
+
+.permit__left {
+  margin: 0 0 0.6rem;
+  color: var(--ink-soft);
+}
+
+.permit__left strong {
+  color: var(--ink);
+  font: 700 1.35rem/1.2 var(--mono);
+}
+
+.permit__terms {
+  margin: 0 0 0.8rem;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.permit__terms li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.permit__note {
+  margin: 0 0 0.8rem;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.permit__boundary {
+  margin: 0 0 1rem;
+  font-size: 0.88rem;
+}
+
+.permit__boundary summary {
+  padding: 0.35rem 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.permit__boundary p {
+  margin: 0.3rem 0 0.5rem;
+  color: var(--ink-soft);
+}
+
+.permit__rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permit__rules li {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.4rem 0;
+  border-top: 1px dotted var(--rule);
+}
+
+.permit__rules code,
+.permit__boundary .permit__fingerprint {
+  color: var(--ink-soft);
+  font: 0.74rem/1.35 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.permit__orders {
+  margin: 0 0 0.9rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.permit__orders li {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.2rem 0;
+}
+
+.permit__orders time {
+  color: var(--ink-soft);
+  font-family: var(--mono);
+}
+
+/* On an order slip: does the standing permission cover it */
+
+.flag {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border-left: 4px solid var(--stop);
+  background: var(--stop-tint);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.flag--inside {
+  border-left-color: var(--go);
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.flag b {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--stop);
+  font: 700 0.7rem/1.3 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.flag--inside b {
+  color: var(--go);
+}
+
+.flag ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+/* Decisions log */
+
+.log {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+
+.log__title {
+  margin: 0 0 0.5rem;
+  font: 600 0.75rem/1.3 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.log__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.log__list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
+
+.log__list time {
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.colophon {
+  margin-top: 2.5rem;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.colophon p {
+  margin: 0;
+}
+
+@media (min-width: 30rem) {
+  .actions {
+    grid-template-columns: 2fr 1fr;
+  }
+
+  .refusal {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slip {
+    animation: arrive 180ms ease-out;
+  }
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

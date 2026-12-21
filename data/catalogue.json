@@ -1,0 +1,16 @@
+{
+  "supplier": "Northside Parts",
+  "currency": "USD",
+  "parts": [
+    {"sku": "BP-1042", "name": "Front brake pad set, ceramic", "fits": ["toyota-corolla-2015", "toyota-corolla-2016"], "unit_price_minor": 6450, "notes": "Includes wear sensors."},
+    {"sku": "BP-1042-E", "name": "Front brake pad set, economy", "fits": ["toyota-corolla-2015", "toyota-corolla-2016"], "unit_price_minor": 3890, "notes": ""},
+    {"sku": "BR-2210", "name": "Front brake rotor, vented (each)", "fits": ["toyota-corolla-2015", "toyota-corolla-2016"], "unit_price_minor": 5275, "notes": "Sold individually; two per axle."},
+    {"sku": "BF-0500", "name": "Brake fluid DOT 4, 0.5 l", "fits": ["universal"], "unit_price_minor": 1000, "notes": ""},
+    {"sku": "OF-3301", "name": "Oil filter", "fits": ["toyota-corolla-2015", "honda-civic-2017"], "unit_price_minor": 890, "notes": ""},
+    {"sku": "EO-5W30-5", "name": "Engine oil 5W-30, 5 l", "fits": ["universal"], "unit_price_minor": 3450, "notes": ""},
+    {"sku": "BP-2077", "name": "Front brake pad set, ceramic", "fits": ["honda-civic-2017", "honda-civic-2018"], "unit_price_minor": 7120, "notes": ""},
+    {"sku": "WB-0450", "name": "Wiper blade set", "fits": ["universal"], "unit_price_minor": 2100, "notes": ""},
+    {"sku": "AF-1180", "name": "Engine air filter", "fits": ["honda-civic-2017", "honda-civic-2018"], "unit_price_minor": 1650, "notes": ""},
+    {"sku": "SP-4IR", "name": "Spark plug, iridium (each)", "fits": ["toyota-corolla-2015", "honda-civic-2017"], "unit_price_minor": 1295, "notes": ""}
+  ]
+}
