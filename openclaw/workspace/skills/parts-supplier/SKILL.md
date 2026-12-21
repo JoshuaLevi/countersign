@@ -19,7 +19,8 @@ object. Read `ok` and follow `next`.
 The first `order` is normally refused with `"blocked_by": "openshell"`. That is the sandbox, not
 the supplier: nobody has signed for this spend yet.
 
-5. `python3 parts.py request-approval DIGEST --note "one plain sentence: what and why"`
+5. `python3 parts.py request-approval DIGEST --note 'one plain sentence: what and why'`
+   Keep the single quotes: inside double quotes the shell swallows an amount such as $170.
    The customer now sees the exact order on their phone. The answer has a `chunk_id`.
 6. `python3 parts.py wait CHUNK_ID` waits a few seconds for the customer's decision.
    - `pending` or `approved_loading`: run the same wait command again, up to 20 times.
