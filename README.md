@@ -8,13 +8,14 @@ gateway, not the agent and not the agent's operator, is what checks that.**
 Countersign is an OpenClaw workflow confined by NVIDIA OpenShell. A small IT shop looks
 after other businesses' computers and runs one parts-ordering agent per customer. Each agent
 can read its support ticket, look up parts and get quotes on its own. Placing an order is
-outside its permissions: the order goes on the customer's own account at the supplier, so
-the customer pays. The only way to open that one route is a signature from the customer's
+outside its permissions. The shop does not pay for its customers' hardware up front: the
+order goes on the customer's own account at the supplier, so the customer pays. The only way to open that one route is a signature from the customer's
 own device, checked by an interceptor inside the OpenShell gateway. The shop's operator, who
 holds the gateway's admin credentials, gets the same refusal as the agent.
 
 The example is an IT shop because each part of it already happens there. A help desk turns
-any incoming email into a ticket, so strangers can put text in front of the agent. The FBI
+incoming email into tickets, so a stranger who fakes a customer's sender address can put
+text in front of that customer's agent. The FBI
 warned in 2023 about criminals who place bulk orders for computer hardware in a real
 company's name ([IC3 alert I-032423-PSA](https://www.ic3.gov/PSA/2023/PSA230324)). And
 CISA reminds customers of managed service providers that attackers exploit the trusted
