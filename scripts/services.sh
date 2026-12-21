@@ -1,15 +1,23 @@
 #!/bin/sh
-# Start / stop the host processes: the mock supplier, the gateway interceptor,
-# the payer page and the two local model endpoints OpenClaw talks to (the
-# scripted stand-in, and the relay to a hosted model provider).
+# Start, stop or show the processes on this host.
 #
-#   services.sh start|stop|status [supplier|interceptor|payer|scripted|relay]
+#   services.sh start|stop|status [NAME...]
+#
+#   stripe       offline stand-in for Stripe (only with countersign.offline.json)
+#   interceptor  judges every gateway operation that could reach a customer's card
+#   guard        judges every request to Stripe, before OpenShell adds the key
+#   payer        the page where the owner of a card says yes or no
+#   scripted     an offline model that plays the agent from fixed notes
+#   relay        the way to a hosted model; holds its key, and removes personal details
+#   openclaw     one OpenClaw gateway per customer
 #
 # The relay reads the model key from a file outside the repository
 # (COUNTERSIGN_MODEL_KEY_FILE, default ../.env.openrouter, line OPENROUTER=...)
 # and hands it to the relay process through its environment only.
 set -eu
 . "$(dirname "$0")/common.sh"
+
+ALL="stripe interceptor guard payer scripted relay openclaw"
 
 pid_of() { [ -f "$RUN_DIR/$1.pid" ] && cat "$RUN_DIR/$1.pid" || true; }
 
@@ -18,7 +26,7 @@ running() {
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
-start_one() {
+launch() { # launch NAME PROGRAM ARG...: in the background, its pid and log on file
   name="$1"
   shift
   mkdir -p "$RUN_DIR" "$LOG_DIR"
@@ -26,24 +34,31 @@ start_one() {
     log "$name already running (pid $(pid_of "$name"))"
     return 0
   fi
-  # exec keeps the recorded pid equal to the Python process, so stop really stops it.
-  (cd "$ROOT" && exec nohup "$PY" -u "$@") >>"$LOG_DIR/$name.log" 2>&1 </dev/null &
+  # exec keeps the recorded pid equal to the real process, so stop really stops it.
+  (cd "$ROOT" && exec nohup "$@") >>"$LOG_DIR/$name.log" 2>&1 </dev/null &
   echo $! >"$RUN_DIR/$name.pid"
-  sleep 1
-  if running "$name"; then
-    log "$name started (pid $(pid_of "$name")), log: logs/$name.log"
-  else
-    log "$name FAILED to start:"
-    tail -5 "$LOG_DIR/$name.log" >&2
-    return 1
-  fi
+}
+
+until_ready() { # until_ready NAME SECONDS COMMAND...
+  name="$1" tries=$(($2 * 5))
+  shift 2
+  while ! "$@" >/dev/null 2>&1; do
+    running "$name" && [ $tries -gt 0 ] || {
+      log "$name FAILED to start:"
+      tail -5 "$LOG_DIR/$name.log" >&2
+      return 1
+    }
+    sleep 0.2
+    tries=$((tries - 1))
+  done
+  log "$name running (pid $(pid_of "$name")), log: logs/$name.log"
 }
 
 stop_one() {
   if running "$1"; then
     kill "$(pid_of "$1")" 2>/dev/null || true
     i=0
-    while running "$1" && [ $i -lt 25 ]; do
+    while running "$1" && [ $i -lt 50 ]; do
       sleep 0.2
       i=$((i + 1))
     done
@@ -52,52 +67,85 @@ stop_one() {
   rm -f "$RUN_DIR/$1.pid"
 }
 
-start_supplier() { start_one supplier -m countersign.supplier --config "$CONFIG"; }
+listening() { nc -z -w 1 "$1" "$2"; }
 
-start_interceptor() {
-  rm -f "$SOCKET"
-  # shellcheck disable=SC2086  # TRACE is empty or two words
-  start_one interceptor -m countersign.interceptor --config "$CONFIG" --listen "unix://$SOCKET" \
-    ${COUNTERSIGN_TRACE:+--trace-payloads "$LOG_DIR/payloads.jsonl"}
-  i=0
-  while [ ! -S "$SOCKET" ] && [ $i -lt 25 ]; do
-    sleep 0.2
-    i=$((i + 1))
-  done
-  [ -S "$SOCKET" ] || { log "interceptor did not create its socket"; return 1; }
+start_stripe() {
+  if ! offline; then
+    log "stripe: using Stripe's own test mode, no stand-in needed"
+    return 0
+  fi
+  launch stripe "$PY" -u -m countersign.stripe.standin --config "$CONFIG"
+  until_ready stripe 10 listening 127.0.0.1 "$(setting 's.processor.port')"
 }
 
-start_payer() { start_one payer -m countersign.payer --config "$CONFIG"; }
+start_interceptor() {
+  running interceptor || rm -f "$SOCKET"
+  # shellcheck disable=SC2086  # TRACE is empty or two words
+  launch interceptor "$PY" -u -m countersign.interceptor --config "$CONFIG" --listen "unix://$SOCKET" \
+    ${COUNTERSIGN_TRACE:+--trace-payloads "$LOG_DIR/payloads.jsonl"}
+  until_ready interceptor 10 test -S "$SOCKET"
+}
+
+start_guard() {
+  launch guard "$PY" -u -m countersign.guard --config "$CONFIG"
+  address="$(cs gateway-block only --socket "$SOCKET" </dev/null | sed -n 's|^grpc_endpoint *= "https://\(.*\):[0-9]*"|\1|p' | tr -d '[]')"
+  until_ready guard 10 listening "$address" "$(setting 's.guard.port')"
+}
+
+start_payer() {
+  launch payer "$PY" -u -m countersign.payer --config "$CONFIG"
+  until_ready payer 20 curl -fsS "http://127.0.0.1:$(setting 's.payer_port')/health"
+}
 
 start_scripted() {
-  start_one scripted -m countersign.scripted_model --port "$SCRIPTED_PORT" --tickets "$ROOT/openclaw/tickets.json"
+  launch scripted "$PY" -u -m countersign.scripted_model --port "$SCRIPTED_PORT" --homes "$ROOT/openclaw/homes"
+  until_ready scripted 10 listening 127.0.0.1 "$SCRIPTED_PORT"
 }
 
 start_relay() {
   if [ ! -f "$MODEL_KEY_FILE" ]; then
-    log "relay not started: no model key file at $MODEL_KEY_FILE (the scripted stand-in still works)"
+    log "relay not started: no model key file at $MODEL_KEY_FILE (the scripted model still works)"
     return 0
   fi
-  (
-    # Never echoed and never on a command line: only in the relay's environment.
-    OPENROUTER_API_KEY="$(sed -n 's/^OPENROUTER=//p' "$MODEL_KEY_FILE")"
-    export OPENROUTER_API_KEY
-    start_one relay -m countersign.model_relay --port "$RELAY_PORT" \
-      --max-requests "$RELAY_MAX_REQUESTS" --log "$LOG_DIR/model-relay.jsonl"
-  )
+  # Never echoed and never on a command line: only in the relay's environment.
+  OPENROUTER_API_KEY="$(sed -n 's/^OPENROUTER=//p' "$MODEL_KEY_FILE")" \
+    launch relay "$PY" -u -m countersign.model_relay --port "$RELAY_PORT" \
+    --max-requests "$RELAY_MAX_REQUESTS" --log "$LOG_DIR/model-relay.jsonl"
+  until_ready relay 10 listening 127.0.0.1 "$RELAY_PORT"
+}
+
+start_openclaw() {
+  command -v openclaw >/dev/null 2>&1 || { log "openclaw is not on PATH"; return 1; }
+  for tenant in $(tenants); do
+    profile="$HOME/.openclaw-$tenant/openclaw.json"
+    [ -f "$profile" ] || { log "openclaw-$tenant not started: run 'countersign openclaw-setup $tenant' first"; continue; }
+    launch "openclaw-$tenant" openclaw --profile "$tenant" gateway run
+  done
+  for tenant in $(tenants); do
+    [ -f "$RUN_DIR/openclaw-$tenant.pid" ] || continue
+    port="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["gateway"]["port"])' "$HOME/.openclaw-$tenant/openclaw.json")"
+    until_ready "openclaw-$tenant" 60 listening 127.0.0.1 "$port"
+  done
+}
+
+names() { # one line per process, openclaw spelled out per customer
+  for name in "$@"; do
+    if [ "$name" = openclaw ]; then for tenant in $(tenants); do echo "openclaw-$tenant"; done; else echo "$name"; fi
+  done
 }
 
 action="${1:-status}"
-which="${2:-all}"
-for name in supplier interceptor payer scripted relay; do
-  [ "$which" = all ] || [ "$which" = "$name" ] || continue
-  case "$action" in
-    start) "start_$name" ;;
-    stop) stop_one "$name" ;;
-    status) if running "$name"; then echo "$name running"; else echo "$name stopped"; fi ;;
-    *)
-      echo "usage: $0 start|stop|status [supplier|interceptor|payer|scripted|relay]" >&2
-      exit 2
-      ;;
-  esac
+[ $# -gt 0 ] && shift
+[ $# -gt 0 ] || set -- $ALL
+for name in "$@"; do
+  case " $ALL " in *" $name "*) ;; *) log "there is no service '$name'; there are: $ALL"; exit 2 ;; esac
 done
+case "$action" in
+  start) for name in "$@"; do "start_$name"; done ;;
+  stop) for name in $(names "$@"); do stop_one "$name"; done ;;
+  status) for name in $(names "$@"); do if running "$name"; then echo "$name running"; else echo "$name stopped"; fi; done ;;
+  *)
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+    ;;
+esac

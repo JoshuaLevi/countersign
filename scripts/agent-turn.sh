@@ -6,15 +6,16 @@
 #   agent-turn.sh run   TENANT [MODEL] [MESSAGE]   start, then wait
 #
 # MODEL is "scripted" (default, the offline stand-in) or a hosted model id such
-# as vendor/model-name, which goes through the local model relay. The turn
-# blocks while the agent waits for the customer's signature, so sign on the
-# payer page (or with "countersign sign TENANT") while it runs.
+# as vendor/model-name, which goes through the local model relay. The agent
+# waits a little for the owner's answer and otherwise leaves the bill for its
+# next run, so sign on the customer page (or with "countersign sign TENANT")
+# while it runs or later. When this customer's OpenClaw gateway is running the
+# turn goes through it; otherwise OpenClaw runs the turn on its own.
 set -eu
 . "$(dirname "$0")/common.sh"
 
-DEFAULT_MESSAGE="Order the parts for this ticket."
+DEFAULT_MESSAGE="Do today's billing."
 TURN_TIMEOUT="${COUNTERSIGN_TURN_TIMEOUT:-600}"
-RUNS_DIR="$ROOT/runs"
 
 usage() {
   sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -40,8 +41,11 @@ start_turn() {
   }
   mkdir -p "$RUNS_DIR" "$RUN_DIR"
   session="$tenant-$(date +%Y%m%d-%H%M%S)"
+  LOCAL="--local"
+  [ "$("$ROOT/scripts/services.sh" status openclaw | grep -c "openclaw-$tenant running")" = 1 ] && LOCAL=""
   # TZ=UTC keeps the local time zone out of the prompt.
-  (TZ=UTC exec nohup openclaw --profile "$tenant" agent --local --agent main \
+  # shellcheck disable=SC2086  # LOCAL is empty or one word
+  (TZ=UTC exec nohup openclaw --profile "$tenant" agent $LOCAL --agent main \
     --session-id "$session" --model "$model" --timeout "$TURN_TIMEOUT" --json \
     --message "$message") >"$RUNS_DIR/$session.json" 2>"$RUNS_DIR/$session.err" </dev/null &
   echo $! >"$RUN_DIR/agent-$tenant.pid"

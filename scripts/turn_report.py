@@ -17,6 +17,8 @@ def main(argv: list[str]) -> int:
         tail = error_file.read_text(encoding="utf-8", errors="replace")[-ERROR_TAIL_CHARS:]
         print(f"the turn produced no result. Last error output:\n{tail}", file=sys.stderr)
         return 1
+    # A turn that went through a running OpenClaw gateway has its outcome one level down.
+    doc = doc.get("result") or doc
     meta = doc.get("meta", {})
     agent = meta.get("agentMeta", {})
     for payload in doc.get("payloads", []):

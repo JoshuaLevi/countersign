@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# From a clean checkout to a working set-up, in one go. Safe to run again.
+#
+#   setup.sh --offline [OPTIONS]             no Stripe account and no network needed
+#   setup.sh --key-file FILE [OPTIONS]       Stripe's test mode; FILE has a line STRIPE_TEST_KEY=...
+#
+#   --fresh            new test customers without charges, and empty desks
+#   --models ID...     hosted models the agents may use, through the model relay
+#   --address IP       address of the guard that this host and its containers can both reach
+#
+# Needs: OpenShell 0.1.12 with a local gateway, OpenClaw with its OpenShell
+# plugin, Docker, and the Python environment in .venv (see README).
+set -euo pipefail
+. "$(dirname "$0")/common.sh"
+
+STRIPE=() FRESH=() MODELS=() ADDRESS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --offline) export COUNTERSIGN_CONFIG="$ROOT/countersign.offline.json"; CONFIG="$COUNTERSIGN_CONFIG"; STRIPE=(--offline) ;;
+    --key-file) STRIPE=(--key-file "$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"); shift ;;
+    --fresh) FRESH=(--fresh) ;;
+    --address) ADDRESS=(--address "$2"); shift ;;
+    --models)
+      MODELS=(--models)
+      while [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; do MODELS+=("$2"); shift; done
+      ;;
+    *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  esac
+  shift
+done
+[ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+ctl() { "$ROOT/scripts/gateway-ctl.sh" "$@"; }
+services() { "$ROOT/scripts/services.sh" "$@"; }
+SECONDS=0
+step() { printf '\n[%3ss] %s\n' "$SECONDS" "$*"; }
+
+step "a card on file for every customer"
+cs stripe-setup "${STRIPE[@]}" ${FRESH[@]+"${FRESH[@]}"}
+
+step "the guard and the interceptor, registered at the OpenShell gateway"
+before="$(shasum <"$GATEWAY_TOML")"
+cs guard-setup ${ADDRESS[@]+"${ADDRESS[@]}"}
+services stop openclaw payer guard interceptor stripe
+services start stripe interceptor guard
+ctl register
+if [ "$before" != "$(shasum <"$GATEWAY_TOML")" ] || ! openshell sandbox list >/dev/null 2>&1 </dev/null; then
+  ctl restart
+  sleep 1
+fi
+ctl wait-healthy 90
+
+step "one OpenClaw agent per customer"
+PLACE=()
+[ -n "$WORKSPACE_ROOT" ] && PLACE=(--workspace-root "$WORKSPACE_ROOT")
+for tenant in $(tenants); do
+  cs openclaw-setup "$tenant" ${MODELS[@]+"${MODELS[@]}"} ${FRESH[@]+"${FRESH[@]}"} ${PLACE[@]+"${PLACE[@]}"}
+done
+services start payer scripted relay openclaw
+
+step "every condition the promise rests on"
+cs preflight --socket "$SOCKET"
+step "done"

@@ -9,7 +9,7 @@
 set -eu
 . "$(dirname "$0")/common.sh"
 
-T=customer-a
+T="$(tenants | cut -d" " -f1)"
 INVITE=()
 for arg in "$@"; do
   case "$arg" in
