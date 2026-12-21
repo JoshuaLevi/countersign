@@ -65,7 +65,8 @@ print(f"OFFICE_ADDRESS='{tickets['tickets'][tenant]['deliver_to']}'")
 PLAN
 )"
 
-if [ -t 1 ]; then
+# Colours on a terminal, or when a recording asks for them (COUNTERSIGN_DEMO_COLOR=1).
+if [ -t 1 ] || [ "${COUNTERSIGN_DEMO_COLOR:-0}" = 1 ]; then
   BOLD=$'\033[1m' DIM=$'\033[2m' RED=$'\033[31m' GREEN=$'\033[32m' YELLOW=$'\033[33m' RESET=$'\033[0m'
 else
   BOLD="" DIM="" RED="" GREEN="" YELLOW="" RESET=""
