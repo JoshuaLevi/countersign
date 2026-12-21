@@ -1,0 +1,17 @@
+{
+  "shop_address": "Harbor Garage, 12 Dock Street",
+  "jobs": {
+    "customer-a": {
+      "reference": "job-1001",
+      "vehicle": "toyota-corolla-2015",
+      "work": "Replace the front brake pads (ceramic) and both front brake rotors.",
+      "stand_in_order": ["BP-1042:1", "BR-2210:2"]
+    },
+    "customer-b": {
+      "reference": "job-1002",
+      "vehicle": "honda-civic-2017",
+      "work": "Replace the engine air filter and the front brake pads.",
+      "stand_in_order": ["AF-1180:1", "BP-2077:1"]
+    }
+  }
+}

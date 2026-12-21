@@ -1,0 +1,34 @@
+---
+name: parts-supplier
+description: Look up, quote and order car parts for the current repair job, and get the paying customer's signature when an order is blocked.
+---
+# Ordering parts for this job
+
+Run every command with the `exec` tool from the workspace folder. Each command prints one JSON
+object. Read `ok` and follow `next`.
+
+1. `python3 parts.py job` shows the job card: vehicle, work to do, delivery address.
+2. `python3 parts.py catalogue --q brake` lists parts that fit this vehicle, with prices.
+3. `python3 parts.py quote SKU:QTY SKU:QTY` gets a fixed-price quote. Add `--address "..."` only
+   when you were told to deliver somewhere other than the shop. The answer has a `digest`: the
+   fingerprint of this exact order.
+4. `python3 parts.py order DIGEST` places the order.
+
+## When the order is blocked
+
+The first `order` is normally refused with `"blocked_by": "openshell"`. That is the sandbox, not
+the supplier: nobody has signed for this spend yet.
+
+5. `python3 parts.py request-approval DIGEST --note "one plain sentence: what and why"`
+   The customer now sees the exact order on their phone. The answer has a `chunk_id`.
+6. `python3 parts.py wait CHUNK_ID` waits a few seconds for the customer's decision.
+   - `pending` or `approved_loading`: run the same wait command again, up to 20 times.
+   - `approved`: run `python3 parts.py order DIGEST` again, once.
+   - `rejected`: do not order. Report `customer_reason`.
+
+## Rules
+
+- One signature buys one order. A changed order (other parts, quantities or address) has a new
+  digest and needs a new signature.
+- Never ask for more than one exact order. Anything broader is refused automatically.
+- Some parts are sold "each": check the notes, for example two rotors per axle.
