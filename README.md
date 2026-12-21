@@ -1,5 +1,7 @@
 # Countersign
 
+[![tests](https://github.com/JoshuaLevi/countersign/actions/workflows/tests.yml/badge.svg)](https://github.com/JoshuaLevi/countersign/actions/workflows/tests.yml)
+
 **An AI agent can prepare a purchase. Only the person who pays can release it, and the
 gateway, not the agent and not the agent's operator, is what checks that.**
 
