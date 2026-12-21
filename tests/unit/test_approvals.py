@@ -26,7 +26,7 @@ ENFORCE = "NETWORK_ENFORCEMENT_MODE_ENFORCE"
 
 def proposal(rule: dict[str, Any], chunk_id: str = "chunk-1", status: str = "pending") -> Proposal:
     return Proposal(chunk_id=chunk_id, sandbox="job-a", status=status, rule_name=rule.get("name", "r"),
-                    rule=rule, rationale="Order the brake parts for job 1001.", review_token="tok-1",
+                    rule=rule, rationale="Order the laptop parts for ticket 1001.", review_token="tok-1",
                     validation_result="prover: no new findings", security_notes="")
 
 
@@ -106,9 +106,9 @@ def test_pending_shows_the_suppliers_order_not_the_agents_story(desk: Desk) -> N
     assert unpayable == () and len(payable) == 1
     view = payable[0].to_view()
     assert view["total"] == "USD 84.50"
-    assert view["order"]["items"][0]["name"] == "Front brake pad set, ceramic"
-    assert view["order"]["delivery_address"] == "Harbor Garage, 12 Dock Street"
-    assert view["agent_note"] == "Order the brake parts for job 1001."
+    assert view["order"]["items"][0]["name"] == "Laptop SSD 1 TB, performance"
+    assert view["order"]["delivery_address"] == "Brightside Dental, 12 Dock Street"
+    assert view["agent_note"] == "Order the laptop parts for ticket 1001."
     assert payable[0].statement.review_token == "tok-1"
     assert view["sandbox"] == payable[0].statement.sandbox != ""
 

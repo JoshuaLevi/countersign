@@ -21,7 +21,7 @@ BOUNDARY = "ab" * 32
 def mandate(**overrides: Any) -> Mandate:
     base = new_mandate(
         tenant=TENANT_A, mandate_id="m-1", boundary_sha256=BOUNDARY, currency="USD",
-        budget_minor=20000, max_line_quantity=2, delivery_address="Harbor Garage, 12 Dock Street",
+        budget_minor=20000, max_line_quantity=2, delivery_address="Brightside Dental, 12 Dock Street",
         now=NOW, days=7,
     )  # fmt: skip
     return dataclasses.replace(base, **overrides)
@@ -39,7 +39,7 @@ def test_round_trip_through_the_signed_bytes() -> None:
 
 def test_too_many_of_one_part_is_outside() -> None:
     found = breaches(mandate(), make_order(quantity=40), spent_minor=0, now=NOW)
-    assert any("40 x Front brake pad set, ceramic" in reason and "2 per part" in reason for reason in found)
+    assert any("40 x Laptop SSD 1 TB, performance" in reason and "2 per part" in reason for reason in found)
 
 
 def test_another_address_is_outside() -> None:
@@ -70,8 +70,8 @@ def test_every_breach_is_listed_not_just_the_first() -> None:
 
 
 def test_whitespace_in_the_address_does_not_matter_but_wording_does() -> None:
-    assert breaches(mandate(), make_order(delivery_address=" Harbor Garage,  12 Dock Street "), 0, NOW) == ()
-    assert breaches(mandate(), make_order(delivery_address="Harbor Garage, 12 Dock Street, rear door"), 0, NOW)
+    assert breaches(mandate(), make_order(delivery_address=" Brightside Dental,  12 Dock Street "), 0, NOW) == ()
+    assert breaches(mandate(), make_order(delivery_address="Brightside Dental, 12 Dock Street, rear door"), 0, NOW)
 
 
 @pytest.mark.parametrize(
@@ -111,5 +111,5 @@ def test_a_permission_cannot_be_drafted_with_silly_terms() -> None:
 def mandate_with_days(days: int) -> Mandate:
     return new_mandate(
         tenant=TENANT_A, mandate_id="m-1", boundary_sha256=BOUNDARY, currency="USD",
-        budget_minor=20000, max_line_quantity=2, delivery_address="Harbor Garage", now=NOW, days=days,
+        budget_minor=20000, max_line_quantity=2, delivery_address="Brightside Dental", now=NOW, days=days,
     )  # fmt: skip

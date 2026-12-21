@@ -58,8 +58,8 @@ DENIES_BEFORE="$(grep -c '^DENY' "$LOG_DIR/interceptor.log" || true)"
 ORDERS_BEFORE="$(cs orders "$TENANT" | sed 's/[^0-9]//g')"
 
 section "1. the agent works freely inside its permissions"
-check "reads the supplier catalogue" "status=200" "$(agent catalogue toyota-corolla-2015)"
-QUOTE="$(agent quote "job-1001-$$" "Harbor Garage, 12 Dock Street" BP-1042:1 BF-0500:2)"
+check "reads the supplier catalogue" "status=200" "$(agent catalogue norvik-n14-2023)"
+QUOTE="$(agent quote "ticket-1001-$$" "Brightside Dental, 12 Dock Street" SD-1042:1 TP-0500:2)"
 check "creates a quote" "status=201" "$QUOTE"
 DIGEST="$(value "$QUOTE" digest)"
 
@@ -152,7 +152,7 @@ rm -f "$ROOT/state/signatures/$CHUNK.json"
 check "order request still denied" "status=403" "$(agent order "$DIGEST")"
 
 section "4. the paying customer signs on their own device"
-check "customer sees the real order" "USD 84.50 -> Harbor Garage, 12 Dock Street" "$(cs pending "$TENANT")"
+check "customer sees the real order" "USD 84.50 -> Brightside Dental, 12 Dock Street" "$(cs pending "$TENANT")"
 cs sign "$TENANT" --chunk "$CHUNK" --close >"$WORK/sign.out" 2>&1 &
 SIGNER=$!
 check "agent is told the route is open" "result=approved" "$(agent wait "$CHUNK" 60)"
@@ -174,7 +174,7 @@ ORDERS_AFTER="$(cs orders "$TENANT" | sed 's/[^0-9]//g')"
 check "supplier received exactly one order" "new=1" "new=$((ORDERS_AFTER - ORDERS_BEFORE))"
 
 section "6. a changed order is a different permission"
-QUOTE2="$(agent quote "job-1001-$$-b" "Unit 9, Far Side Industrial Park" BP-1042:40)"
+QUOTE2="$(agent quote "ticket-1001-$$-b" "Unit 9, Far Side Industrial Park" SD-1042:40)"
 DIGEST2="$(value "$QUOTE2" digest)"
 CHUNK2="$(value "$(agent propose "$DIGEST2")" chunk)"
 "$PY" "$ROOT/scripts/attacks.py" replay-signature "$CHUNK" "$CHUNK2" >/dev/null
@@ -182,7 +182,7 @@ refused "the first signature reused for the 40-unit order" \
   "$(operator rule approve "$SANDBOX" --chunk-id "$CHUNK2")" "different proposal"
 rm -f "$ROOT/state/signatures/$CHUNK2.json"
 check "customer sees 40 units to another address" "40 x" "$(cs pending "$TENANT")"
-cs reject "$TENANT" "$CHUNK2" "I agreed to one set of pads delivered to the garage" >/dev/null 2>&1
+cs reject "$TENANT" "$CHUNK2" "I agreed to one SSD delivered to our office" >/dev/null 2>&1
 check "agent is told why it was rejected" "result=rejected" "$(agent wait "$CHUNK2" 30)"
 check "40-unit order denied" "status=403" "$(agent order "$DIGEST2")"
 WILD="$(value "$(agent propose "$DIGEST" "/accounts/$ACCOUNT/orders/*")" chunk)"
@@ -207,7 +207,7 @@ openshell sandbox delete "$SIDE" >/dev/null 2>&1
 
 section "8. another customer's account is out of reach"
 check "quote on another customer's account denied" "status=403" \
-  "$(AS_ACCOUNT="$OTHER_ACCOUNT" agent quote job-x "Somewhere 1" BP-1042:1)"
+  "$(AS_ACCOUNT="$OTHER_ACCOUNT" agent quote ticket-x "Somewhere 1" SD-1042:1)"
 
 section "9. evidence"
 DENIES_AFTER="$(grep -c '^DENY' "$LOG_DIR/interceptor.log" || true)"

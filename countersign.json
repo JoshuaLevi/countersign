@@ -1,6 +1,6 @@
 {
   "state_dir": "state",
-  "shop": "Harbor Garage",
+  "shop": "Harbor IT",
   "payer_port": 18991,
   "statement_ttl_seconds": 600,
   "quote_ttl_seconds": 1800,
@@ -21,13 +21,13 @@
       "name": "customer-a",
       "sandbox": "job-a",
       "account": "acct-a",
-      "title": "Job 1001 - 2015 Toyota Corolla"
+      "title": "Brightside Dental"
     },
     {
       "name": "customer-b",
       "sandbox": "job-b",
       "account": "acct-b",
-      "title": "Job 1002 - 2017 Honda Civic"
+      "title": "Ferry Lane Studio"
     }
   ]
 }

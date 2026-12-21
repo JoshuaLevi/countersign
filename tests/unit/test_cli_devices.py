@@ -21,11 +21,11 @@ CONFIG = {
     "statement_ttl_seconds": 600,
     "supplier": {"host": "host.docker.internal", "port": 18990, "local_url": "http://127.0.0.1:18990"},
     "tenants": [
-        {"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Job 1001"},
-        {"name": "customer-b", "sandbox": "job-b", "account": "acct-b", "title": "Job 1002"},
+        {"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Brightside Dental"},
+        {"name": "customer-b", "sandbox": "job-b", "account": "acct-b", "title": "Ferry Lane Studio"},
     ],
 }
-ORIGIN = "https://pay.harbor-garage.example"
+ORIGIN = "https://pay.harbor-it.example"
 
 
 @pytest.fixture

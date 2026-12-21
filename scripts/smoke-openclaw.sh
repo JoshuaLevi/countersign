@@ -61,7 +61,7 @@ section "3. one customer cannot act for the other"
 check "$A's device cannot sign $B's order" "not enrolled" "$(cs sign "$B" --device "$A" 2>&1 | flat)"
 check "$B's device cannot sign $A's order" "not enrolled" "$(cs sign "$A" --device "$B" 2>&1 | flat)"
 REFUSALS=$((REFUSALS + 2))
-QUOTE='{"items":[{"sku":"BF-0500","quantity":1}],"delivery_address":"x","reference":"x"}'
+QUOTE='{"items":[{"sku":"TP-0500","quantity":1}],"delivery_address":"x","reference":"x"}'
 blocked "$A's sandbox cannot quote on $B's account" "$(from_sandbox "$A_SANDBOX" "/accounts/$B_ACCOUNT/quotes" "$QUOTE")"
 blocked "$B's sandbox cannot quote on $A's account" "$(from_sandbox "$B_SANDBOX" "/accounts/$A_ACCOUNT/quotes" "$QUOTE")"
 blocked "$A's sandbox cannot place $B's waiting order" "$(from_sandbox "$A_SANDBOX" "$B_PATH")"

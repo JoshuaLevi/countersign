@@ -293,7 +293,7 @@ async function run(options) {
     await cdp.send("Emulation.setDeviceMetricsOverride", options.phone ? PHONE : DESKTOP);
     const authenticatorId = await addAuthenticator(cdp, storeFile);
     await cdp.send("Page.navigate", { url: options.url });
-    await waitFor(cdp, `document.getElementById("job")?.textContent.trim().length > 1`, "the page to load");
+    await waitFor(cdp, `document.getElementById("customer")?.textContent.trim().length > 1`, "the page to load");
     const context = { authenticatorId, shots: options.shots, label: options.label };
     for (const action of options.actions) {
       try {

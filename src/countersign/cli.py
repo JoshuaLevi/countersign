@@ -11,7 +11,7 @@
     countersign devices TENANT       the customer's signing devices
     countersign remove-device TENANT DEVICE   take one off file (a lost phone)
     countersign openclaw-setup TENANT [--models ID..] OpenClaw agent for this customer
-    countersign openclaw-note TENANT [TEXT..|--clear]  notes on the job card
+    countersign openclaw-note TENANT [TEXT..|--clear]  notes on the ticket
     countersign mandate draft|show|sign|withdraw|tick TENANT   standing permission
     countersign ledger               verify the evidence logs
     countersign audit                re-check every customer signature in the log

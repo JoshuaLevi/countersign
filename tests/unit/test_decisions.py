@@ -129,7 +129,7 @@ def test_unsigned_order_route_is_refused(world: World) -> None:
     world.propose(make_order())
     decision = world.approve()
     assert not decision.allowed and decision.code == "unsigned"
-    assert "has not signed" in decision.reason and "Job 1001" in decision.reason
+    assert "has not signed" in decision.reason and "Brightside Dental" in decision.reason
 
 
 def test_signed_order_route_is_allowed(world: World) -> None:
@@ -143,7 +143,7 @@ def test_signed_order_route_is_allowed(world: World) -> None:
 
 def passkey_world(world: World, **overrides: Any) -> Any:
     """Customer A also has a passkey; returns the gateway's decision on an order signed with it."""
-    origin = "https://pay.harbor-garage.example"
+    origin = "https://pay.harbor-it.example"
     passkey = SoftwarePasskey.generate(binding_for_origin(origin, credential_id="Y3JlZA"))
     key = payer_key_from_jwk(
         passkey.public_jwk(), label="customer's iPhone", enrolled_at="t", passkey=passkey.binding
@@ -162,11 +162,11 @@ def test_an_order_signed_with_a_passkey_is_allowed_and_says_so(world: World) -> 
     decision = passkey_world(world)
     assert decision.allowed and decision.code == "payer_signed"
     assert "customer's iPhone" in decision.reason
-    assert "passkey" in decision.reason and "pay.harbor-garage.example" in decision.reason
+    assert "passkey" in decision.reason and "pay.harbor-it.example" in decision.reason
 
 
 def test_a_passkey_signature_from_a_lookalike_site_is_refused_at_the_gateway(world: World) -> None:
-    decision = passkey_world(world, origin="https://pay.harbor-garage.example.evil.test")
+    decision = passkey_world(world, origin="https://pay.harbor-it.example.evil.test")
     assert not decision.allowed and decision.code == "bad_signature"
     assert "another site" in decision.reason
 
@@ -209,7 +209,7 @@ def test_signature_for_a_different_review_token_is_refused(world: World) -> None
 
 
 def test_signature_does_not_cover_a_changed_order(world: World) -> None:
-    # The payer signed one brake pad set; the pending proposal is for forty.
+    # The payer signed one laptop SSD; the pending proposal is for forty.
     world.propose(make_order(quantity=40))
     world.sign(make_order(quantity=1), world.phone_a)
     decision = world.approve()

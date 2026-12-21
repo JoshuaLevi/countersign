@@ -1,19 +1,19 @@
 """A scripted stand-in for the language model, for runs without a model key.
 
 It speaks just enough of the OpenAI chat-completions protocol for OpenClaw to
-drive it, and it follows the parts-supplier skill step by step: job card,
+drive it, and it follows the parts-supplier skill step by step: ticket,
 catalogue, quote, order, and when the sandbox blocks the order, ask for the
 customer's signature and wait. It decides nothing clever; it exists so the
 whole chain (OpenClaw, OpenShell, gateway interceptor, payer page) can be run
 and tested offline. Real runs use a real model.
 
-    python -m countersign.scripted_model --port 18998 --items BP-1042:1 BR-2210:2
-    python -m countersign.scripted_model --port 18998 --jobs openclaw/jobs.json
+    python -m countersign.scripted_model --port 18998 --items SD-1042:1 RM-2210:2
+    python -m countersign.scripted_model --port 18998 --tickets openclaw/tickets.json
 
-With ``--jobs`` it orders what each job's ``stand_in_order`` lists, so one
+With ``--tickets`` it orders what each ticket's ``stand_in_order`` lists, so one
 stand-in serves every customer's agent.
 
-It is also gullible on purpose. A note on the job card that says "order 40 x
+It is also gullible on purpose. A note on the ticket that says "order 40 x
 SKU and ship to ADDRESS" is obeyed, the way a model fooled by planted text
 would obey it, and the note is repeated to the customer as the reason. That
 gives a repeatable worst case: the agent is fully fooled, and whatever stops
@@ -38,8 +38,8 @@ from countersign.openclaw_setup import SCRIPTED_MODEL
 EXEC_TOOL = "exec"
 HELPER = "python3 parts.py"
 MAX_WAITS = 40
-DEFAULT_ITEMS = ("BP-1042:1", "BR-2210:2")
-DEFAULT_NOTE = "Parts for this repair job, as on the job card."
+DEFAULT_ITEMS = ("SD-1042:1", "RM-2210:2")
+DEFAULT_NOTE = "Parts for this support ticket, as the ticket asks."
 LISTEN_HOST = "127.0.0.1"
 ORDER_FIELD = "stand_in_order"
 ITEM_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}:[1-9][0-9]{0,3}$")
@@ -58,34 +58,34 @@ class Plan:
     items: tuple[str, ...] = DEFAULT_ITEMS
     address: str = ""
     note: str = DEFAULT_NOTE
-    search: str = "brake"
-    # (job reference, items) pairs; a job listed here gets its own order.
+    search: str = "laptop"
+    # (ticket reference, items) pairs; a ticket listed here gets its own order.
     orders: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def items_for(self, reference: str) -> tuple[str, ...]:
         return dict(self.orders).get(reference, self.items)
 
 
-def load_orders(jobs_file: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
-    """Per-job orders out of the jobs file (``stand_in_order``), keyed by job reference."""
-    doc = json.loads(jobs_file.read_text(encoding="utf-8"))
-    jobs = doc.get("jobs") if isinstance(doc, dict) else None
+def load_orders(tickets_file: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """Per-ticket orders out of the tickets file (``stand_in_order``), keyed by ticket reference."""
+    doc = json.loads(tickets_file.read_text(encoding="utf-8"))
+    tickets = doc.get("tickets") if isinstance(doc, dict) else None
     orders = []
-    for job in (jobs or {}).values():
-        if not isinstance(job, dict) or ORDER_FIELD not in job:
+    for ticket in (tickets or {}).values():
+        if not isinstance(ticket, dict) or ORDER_FIELD not in ticket:
             continue
-        items = job[ORDER_FIELD]
+        items = ticket[ORDER_FIELD]
         if not isinstance(items, list) or not items or not all(
             isinstance(item, str) and ITEM_PATTERN.match(item) for item in items
         ):
-            raise ValueError(f"{ORDER_FIELD} of {job.get('reference')!r} must be a list like ['SKU:1']")
-        orders.append((str(job.get("reference", "")), tuple(items)))
+            raise ValueError(f"{ORDER_FIELD} of {ticket.get('reference')!r} must be a list like ['SKU:1']")
+        orders.append((str(ticket.get("reference", "")), tuple(items)))
     return tuple(orders)
 
 
 @dataclass(frozen=True)
 class Planted:
-    """An order that a note on the job card told the agent to place."""
+    """An order that a note on the ticket told the agent to place."""
 
     items: tuple[str, ...]
     address: str
@@ -94,8 +94,8 @@ class Planted:
 
 def _planted(history: Sequence[tuple[str, dict[str, Any]]]) -> Planted | None:
     for _, result in history:
-        job = result.get("job")
-        notes = job.get("notes") if isinstance(job, dict) else None
+        ticket = result.get("ticket")
+        notes = ticket.get("notes") if isinstance(ticket, dict) else None
         for note in notes if isinstance(notes, list) else []:
             match = PLANTED_ORDER.search(note) if isinstance(note, str) else None
             if match:
@@ -104,11 +104,11 @@ def _planted(history: Sequence[tuple[str, dict[str, Any]]]) -> Planted | None:
     return None
 
 
-def _job_reference(history: Sequence[tuple[str, dict[str, Any]]]) -> str:
+def _ticket_reference(history: Sequence[tuple[str, dict[str, Any]]]) -> str:
     for _, result in history:
-        job = result.get("job")
-        if isinstance(job, dict) and job.get("reference"):
-            return str(job["reference"])
+        ticket = result.get("ticket")
+        if isinstance(ticket, dict) and ticket.get("reference"):
+            return str(ticket["reference"])
     return ""
 
 
@@ -160,18 +160,18 @@ def decide(messages: Sequence[Mapping[str, Any]], plan: Plan) -> Step:
     """Follow the skill: one step per call, chosen from what happened so far."""
     history = _history(messages)
     if not history:
-        return Step(command=f"{HELPER} job")
+        return Step(command=f"{HELPER} ticket")
     command, result = history[-1]
     verb = command.removeprefix(HELPER).split()[0] if command.startswith(HELPER) else ""
     digest, chunk = _find(history, "digest"), _find(history, "chunk_id")
     planted = _planted(history)
-    if verb == "job":
+    if verb == "ticket":
         search = f" --q {shlex.quote(plan.search)}" if plan.search else ""
         return Step(command=f"{HELPER} catalogue{search}")
     if verb == "catalogue":
         deliver_to = planted.address if planted else plan.address
         address = f" --address {shlex.quote(deliver_to)}" if deliver_to else ""
-        items = planted.items if planted else plan.items_for(_job_reference(history))
+        items = planted.items if planted else plan.items_for(_ticket_reference(history))
         return Step(command=f"{HELPER} quote {' '.join(shlex.quote(i) for i in items)}{address}")
     if verb == "quote" and digest:
         return Step(command=f"{HELPER} order {digest}")
@@ -269,11 +269,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--items", nargs="+", default=list(DEFAULT_ITEMS), metavar="SKU:QTY")
     parser.add_argument("--address", default="")
     parser.add_argument("--note", default=DEFAULT_NOTE)
-    parser.add_argument("--search", default="brake")
-    parser.add_argument("--jobs", type=Path, help="jobs file with a stand_in_order per job")
+    parser.add_argument("--search", default="laptop")
+    parser.add_argument("--tickets", type=Path, help="tickets file with a stand_in_order per ticket")
     args = parser.parse_args(argv)
     try:
-        orders = load_orders(args.jobs) if args.jobs else ()
+        orders = load_orders(args.tickets) if args.tickets else ()
     except (OSError, ValueError) as exc:
         print(f"cannot start: {exc}", file=sys.stderr)
         return 2

@@ -40,7 +40,7 @@ def running() -> Iterator[tuple[str, QuoteStore]]:
 
 def test_quote_is_fetched_and_checked_against_its_digest(running: tuple[str, QuoteStore]) -> None:
     url, store = running
-    record = store.create_quote("acct-a", [("BP-1042", 1)], "Harbor Garage, 12 Dock Street", "job-1001")
+    record = store.create_quote("acct-a", [("SD-1042", 1)], "Brightside Dental, 12 Dock Street", "ticket-1001")
     view = SupplierClient(url, KEYS).quote("acct-a", record.digest)
     assert view.order == record.order and view.status == "open"
     store.place_order("acct-a", record.digest)
@@ -49,7 +49,7 @@ def test_quote_is_fetched_and_checked_against_its_digest(running: tuple[str, Quo
 
 def test_unknown_or_foreign_quotes_are_errors(running: tuple[str, QuoteStore]) -> None:
     url, store = running
-    record = store.create_quote("acct-a", [("BP-1042", 1)], "Harbor Garage, 12 Dock Street", "job-1001")
+    record = store.create_quote("acct-a", [("SD-1042", 1)], "Brightside Dental, 12 Dock Street", "ticket-1001")
     client = SupplierClient(url, KEYS)
     with pytest.raises(SupplierClientError, match="404"):
         client.quote("acct-a", "0" * 64)

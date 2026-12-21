@@ -40,7 +40,7 @@ from .test_mandates import mandate
 
 pytestmark = pytest.mark.unit
 
-ORIGIN = "https://pay.harbor-garage.example"
+ORIGIN = "https://pay.harbor-it.example"
 STATEMENT = b'{"type":"countersign.order-authorization"}'
 P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
 P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
@@ -67,13 +67,13 @@ def test_an_order_with_characters_the_screen_would_not_show_as_written_is_refuse
 
 def test_ordinary_text_in_other_alphabets_is_still_an_order() -> None:
     doc = make_order().to_dict()
-    order = Order.from_dict({**doc, "delivery_address": "Garage Müller, Hauptstraße 12, Zürich"})
+    order = Order.from_dict({**doc, "delivery_address": "Praxis Müller, Hauptstraße 12, Zürich"})
     assert order.delivery_address.endswith("Zürich")
 
 
 def test_a_standing_permission_with_hidden_characters_in_its_address_is_refused() -> None:
     with pytest.raises(MandateError, match="hidden or control characters"):
-        mandate(delivery_address=f"Harbor Garage, {RIGHT_TO_LEFT_OVERRIDE}21{POP_DIRECTION} Dock Street")
+        mandate(delivery_address=f"Brightside Dental, {RIGHT_TO_LEFT_OVERRIDE}21{POP_DIRECTION} Dock Street")
 
 
 # --- one key, one id ----------------------------------------------------------

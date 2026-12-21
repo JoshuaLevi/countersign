@@ -119,8 +119,8 @@ def test_state_shows_the_order_as_the_supplier_recorded_it(page: Page) -> None:
     order = data["orders"][0]
     statement = json.loads(_decode(order["statement"]))
     assert statement["order"]["total_minor"] == 8450
-    assert statement["order"]["delivery_address"] == "Harbor Garage, 12 Dock Street"
-    assert order["agent_note"] == "Order the brake parts for job 1001."
+    assert statement["order"]["delivery_address"] == "Brightside Dental, 12 Dock Street"
+    assert order["agent_note"] == "Order the laptop parts for ticket 1001."
 
 
 def test_device_setup_needs_a_one_time_invite(page: Page) -> None:

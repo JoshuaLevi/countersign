@@ -11,8 +11,8 @@ pytestmark = pytest.mark.unit
 
 def make_order(**overrides: object) -> Order:
     items = (
-        LineItem(sku="BP-1042", name="Front brake pad set", quantity=1, unit_price_minor=6450),
-        LineItem(sku="BF-0500", name="Brake fluid DOT 4, 0.5 l", quantity=2, unit_price_minor=1000),
+        LineItem(sku="SD-1042", name="Laptop SSD 1 TB", quantity=1, unit_price_minor=6450),
+        LineItem(sku="TP-0500", name="Laptop thermal paste, 4 g", quantity=2, unit_price_minor=1000),
     )
     base = {
         "quote_id": "q_000001",
@@ -20,8 +20,8 @@ def make_order(**overrides: object) -> Order:
         "supplier": "Northside Parts",
         "currency": "EUR",
         "items": items,
-        "delivery_address": "Harbor Garage, 12 Dock Street",
-        "reference": "job-1001",
+        "delivery_address": "Brightside Dental, 12 Dock Street",
+        "reference": "ticket-1001",
         "total_minor": 8450,
         "created_at": "2026-12-21T10:00:00Z",
         "expires_at": "2026-12-21T10:30:00Z",
@@ -46,7 +46,7 @@ def test_digest_is_64_hex_and_stable() -> None:
         {"quote_id": "q_000002"},
         {"account": "acct-b"},
         {"currency": "USD"},
-        {"reference": "job-1002"},
+        {"reference": "ticket-1002"},
     ],
 )
 def test_any_changed_field_changes_the_digest(change: dict[str, object]) -> None:

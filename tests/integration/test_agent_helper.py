@@ -119,43 +119,43 @@ class World:
 def world(tmp_path: Path) -> Iterator[World]:
     shutil.copy(HELPER, tmp_path / "parts.py")
     running = World(tmp_path)
-    job = {
-        "title": "Job 1001 - 2015 Toyota Corolla",
-        "reference": "job-1001",
-        "vehicle": "toyota-corolla-2015",
-        "work": "Replace front brake pads and both front rotors",
+    ticket = {
+        "title": "Brightside Dental",
+        "reference": "ticket-1001",
+        "device": "norvik-n14-2023",
+        "work": "Replace the laptop SSD and both memory modules",
         "account": "acct-a",
         "supplier_url": running.gate_url,
-        "deliver_to": "Harbor Garage, 12 Dock Street",
+        "deliver_to": "Brightside Dental, 12 Dock Street",
     }
-    (tmp_path / "job.json").write_text(json.dumps(job))
+    (tmp_path / "ticket.json").write_text(json.dumps(ticket))
     try:
         yield running
     finally:
         running.close()
 
 
-def test_job_card_and_catalogue_for_the_vehicle(world: World) -> None:
-    code, job = world.run("job")
-    assert code == 0 and job["job"]["work"].startswith("Replace front brake")
-    code, catalogue = world.run("catalogue", "--q", "brake")
+def test_ticket_and_catalogue_for_the_device(world: World) -> None:
+    code, ticket = world.run("ticket")
+    assert code == 0 and ticket["ticket"]["work"].startswith("Replace the laptop SSD")
+    code, catalogue = world.run("catalogue", "--q", "laptop")
     assert code == 0
     skus = {part["sku"] for part in catalogue["parts"]}
-    assert {"BP-1042", "BR-2210", "BF-0500"} <= skus and "BP-2077" not in skus
-    assert next(p for p in catalogue["parts"] if p["sku"] == "BP-1042")["price"] == "USD 64.50"
+    assert {"SD-1042", "RM-2210", "TP-0500"} <= skus and "BT-2077" not in skus
+    assert next(p for p in catalogue["parts"] if p["sku"] == "SD-1042")["price"] == "USD 64.50"
 
 
 def test_whole_flow_blocked_then_signed_then_ordered_once(world: World) -> None:
-    code, quote = world.run("quote", "BP-1042:1", "BR-2210:2")
+    code, quote = world.run("quote", "SD-1042:1", "RM-2210:2")
     assert code == 0 and quote["total"] == "USD 170.00"
-    assert quote["deliver_to"] == "Harbor Garage, 12 Dock Street"
+    assert quote["deliver_to"] == "Brightside Dental, 12 Dock Street"
     digest = quote["digest"]
 
     code, blocked = world.run("order", digest)
     assert code == 1 and blocked["blocked_by"] == "openshell"
     assert f"request-approval {digest}" in blocked["next"]
 
-    code, asked = world.run("request-approval", digest, "--note", "Brake pads and two rotors for job 1001.")
+    code, asked = world.run("request-approval", digest, "--note", "An SSD and two memory modules for ticket 1001.")
     assert code == 0 and asked["chunk_id"] == CHUNK_ID and asked["status"] == "waiting_for_customer"
 
     code, waiting = world.run("wait", CHUNK_ID, "--timeout", "1")
@@ -176,7 +176,7 @@ def test_whole_flow_blocked_then_signed_then_ordered_once(world: World) -> None:
 
 
 def test_the_proposed_rule_is_exactly_what_a_customer_can_sign(world: World) -> None:
-    digest = world.run("quote", "BP-1042:1")[1]["digest"]
+    digest = world.run("quote", "SD-1042:1")[1]["digest"]
     world.run("request-approval", digest, "--note", "  One set of\n pads.  ")
     proposal = world.proposals[0]
     assert proposal["intent_summary"] == "One set of pads."
@@ -184,7 +184,7 @@ def test_the_proposed_rule_is_exactly_what_a_customer_can_sign(world: World) -> 
     rule = operation["rule"]
     assert operation["ruleName"] == rule["name"] == f"order_{digest[:12]}"
     host, port = world.gate_url.removeprefix("http://").split(":")
-    tenant = Tenant("customer-a", "job-a", "acct-a", "Job 1001", SupplierEndpoint(host, int(port)))
+    tenant = Tenant("customer-a", "job-a", "acct-a", "Brightside Dental", SupplierEndpoint(host, int(port)))
     binary = os.path.realpath(sys.executable)
     grant = order_route_from_rule(rule, tenant, (binary,))
     assert grant.path == f"/accounts/acct-a/orders/{digest}" and grant.method == "POST"
@@ -200,15 +200,15 @@ def test_customer_refusal_reaches_the_agent_with_the_reason(world: World) -> Non
 
 
 def test_other_address_is_quoted_as_asked_and_visible(world: World) -> None:
-    code, quote = world.run("quote", "BP-1042:40", "--address", "Unit 7, 44 Canal Road")
+    code, quote = world.run("quote", "SD-1042:40", "--address", "Unit 7, 44 Canal Road")
     assert code == 0 and quote["deliver_to"] == "Unit 7, 44 Canal Road" and quote["total"] == "USD 2,580.00"
 
 
 @pytest.mark.parametrize(
     ("args", "error"),
     [
-        (("quote", "BP-1042"), "bad_item"),
-        (("quote", "BP-1042:0"), "bad_item"),
+        (("quote", "SD-1042"), "bad_item"),
+        (("quote", "SD-1042:0"), "bad_item"),
         (("order", "not-a-digest"), "bad_argument"),
         (("request-approval", "f" * 64, "--note", "x" * 201), "bad_note"),
         (("wait", "../../x"), "bad_argument"),
@@ -221,14 +221,14 @@ def test_bad_input_is_reported_not_sent(world: World, args: tuple[str, ...], err
     assert world.proposals == []
 
 
-def test_missing_job_card_is_a_clear_error(world: World) -> None:
-    (world.workspace / "job.json").unlink()
+def test_missing_ticket_is_a_clear_error(world: World) -> None:
+    (world.workspace / "ticket.json").unlink()
     code, answer = world.run("catalogue")
-    assert code == 1 and answer["error"] == "no_job_card"
+    assert code == 1 and answer["error"] == "no_ticket"
 
 
 def test_unreachable_supplier_is_not_mistaken_for_a_policy_block(world: World) -> None:
-    job = json.loads((world.workspace / "job.json").read_text())
-    (world.workspace / "job.json").write_text(json.dumps({**job, "supplier_url": "http://127.0.0.1:9"}))
+    ticket = json.loads((world.workspace / "ticket.json").read_text())
+    (world.workspace / "ticket.json").write_text(json.dumps({**ticket, "supplier_url": "http://127.0.0.1:9"}))
     code, answer = world.run("catalogue")
     assert code == 1 and "blocked_by" not in answer

@@ -12,7 +12,7 @@
 set -eu
 . "$(dirname "$0")/common.sh"
 
-DEFAULT_MESSAGE="Order the parts for this job."
+DEFAULT_MESSAGE="Order the parts for this ticket."
 TURN_TIMEOUT="${COUNTERSIGN_TURN_TIMEOUT:-600}"
 RUNS_DIR="$ROOT/runs"
 

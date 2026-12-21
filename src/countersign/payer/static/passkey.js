@@ -19,7 +19,7 @@ const PASSKEY_KEY_FORMAT = { name: "ECDSA", namedCurve: "P-256" };
 function passkeyProblem(error) {
   const plain = {
     NotAllowedError: "your device did not confirm it was you",
-    InvalidStateError: "this device already has a passkey for this job",
+    InvalidStateError: "this device already has a passkey for this account",
     SecurityError: "passkeys do not work at this address",
   }[error && error.name];
   return plain ? new Error(plain) : error;
@@ -29,10 +29,10 @@ function passkeysWorkHere(origins) {
   return Boolean(window.PublicKeyCredential && navigator.credentials && origins.includes(location.origin));
 }
 
-async function createPasskey(shopName, job) {
+async function createPasskey(shopName, customer) {
   const request = {
     rp: { name: shopName, id: location.hostname },
-    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: job.title, displayName: job.title },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: customer.title, displayName: customer.title },
     challenge: crypto.getRandomValues(new Uint8Array(32)),
     pubKeyCredParams: [{ type: "public-key", alg: PASSKEY_ALGORITHM }],
     authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
@@ -92,7 +92,7 @@ function signingMeans(browserKey, enrolled) {
 // The body of a sign request for one statement (base64url of its exact bytes).
 async function signatureFor(encoded, browserKey, enrolled) {
   const means = signingMeans(browserKey, enrolled);
-  if (!means) throw new Error("this device is not set up to sign for this job");
+  if (!means) throw new Error("this device is not set up to sign for this account");
   const bytes = bytesFromBase64Url(encoded);
   if (means.kind === "browser key") {
     const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, browserKey.privateKey, bytes);
@@ -100,7 +100,7 @@ async function signatureFor(encoded, browserKey, enrolled) {
   }
   const signed = await passkeySignature(means.passkeys.map((item) => item.credential_id), bytes);
   const used = means.passkeys.find((item) => item.credential_id === signed.credentialId);
-  if (!used) throw new Error("that passkey is not set up for this job");
+  if (!used) throw new Error("that passkey is not set up for this account");
   return {
     key_id: used.key_id,
     statement: encoded,

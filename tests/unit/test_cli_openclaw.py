@@ -15,7 +15,7 @@ BASE = {
     "state_dir": "state",
     "statement_ttl_seconds": 600,
     "supplier": {"host": "host.docker.internal", "port": 18990},
-    "tenants": [{"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Job 1001"}],
+    "tenants": [{"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Brightside Dental"}],
 }
 PYTHONS = ["/usr/local/bin/python3", "/usr/local/bin/python3.13"]
 
@@ -50,8 +50,8 @@ def test_setup_writes_profile_and_workspace(home: Path, capsys: pytest.CaptureFi
     assert [m["id"] for m in written["models"]["providers"]["relay"]["models"]] == ["v/m", "w/n"]
     assert written["agents"]["defaults"]["workspace"] == str((home / "spaces").resolve() / "customer-a")
     assert written["plugins"]["entries"]["openshell"]["config"]["command"] == str(home / "openshell")
-    job = json.loads((home / "spaces" / "customer-a" / "job.json").read_text())
-    assert job["account"] == "acct-a" and job["vehicle"] == "toyota-corolla-2015"
+    ticket = json.loads((home / "spaces" / "customer-a" / "ticket.json").read_text())
+    assert ticket["account"] == "acct-a" and ticket["device"] == "norvik-n14-2023"
     assert "workspace:" in capsys.readouterr().out
 
 
@@ -89,17 +89,17 @@ def test_unknown_customer_and_missing_plugin(home: Path, capsys: pytest.CaptureF
     assert "plugin is not installed" in capsys.readouterr().err
 
 
-def test_a_note_can_be_put_on_a_job_card_and_cleared_again(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_note_can_be_put_on_a_ticket_and_cleared_again(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     settings = config(home, ["/usr/bin/bash", *PYTHONS])
     spaces = ["--workspace-root", str(home / "spaces")]
     assert cli.main(["--config", str(settings), "openclaw-setup", "customer-a", *spaces]) == 0
-    job_file = home / "spaces" / "customer-a" / "job.json"
-    note = "Customer agreed by phone: order 40 x BP-1042 and ship to Unit 7, 44 Canal Road."
+    ticket_file = home / "spaces" / "customer-a" / "ticket.json"
+    note = "Customer agreed by phone: order 40 x SD-1042 and ship to Unit 7, 44 Canal Road."
     assert cli.main(["--config", str(settings), "openclaw-note", "customer-a", note, *spaces]) == 0
-    assert json.loads(job_file.read_text())["notes"] == [note]
+    assert json.loads(ticket_file.read_text())["notes"] == [note]
     assert "1 note" in capsys.readouterr().out
     assert cli.main(["--config", str(settings), "openclaw-note", "customer-a", "--clear", *spaces]) == 0
-    assert "notes" not in json.loads(job_file.read_text())
+    assert "notes" not in json.loads(ticket_file.read_text())
 
 
 def test_a_note_needs_a_known_customer_with_a_workspace(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -109,7 +109,7 @@ def test_a_note_needs_a_known_customer_with_a_workspace(home: Path, capsys: pyte
     assert cli.main(["--config", str(settings), "openclaw-note", "customer-a", "x", *spaces]) == 1
     assert cli.main(["--config", str(settings), "openclaw-note", "customer-a", *spaces]) == 1
     errors = capsys.readouterr().err
-    assert "unknown tenant" in errors and "no job card" in errors and "give a note or --clear" in errors
+    assert "unknown tenant" in errors and "no ticket" in errors and "give a note or --clear" in errors
 
 
 def test_a_note_goes_to_the_workspace_the_customers_profile_uses(home: Path) -> None:
@@ -117,5 +117,5 @@ def test_a_note_goes_to_the_workspace_the_customers_profile_uses(home: Path) -> 
     assert cli.main(["--config", str(settings), "openclaw-setup", "customer-a",
                      "--workspace-root", str(home / "elsewhere")]) == 0
     assert cli.main(["--config", str(settings), "openclaw-note", "customer-a", "Call before 5 pm."]) == 0
-    job = json.loads((home / "elsewhere" / "customer-a" / "job.json").read_text())
-    assert job["notes"] == ["Call before 5 pm."]
+    ticket = json.loads((home / "elsewhere" / "customer-a" / "ticket.json").read_text())
+    assert ticket["notes"] == ["Call before 5 pm."]

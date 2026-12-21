@@ -70,7 +70,7 @@ start_interceptor() {
 start_payer() { start_one payer -m countersign.payer --config "$CONFIG"; }
 
 start_scripted() {
-  start_one scripted -m countersign.scripted_model --port "$SCRIPTED_PORT" --jobs "$ROOT/openclaw/jobs.json"
+  start_one scripted -m countersign.scripted_model --port "$SCRIPTED_PORT" --tickets "$ROOT/openclaw/tickets.json"
 }
 
 start_relay() {

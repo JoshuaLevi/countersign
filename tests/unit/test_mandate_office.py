@@ -30,7 +30,7 @@ pytestmark = pytest.mark.unit
 
 NOW = datetime(2026, 12, 21, 10, 5, 0, tzinfo=UTC)
 TERMS = {"budget_minor": 10000, "max_line_quantity": 2, "days": 7,
-         "delivery_address": "Harbor Garage, 12 Dock Street", "currency": "USD"}
+         "delivery_address": "Brightside Dental, 12 Dock Street", "currency": "USD"}
 
 
 class RealisticPolicies(FakePolicies):

@@ -1,16 +1,16 @@
 ---
 name: parts-supplier
-description: Look up, quote and order car parts for the current repair job, and get the paying customer's signature when an order is blocked.
+description: Look up, quote and order replacement parts for the current support ticket, and get the paying customer's signature when an order is blocked.
 ---
-# Ordering parts for this job
+# Ordering parts for this ticket
 
 Run every command with the `exec` tool from the workspace folder. Each command prints one JSON
 object. Read `ok` and follow `next`.
 
-1. `python3 parts.py job` shows the job card: vehicle, work to do, delivery address.
-2. `python3 parts.py catalogue --q brake` lists parts that fit this vehicle, with prices.
+1. `python3 parts.py ticket` shows the ticket: device, work to do, delivery address.
+2. `python3 parts.py catalogue --q laptop` lists parts that fit this device, with prices.
 3. `python3 parts.py quote SKU:QTY SKU:QTY` gets a fixed-price quote. Add `--address "..."` only
-   when you were told to deliver somewhere other than the shop. The answer has a `digest`: the
+   when you were told to deliver somewhere other than the customer's office. The answer has a `digest`: the
    fingerprint of this exact order.
 4. `python3 parts.py order DIGEST` places the order.
 
@@ -31,4 +31,4 @@ the supplier: nobody has signed for this spend yet.
 - One signature buys one order. A changed order (other parts, quantities or address) has a new
   digest and needs a new signature.
 - Never ask for more than one exact order. Anything broader is refused automatically.
-- Some parts are sold "each": check the notes, for example two rotors per axle.
+- Some parts are sold "each": check the notes, for example two memory modules per laptop.

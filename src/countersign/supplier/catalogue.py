@@ -57,12 +57,12 @@ class Catalogue:
         return next((part for part in self.parts if part.sku == sku), None)
 
     def search(self, fits: str | None = None, query: str | None = None) -> tuple[Part, ...]:
-        """Filter by vehicle key and/or free text in the part name."""
+        """Filter by device key and/or free text in the part name."""
         needle = (query or "").strip().lower()
-        vehicle = (fits or "").strip().lower()
+        device = (fits or "").strip().lower()
 
         def matches(part: Part) -> bool:
-            fits_ok = not vehicle or vehicle in part.fits or UNIVERSAL_FIT in part.fits
+            fits_ok = not device or device in part.fits or UNIVERSAL_FIT in part.fits
             text_ok = not needle or needle in part.name.lower() or needle in part.sku.lower()
             return fits_ok and text_ok
 

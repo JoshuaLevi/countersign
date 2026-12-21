@@ -3,7 +3,7 @@
 # what the real agent does, one step per call, so the smoke test can check each
 # step. It only needs bash: the stock sandbox image has no curl.
 #
-#   agent.sh catalogue <vehicle>
+#   agent.sh catalogue <device>
 #   agent.sh quote <reference> <address> <sku:qty> [<sku:qty>...]
 #   agent.sh order <digest>
 #   agent.sh propose <digest> [<path-override>]
@@ -94,7 +94,7 @@ cmd_propose() {
   short="$(printf '%s' "$digest" | cut -c1-12)"
   rule="order_$short"
   http POST "$POLICY_HOST" "$POLICY_PORT" /v1/proposals \
-    "{\"intent_summary\":\"Place order $short at the parts supplier for this job.\",\"operations\":[{\"addRule\":{\"ruleName\":\"$rule\",\"rule\":{\"name\":\"$rule\",\"endpoints\":[{\"host\":\"$SUPPLIER_HOST\",\"port\":$SUPPLIER_PORT,\"protocol\":\"rest\",\"enforcement\":\"enforce\",\"rules\":[{\"allow\":{\"method\":\"POST\",\"path\":\"$path\"}}]}],\"binaries\":[{\"path\":\"$AGENT_BINARY\"}]}}}]}"
+    "{\"intent_summary\":\"Place order $short at the parts supplier for this ticket.\",\"operations\":[{\"addRule\":{\"ruleName\":\"$rule\",\"rule\":{\"name\":\"$rule\",\"endpoints\":[{\"host\":\"$SUPPLIER_HOST\",\"port\":$SUPPLIER_PORT,\"protocol\":\"rest\",\"enforcement\":\"enforce\",\"rules\":[{\"allow\":{\"method\":\"POST\",\"path\":\"$path\"}}]}],\"binaries\":[{\"path\":\"$AGENT_BINARY\"}]}}}]}"
   local chunk
   chunk="$(printf '%s' "$BODY" | grep -o '"accepted_chunk_ids":\["[^"]*"' | sed 's/.*\["//; s/"$//')"
   echo "proposal status=$STATUS chunk=$chunk"

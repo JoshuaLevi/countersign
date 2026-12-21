@@ -51,7 +51,7 @@ function renderDraft(draft, canSign, shop) {
   const card = el("article", "permit permit--draft");
   card.append(
     el("p", "permit__kicker", "Standing permission requested"),
-    el("p", "permit__lead", `${shop} asks: may routine parts for this job be ordered without asking you each time?`),
+    el("p", "permit__lead", `${shop} asks: may routine parts be ordered on your account without asking you each time?`),
     termList([
       `Up to ${money(terms.budget_minor, terms.currency)} in total`,
       `At most ${terms.max_line_quantity} of any one part`,

@@ -98,7 +98,7 @@ def add_rule(policy_yaml: str, name: str, block: str) -> str:
 
 
 def boundary_for(effective_yaml: str, tenant: Tenant, binaries: Sequence[str]) -> str:
-    """The widest policy this customer is asked to accept for their job's sandbox:
+    """The widest policy this customer is asked to accept for their sandbox:
     what it may do today, plus placing orders on the customer's own account."""
     supplier = tenant.supplier
     orders = RouteGrant(supplier.host, supplier.port, "POST", f"/accounts/{tenant.account}/orders/*")

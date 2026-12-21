@@ -25,7 +25,7 @@ DEVICE_LABEL="Customer's phone (test device)"
 PAYER_LEDGER="$ROOT/state/ledger-payer.jsonl"
 PASSKEY_SCHEME="webauthn-es256"
 BUDGET="500.00"
-SHOP_ADDRESS="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["shop_address"])' "$ROOT/openclaw/jobs.json")"
+OFFICE_ADDRESS="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["tickets"][sys.argv[2]]["deliver_to"])' "$ROOT/openclaw/tickets.json" "$T")"
 
 customer() { # customer ACTION...: the customer does something on their page
   node "$ROOT/scripts/browser.mjs" --profile "$PROFILE" --url "${PAGE_URL:-$(cs link "$T")}" \
@@ -101,8 +101,8 @@ PATH_USED="$(log_since | grep -F '[payer_signed]' | tail -1 | sed -n 's/.*POST [
 [ -n "$PATH_USED" ] && check "the same order again is never accepted" "never accepted" "$(closed_within "$SANDBOX" "$PATH_USED")"
 
 section "2. a standing permission signed with the passkey (model: $MODEL)"
-DRAFTED="$(cs mandate draft "$T" --budget "$BUDGET" --max-per-part 2 --address "$SHOP_ADDRESS" 2>&1 | flat)"
-check "the shop drafts limits: USD $BUDGET, 2 per part, delivered to the shop" "drafted" "$DRAFTED"
+DRAFTED="$(cs mandate draft "$T" --budget "$BUDGET" --max-per-part 2 --address "$OFFICE_ADDRESS" 2>&1 | flat)"
+check "the shop drafts limits: USD $BUDGET, 2 per part, delivered to their office" "drafted" "$DRAFTED"
 STRANGER="$(customer stranger sign-mandate-fails)"
 check "in someone else's hands the device does not sign it" "refused as expected" "$STRANGER"
 REFUSALS=$((REFUSALS + 1))

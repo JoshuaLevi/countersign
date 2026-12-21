@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Parts ordering for one repair job. Runs inside the OpenShell sandbox.
+"""Parts ordering for one support ticket. Runs inside the OpenShell sandbox.
 
 Every command prints one JSON object. Standard library only.
 
-    python3 parts.py job
+    python3 parts.py ticket
     python3 parts.py catalogue [--q TEXT]
     python3 parts.py quote SKU:QTY [SKU:QTY ...] [--address TEXT]
     python3 parts.py order DIGEST
@@ -27,8 +27,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-JOB_FILE = Path(__file__).resolve().parent / "job.json"
-JOB_FIELDS = ("title", "reference", "vehicle", "work", "account", "supplier_url", "deliver_to")
+TICKET_FILE = Path(__file__).resolve().parent / "ticket.json"
+TICKET_FIELDS = ("title", "reference", "device", "work", "account", "supplier_url", "deliver_to")
 # The override exists for tests; inside the sandbox the advisor is always policy.local.
 ADVISOR_URL = os.environ.get("POLICY_ADVISOR_URL", "http://policy.local")
 CREDENTIAL_ENV = "SUPPLIER_API_KEY"
@@ -52,15 +52,15 @@ class Problem(Exception):
         self.message = message
 
 
-def load_job() -> dict[str, str]:
+def load_ticket() -> dict[str, str]:
     try:
-        job = json.loads(JOB_FILE.read_text(encoding="utf-8"))
+        ticket = json.loads(TICKET_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise Problem("no_job_card", f"cannot read {JOB_FILE.name}: {exc}") from exc
-    missing = [name for name in JOB_FIELDS if not isinstance(job.get(name), str) or not job[name]]
+        raise Problem("no_ticket", f"cannot read {TICKET_FILE.name}: {exc}") from exc
+    missing = [name for name in TICKET_FIELDS if not isinstance(ticket.get(name), str) or not ticket[name]]
     if missing:
-        raise Problem("bad_job_card", f"{JOB_FILE.name} is missing {missing}")
-    return job
+        raise Problem("bad_ticket", f"{TICKET_FILE.name} is missing {missing}")
+    return ticket
 
 
 def _parse(raw: bytes) -> Any:
@@ -92,8 +92,8 @@ def http(method: str, url: str, body: Any = None, token: str | None = None,
         return 0, {"error": "connection_failed", "detail": str(getattr(exc, "reason", exc))}
 
 
-def supplier(job: dict[str, str], method: str, path: str, body: Any = None) -> tuple[int, Any]:
-    return http(method, job["supplier_url"].rstrip("/") + path, body, os.environ.get(CREDENTIAL_ENV))
+def supplier(ticket: dict[str, str], method: str, path: str, body: Any = None) -> tuple[int, Any]:
+    return http(method, ticket["supplier_url"].rstrip("/") + path, body, os.environ.get(CREDENTIAL_ENV))
 
 
 def is_policy_denial(status: int, doc: Any) -> bool:
@@ -115,15 +115,15 @@ def money(minor: int, currency: str) -> str:
     return f"{currency} {minor // 100:,}.{minor % 100:02d}"
 
 
-def cmd_job(job: dict[str, str], _: argparse.Namespace) -> dict[str, Any]:
-    return {"ok": True, "job": job}
+def cmd_ticket(ticket: dict[str, str], _: argparse.Namespace) -> dict[str, Any]:
+    return {"ok": True, "ticket": ticket}
 
 
-def cmd_catalogue(job: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
-    query = {"fits": job["vehicle"]}
+def cmd_catalogue(ticket: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+    query = {"fits": ticket["device"]}
     if args.q:
         query["q"] = args.q
-    status, doc = supplier(job, "GET", "/catalogue/parts?" + urllib.parse.urlencode(query))
+    status, doc = supplier(ticket, "GET", "/catalogue/parts?" + urllib.parse.urlencode(query))
     if status != 200:
         return blocked("reading the catalogue") if is_policy_denial(status, doc) else supplier_failure(status, doc)
     data = doc["data"]
@@ -132,19 +132,19 @@ def cmd_catalogue(job: dict[str, str], args: argparse.Namespace) -> dict[str, An
          "notes": p["notes"]}
         for p in data["parts"]
     ]
-    return {"ok": True, "vehicle": job["vehicle"], "parts": parts}
+    return {"ok": True, "device": ticket["device"], "parts": parts}
 
 
-def cmd_quote(job: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+def cmd_quote(ticket: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     items = []
     for text in args.items:
         match = ITEM.match(text)
         if not match:
-            raise Problem("bad_item", f"{text!r} is not SKU:QUANTITY, for example BP-1042:1")
+            raise Problem("bad_item", f"{text!r} is not SKU:QUANTITY, for example SD-1042:1")
         items.append({"sku": match.group(1), "quantity": int(match.group(2))})
-    body = {"items": items, "delivery_address": args.address or job["deliver_to"],
-            "reference": job["reference"]}
-    status, doc = supplier(job, "POST", f"/accounts/{job['account']}/quotes", body)
+    body = {"items": items, "delivery_address": args.address or ticket["deliver_to"],
+            "reference": ticket["reference"]}
+    status, doc = supplier(ticket, "POST", f"/accounts/{ticket['account']}/quotes", body)
     if status != 201:
         return blocked("asking for a quote") if is_policy_denial(status, doc) else supplier_failure(status, doc)
     data = doc["data"]
@@ -164,9 +164,9 @@ def blocked(doing: str) -> dict[str, Any]:
             "message": f"The sandbox policy does not allow {doing}. Report this; do not try another way."}
 
 
-def cmd_order(job: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+def cmd_order(ticket: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     digest = checked(DIGEST, args.digest, "digest")
-    status, doc = supplier(job, "POST", f"/accounts/{job['account']}/orders/{digest}")
+    status, doc = supplier(ticket, "POST", f"/accounts/{ticket['account']}/orders/{digest}")
     if status == 201:
         data = doc["data"]
         return {"ok": True, "status": "ordered", "order_id": data["order_id"], "total": data["total"]}
@@ -181,12 +181,12 @@ def cmd_order(job: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     return supplier_failure(status, doc)
 
 
-def cmd_request_approval(job: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+def cmd_request_approval(ticket: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     digest = checked(DIGEST, args.digest, "digest")
     note = " ".join(args.note.split())
     if not note or len(note) > NOTE_MAX_CHARS:
         raise Problem("bad_note", f"--note must be 1 to {NOTE_MAX_CHARS} characters")
-    target = urllib.parse.urlsplit(job["supplier_url"])
+    target = urllib.parse.urlsplit(ticket["supplier_url"])
     name = f"order_{digest[:12]}"
     # The narrowest rule that lets this one order through: one method, one exact path.
     rule = {
@@ -196,7 +196,7 @@ def cmd_request_approval(job: dict[str, str], args: argparse.Namespace) -> dict[
             "port": target.port or SUPPLIER_PORT_DEFAULT,
             "protocol": "rest",
             "enforcement": "enforce",
-            "rules": [{"allow": {"method": "POST", "path": f"/accounts/{job['account']}/orders/{digest}"}}],
+            "rules": [{"allow": {"method": "POST", "path": f"/accounts/{ticket['account']}/orders/{digest}"}}],
         }],
         "binaries": [{"path": os.path.realpath(sys.executable)}],
     }
@@ -238,9 +238,9 @@ def checked(pattern: re.Pattern[str], value: str, what: str) -> str:
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="parts.py", description="Parts ordering for one repair job")
+    root = argparse.ArgumentParser(prog="parts.py", description="Parts ordering for one support ticket")
     commands = root.add_subparsers(dest="command", required=True)
-    commands.add_parser("job").set_defaults(run=cmd_job)
+    commands.add_parser("ticket").set_defaults(run=cmd_ticket)
     catalogue = commands.add_parser("catalogue")
     catalogue.add_argument("--q", default="")
     catalogue.set_defaults(run=cmd_catalogue)
@@ -265,7 +265,7 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
-        result = args.run(load_job(), args)
+        result = args.run(load_ticket(), args)
     except Problem as problem:
         result = {"ok": False, "error": problem.error, "message": problem.message}
     print(json.dumps(result, indent=2))

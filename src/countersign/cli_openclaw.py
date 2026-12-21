@@ -19,15 +19,15 @@ from countersign.openclaw_setup import (
     DEFAULT_RELAY_PORT,
     DEFAULT_SCRIPTED_PORT,
     IMAGE_AGENT_BINARIES,
-    JOBS_FILE_NAME,
     TEMPLATE_DIR_NAME,
+    TICKETS_FILE_NAME,
     Layout,
     Runtime,
     SetupError,
     install,
-    load_job,
+    load_ticket,
     missing_agent_binaries,
-    set_job_notes,
+    set_ticket_notes,
 )
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -69,7 +69,7 @@ def _profile_workspace(tenant_name: str) -> Path | None:
 
 
 def cmd_openclaw_note(settings: Settings, args: argparse.Namespace) -> int:
-    """Put free-text notes on a customer's job card, or clear them."""
+    """Put free-text notes on a customer's ticket, or clear them."""
     tenant = settings.tenant(args.tenant)
     if tenant is None:
         raise SetupError(f"unknown tenant {args.tenant!r}")
@@ -77,8 +77,8 @@ def cmd_openclaw_note(settings: Settings, args: argparse.Namespace) -> int:
         raise SetupError("give a note or --clear")
     notes = () if args.clear else tuple(args.note)
     known = None if args.workspace_root else _profile_workspace(tenant.name)
-    set_job_notes(known or _workspace(settings, tenant.name, args.workspace_root), notes)
-    print(f"job card of {tenant.title}: {len(notes)} note(s)")
+    set_ticket_notes(known or _workspace(settings, tenant.name, args.workspace_root), notes)
+    print(f"ticket of {tenant.title}: {len(notes)} note(s)")
     return 0
 
 
@@ -93,7 +93,7 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
             f"'countersign provision {tenant.name}' so the customer's profile allows them"
         )
     layout = Layout(_workspace(settings, tenant.name, args.workspace_root), profile_dir(tenant.name))
-    card = load_job(OPENCLAW_ASSETS / JOBS_FILE_NAME, tenant)
+    card = load_ticket(OPENCLAW_ASSETS / TICKETS_FILE_NAME, tenant)
     runtime = _runtime(args)
     install(tenant, card, layout, runtime, OPENCLAW_ASSETS / TEMPLATE_DIR_NAME)
     print(f"workspace: {layout.workspace}")
@@ -112,7 +112,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     setup.add_argument("--workspace-root", default="", help="folder that holds one workspace per customer")
     setup.add_argument("--image", default=DEFAULT_IMAGE, help="sandbox image (needs python3)")
     setup.set_defaults(handler=cmd_openclaw_setup)
-    note = commands.add_parser("openclaw-note", help="notes on a customer's job card")
+    note = commands.add_parser("openclaw-note", help="notes on a customer's ticket")
     note.add_argument("tenant")
     note.add_argument("note", nargs="*", help="one line per note; replaces the notes on the card")
     note.add_argument("--clear", action="store_true", help="remove every note")

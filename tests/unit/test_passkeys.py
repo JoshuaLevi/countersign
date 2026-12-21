@@ -31,9 +31,9 @@ from countersign.storage import PayerKeyStore, SignatureStore
 
 pytestmark = pytest.mark.unit
 
-ORIGIN = "https://pay.harbor-garage.example"
-STATEMENT = b'{"order":"2 x brake pads","total_minor":14240}'
-OTHER_STATEMENT = b'{"order":"40 x brake pads","total_minor":284800}'
+ORIGIN = "https://pay.harbor-it.example"
+STATEMENT = b'{"order":"2 x laptop SSDs","total_minor":14240}'
+OTHER_STATEMENT = b'{"order":"40 x laptop SSDs","total_minor":284800}'
 ENROLLED_AT = "2026-12-21T09:00:00Z"
 
 
@@ -103,7 +103,7 @@ def test_a_challenge_that_is_not_this_statement_is_refused() -> None:
 
 def test_signed_on_another_site_is_refused() -> None:
     passkey = make_passkey()
-    envelope = signed(passkey, origin="https://pay.harbor-garage.example.evil.test")
+    envelope = signed(passkey, origin="https://pay.harbor-it.example.evil.test")
     refused(envelope, enrolled(passkey), "another site")
 
 
@@ -214,7 +214,7 @@ def test_a_signature_names_the_key_it_was_made_with() -> None:
 @pytest.mark.parametrize(
     ("origin", "rp_id"),
     [
-        ("https://pay.harbor-garage.example", "pay.harbor-garage.example"),
+        ("https://pay.harbor-it.example", "pay.harbor-it.example"),
         ("https://quiet-river-1234.trycloudflare.com", "quiet-river-1234.trycloudflare.com"),
         ("http://localhost:18991", "localhost"),
         ("https://localhost", "localhost"),
@@ -231,12 +231,12 @@ def test_a_binding_takes_its_site_id_from_the_origin(origin: str, rp_id: str) ->
         "http://127.0.0.1:18991",  # passkeys need a name, not an address
         "https://192.168.1.20",
         "https://[::1]:8443",
-        "http://pay.harbor-garage.example",  # plain http is only allowed on localhost
-        "https://pay.harbor-garage.example/",  # an origin has no path
-        "https://pay.harbor-garage.example/c/token",
-        "https://user@pay.harbor-garage.example",
-        "ftp://pay.harbor-garage.example",
-        "pay.harbor-garage.example",
+        "http://pay.harbor-it.example",  # plain http is only allowed on localhost
+        "https://pay.harbor-it.example/",  # an origin has no path
+        "https://pay.harbor-it.example/c/token",
+        "https://user@pay.harbor-it.example",
+        "ftp://pay.harbor-it.example",
+        "pay.harbor-it.example",
         "",
     ],
 )
@@ -260,7 +260,7 @@ def test_a_passkey_key_round_trips_through_the_key_file(tmp_path: Path) -> None:
     store.enroll("customer-a", enrolled(passkey))
     stored = store.find("customer-a", enrolled(passkey).key_id)
     assert stored is not None
-    assert stored.passkey == PasskeyBinding("pay.harbor-garage.example", ORIGIN, "Y3JlZGVudGlhbC0x")
+    assert stored.passkey == PasskeyBinding("pay.harbor-it.example", ORIGIN, "Y3JlZGVudGlhbC0x")
     verify_envelope(signed(passkey), stored)
 
 

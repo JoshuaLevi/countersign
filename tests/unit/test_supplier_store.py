@@ -19,7 +19,7 @@ from countersign.supplier.store import (
 
 pytestmark = pytest.mark.unit
 
-ADDRESS = "Harbor Garage, 12 Dock Street"
+ADDRESS = "Brightside Dental, 12 Dock Street"
 
 
 class FakeClock:
@@ -38,8 +38,8 @@ def make_catalogue() -> Catalogue:
         supplier="Northside Parts",
         currency="USD",
         parts=(
-            Part("BP-1042", "Front brake pad set", ("toyota-corolla-2015",), 6450, ""),
-            Part("BF-0500", "Brake fluid DOT 4", ("universal",), 1000, ""),
+            Part("SD-1042", "Laptop SSD 1 TB", ("norvik-n14-2023",), 6450, ""),
+            Part("TP-0500", "Laptop thermal paste", ("universal",), 1000, ""),
         ),
     )
 
@@ -62,7 +62,7 @@ def store(clock: FakeClock) -> QuoteStore:
 
 def quote(store: QuoteStore, account: str = "acct-a", quantity: int = 1):
     return store.create_quote(
-        account, [("BP-1042", quantity), ("BF-0500", 2)], ADDRESS, "job-1001"
+        account, [("SD-1042", quantity), ("TP-0500", 2)], ADDRESS, "ticket-1001"
     )
 
 
@@ -89,19 +89,19 @@ def test_two_identical_requests_give_two_different_quotes(store: QuoteStore) -> 
 
 def test_unknown_part_is_rejected(store: QuoteStore) -> None:
     with pytest.raises(UnknownPart):
-        store.create_quote("acct-a", [("NOPE-1", 1)], ADDRESS, "job-1001")
+        store.create_quote("acct-a", [("NOPE-1", 1)], ADDRESS, "ticket-1001")
 
 
 @pytest.mark.parametrize(
     ("lines", "address", "reference"),
     [
-        ([], ADDRESS, "job-1"),
-        ([("BP-1042", 0)], ADDRESS, "job-1"),
-        ([("BP-1042", 100_000)], ADDRESS, "job-1"),
-        ([("BP-1042", 1)], "", "job-1"),
-        ([("BP-1042", 1)], "x" * 500, "job-1"),
-        ([("BP-1042", 1)], ADDRESS, "bad reference with spaces"),
-        ([("BP-1042", 1)] * 60, ADDRESS, "job-1"),
+        ([], ADDRESS, "ticket-1"),
+        ([("SD-1042", 0)], ADDRESS, "ticket-1"),
+        ([("SD-1042", 100_000)], ADDRESS, "ticket-1"),
+        ([("SD-1042", 1)], "", "ticket-1"),
+        ([("SD-1042", 1)], "x" * 500, "ticket-1"),
+        ([("SD-1042", 1)], ADDRESS, "bad reference with spaces"),
+        ([("SD-1042", 1)] * 60, ADDRESS, "ticket-1"),
     ],
 )
 def test_invalid_quote_requests_are_rejected(
@@ -185,13 +185,13 @@ def test_simultaneous_orders_place_exactly_one(store: QuoteStore) -> None:
     assert len(store.list_orders("acct-a")) == 1
 
 
-def test_catalogue_search_by_vehicle_includes_universal_parts() -> None:
-    skus = {part.sku for part in make_catalogue().search(fits="toyota-corolla-2015")}
-    assert skus == {"BP-1042", "BF-0500"}
+def test_catalogue_search_by_device_includes_universal_parts() -> None:
+    skus = {part.sku for part in make_catalogue().search(fits="norvik-n14-2023")}
+    assert skus == {"SD-1042", "TP-0500"}
 
 
 def test_catalogue_search_by_text_is_case_insensitive() -> None:
-    assert [p.sku for p in make_catalogue().search(query="BRAKE PAD")] == ["BP-1042"]
+    assert [p.sku for p in make_catalogue().search(query="LAPTOP SSD")] == ["SD-1042"]
 
 
 def test_catalogue_from_dict_validates() -> None:

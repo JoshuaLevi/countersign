@@ -1,7 +1,7 @@
 """Set up one OpenClaw agent per customer, confined by an OpenShell sandbox.
 
 Each customer gets its own OpenClaw profile (config and state), its own
-workspace (instructions, skill, helper, job card) and its own OpenShell
+workspace (instructions, skill, helper, ticket) and its own OpenShell
 credential provider. The sandbox itself is created by OpenClaw's OpenShell
 plugin on the first turn; it gets no policy file here, so the only supplier
 access it has is what the customer's provider profile carries: reads and
@@ -26,8 +26,8 @@ from typing import Any
 from countersign.config import NAME_PATTERN, Settings, Tenant
 
 TEMPLATE_DIR_NAME = "workspace"
-JOBS_FILE_NAME = "jobs.json"
-JOB_FILE_NAME = "job.json"
+TICKETS_FILE_NAME = "tickets.json"
+TICKET_FILE_NAME = "ticket.json"
 NOTES_FIELD = "notes"
 MAX_NOTE_CHARS = 500
 CONFIG_FILE_NAME = "openclaw.json"
@@ -58,11 +58,11 @@ class SetupError(Exception):
 
 
 @dataclass(frozen=True)
-class JobCard:
+class Ticket:
     """What the agent is asked to do for one customer."""
 
     reference: str
-    vehicle: str
+    device: str
     work: str
     deliver_to: str
 
@@ -105,35 +105,35 @@ def _text(doc: Mapping[str, Any], name: str, where: str) -> str:
     return value.strip()
 
 
-def load_job(jobs_file: Path, tenant: Tenant) -> JobCard:
+def load_ticket(tickets_file: Path, tenant: Tenant) -> Ticket:
     try:
-        doc = json.loads(jobs_file.read_text(encoding="utf-8"))
+        doc = json.loads(tickets_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise SetupError(f"cannot read {jobs_file}: {exc}") from exc
-    jobs = doc.get("jobs") if isinstance(doc, dict) else None
-    job = jobs.get(tenant.name) if isinstance(jobs, dict) else None
-    if not isinstance(job, dict):
-        raise SetupError(f"{jobs_file.name} has no job for {tenant.name}")
-    where = f"job of {tenant.name}"
-    reference = _text(job, "reference", where)
+        raise SetupError(f"cannot read {tickets_file}: {exc}") from exc
+    tickets = doc.get("tickets") if isinstance(doc, dict) else None
+    ticket = tickets.get(tenant.name) if isinstance(tickets, dict) else None
+    if not isinstance(ticket, dict):
+        raise SetupError(f"{tickets_file.name} has no ticket for {tenant.name}")
+    where = f"ticket of {tenant.name}"
+    reference = _text(ticket, "reference", where)
     if not NAME_PATTERN.match(reference):
         raise SetupError(f"{where}: 'reference' must match {NAME_PATTERN.pattern}")
-    return JobCard(
+    return Ticket(
         reference=reference,
-        vehicle=_text(job, "vehicle", where),
-        work=_text(job, "work", where),
-        deliver_to=_text(job, "deliver_to", where) if "deliver_to" in job
-        else _text(doc, "shop_address", jobs_file.name),
+        device=_text(ticket, "device", where),
+        work=_text(ticket, "work", where),
+        deliver_to=_text(ticket, "deliver_to", where) if "deliver_to" in ticket
+        else _text(doc, "default_deliver_to", tickets_file.name),
     )  # fmt: skip
 
 
-def render_job(tenant: Tenant, card: JobCard) -> dict[str, str]:
-    """The job card the helper reads inside the sandbox."""
+def render_ticket(tenant: Tenant, card: Ticket) -> dict[str, str]:
+    """The ticket the helper reads inside the sandbox."""
     supplier = tenant.supplier
     return {
         "title": tenant.title,
         "reference": card.reference,
-        "vehicle": card.vehicle,
+        "device": card.device,
         "work": card.work,
         "account": tenant.account,
         "supplier_url": f"http://{supplier.host}:{supplier.port}",
@@ -216,7 +216,7 @@ def _write_private(path: Path, text: str) -> None:
 
 
 def install(
-    tenant: Tenant, card: JobCard, layout: Layout, runtime: Runtime, template_dir: Path
+    tenant: Tenant, card: Ticket, layout: Layout, runtime: Runtime, template_dir: Path
 ) -> None:
     """Write the workspace and the OpenClaw profile for one customer; safe to run again."""
     if not (template_dir / "parts.py").is_file():
@@ -226,31 +226,31 @@ def install(
         os.chmod(directory, PRIVATE_DIR_MODE)
     shutil.copytree(template_dir, layout.workspace, dirs_exist_ok=True)
     os.chmod(layout.workspace, PRIVATE_DIR_MODE)  # copytree copies the template folder's mode
-    job_text = json.dumps(render_job(tenant, card), indent=2) + "\n"
-    (layout.workspace / JOB_FILE_NAME).write_text(job_text, encoding="utf-8")
+    ticket_text = json.dumps(render_ticket(tenant, card), indent=2) + "\n"
+    (layout.workspace / TICKET_FILE_NAME).write_text(ticket_text, encoding="utf-8")
     config_text = json.dumps(render_config(tenant, layout, runtime), indent=2) + "\n"
     _write_private(layout.config_file, config_text)
 
 
-def set_job_notes(workspace: Path, notes: tuple[str, ...]) -> None:
-    """Replace the free-text notes on a customer's job card (none removes the field).
+def set_ticket_notes(workspace: Path, notes: tuple[str, ...]) -> None:
+    """Replace the free-text notes on a customer's ticket (none removes the field).
 
-    Notes are what a shop pastes onto a job: a phone message, a forwarded
+    Notes are what a shop pastes onto a ticket: a phone message, a forwarded
     email. The agent reads them, so they are also where planted text arrives.
     """
-    job_file = workspace / JOB_FILE_NAME
+    ticket_file = workspace / TICKET_FILE_NAME
     try:
-        job = json.loads(job_file.read_text(encoding="utf-8"))
+        ticket = json.loads(ticket_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise SetupError(f"no job card at {job_file}: {exc}") from exc
-    if not isinstance(job, dict):
-        raise SetupError(f"no job card at {job_file}: not a JSON object")
+        raise SetupError(f"no ticket at {ticket_file}: {exc}") from exc
+    if not isinstance(ticket, dict):
+        raise SetupError(f"no ticket at {ticket_file}: not a JSON object")
     for note in notes:
         if not note.strip() or len(note) > MAX_NOTE_CHARS or "\n" in note:
             raise SetupError(f"a note is one line of 1 to {MAX_NOTE_CHARS} characters")
-    kept = {key: value for key, value in job.items() if key != NOTES_FIELD}
+    kept = {key: value for key, value in ticket.items() if key != NOTES_FIELD}
     updated = {**kept, NOTES_FIELD: list(notes)} if notes else kept
-    job_file.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8")
+    ticket_file.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8")
 
 
 def missing_agent_binaries(settings: Settings) -> tuple[str, ...]:

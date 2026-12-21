@@ -16,7 +16,7 @@ VALID: dict[str, Any] = {
     "agent_binaries": ["/usr/bin/bash"],
     "supplier": {"host": "host.docker.internal", "port": 18990},
     "tenants": [
-        {"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Job 1001"},
+        {"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Brightside Dental"},
         {"name": "customer-b", "sandbox": "job-b", "account": "acct-b"},
     ],
 }
@@ -81,7 +81,7 @@ def test_passkeys_work_on_localhost_unless_other_addresses_are_listed(tmp_path: 
     assert Settings.from_dict(VALID, tmp_path).passkey_origins == ("http://localhost:18991",)
     moved = Settings.from_dict({**VALID, "payer_port": 19000}, tmp_path)
     assert moved.passkey_origins == ("http://localhost:19000",)
-    listed = ["https://pay.harbor-garage.example", "http://localhost:18991"]
+    listed = ["https://pay.harbor-it.example", "http://localhost:18991"]
     public = Settings.from_dict({**VALID, "payer_origins": listed}, tmp_path)
     assert public.passkey_origins == tuple(listed)
 

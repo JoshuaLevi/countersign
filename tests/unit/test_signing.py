@@ -62,7 +62,7 @@ def test_statement_names_everything_the_payer_agrees_to() -> None:
     assert doc["chunk_id"] == CHUNK and doc["review_token"] == TOKEN
     assert doc["route"]["method"] == "POST"
     assert doc["order"]["total_minor"] == 8450
-    assert doc["order"]["delivery_address"] == "Harbor Garage, 12 Dock Street"
+    assert doc["order"]["delivery_address"] == "Brightside Dental, 12 Dock Street"
 
 
 def test_statement_route_must_name_the_order_it_shows() -> None:

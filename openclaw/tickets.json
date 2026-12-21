@@ -1,0 +1,18 @@
+{
+  "tickets": {
+    "customer-a": {
+      "reference": "ticket-1001",
+      "device": "norvik-n14-2023",
+      "work": "Replace the SSD (performance) and both memory modules.",
+      "deliver_to": "Brightside Dental, 12 Dock Street",
+      "stand_in_order": ["SD-1042:1", "RM-2210:2"]
+    },
+    "customer-b": {
+      "reference": "ticket-1002",
+      "device": "aldra-b15-2022",
+      "work": "Replace the webcam module and the battery.",
+      "deliver_to": "Ferry Lane Studio, 3 Ferry Lane",
+      "stand_in_order": ["WC-1180:1", "BT-2077:1"]
+    }
+  }
+}

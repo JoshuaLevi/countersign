@@ -106,7 +106,7 @@ class World:
     def mandate(self, signer: SoftwareSigner | None = None, **terms: Any) -> Mandate:
         base = new_mandate(
             tenant=TENANT_A, mandate_id="m-1", boundary_sha256=boundary_hash(BOUNDARY_TEXT), currency="USD",
-            budget_minor=10000, max_line_quantity=2, delivery_address="Harbor Garage, 12 Dock Street",
+            budget_minor=10000, max_line_quantity=2, delivery_address="Brightside Dental, 12 Dock Street",
             now=NOW, days=7,
         )  # fmt: skip
         mandate = dataclasses.replace(base, **terms)
@@ -179,7 +179,7 @@ def test_forty_units_to_another_address_stays_closed(world: World) -> None:
     world.propose(make_order(quantity=40, delivery_address="Unit 7, 44 Canal Road (customer agreed by phone)"))
     decision = world.approve()
     assert not decision.allowed and decision.code == "outside_mandate"
-    assert "40 x Front brake pad set" in decision.reason and "not the agreed address" in decision.reason
+    assert "40 x Laptop SSD 1 TB" in decision.reason and "not the agreed address" in decision.reason
     assert world.book.tickets("m-1") == {} and world.prover.calls == []
 
 

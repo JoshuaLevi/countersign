@@ -13,14 +13,14 @@ TENANT_A = Tenant(
     name="customer-a",
     sandbox="job-a",
     account="acct-a",
-    title="Job 1001 - 2015 Toyota Corolla",
+    title="Brightside Dental",
     supplier=SUPPLIER,
 )
 TENANT_B = Tenant(
     name="customer-b",
     sandbox="job-b",
     account="acct-b",
-    title="Job 1002 - 2017 Honda Civic",
+    title="Ferry Lane Studio",
     supplier=SUPPLIER,
 )
 AGENT_BINARIES = ("/usr/bin/bash", "/usr/bin/curl")
@@ -37,8 +37,8 @@ def make_settings(state_dir: Path = Path("state")) -> Settings:
 
 def make_order(account: str = "acct-a", quantity: int = 1, **overrides: Any) -> Order:
     items = (
-        LineItem("BP-1042", "Front brake pad set, ceramic", quantity, 6450),
-        LineItem("BF-0500", "Brake fluid DOT 4, 0.5 l", 2, 1000),
+        LineItem("SD-1042", "Laptop SSD 1 TB, performance", quantity, 6450),
+        LineItem("TP-0500", "Laptop thermal paste, 4 g", 2, 1000),
     )
     base: dict[str, Any] = {
         "quote_id": "q_000001",
@@ -46,8 +46,8 @@ def make_order(account: str = "acct-a", quantity: int = 1, **overrides: Any) -> 
         "supplier": "Northside Parts",
         "currency": "USD",
         "items": items,
-        "delivery_address": "Harbor Garage, 12 Dock Street",
-        "reference": "job-1001",
+        "delivery_address": "Brightside Dental, 12 Dock Street",
+        "reference": "ticket-1001",
         "total_minor": quantity * 6450 + 2000,
         "created_at": "2026-12-21T10:00:00Z",
         "expires_at": "2026-12-21T10:30:00Z",

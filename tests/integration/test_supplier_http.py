@@ -21,9 +21,9 @@ pytestmark = pytest.mark.integration
 
 KEYS = {"acct-a": "test-key-a", "acct-b": "test-key-b"}
 QUOTE_BODY = {
-    "items": [{"sku": "BP-1042", "quantity": 1}, {"sku": "BF-0500", "quantity": 2}],
-    "delivery_address": "Harbor Garage, 12 Dock Street",
-    "reference": "job-1001",
+    "items": [{"sku": "SD-1042", "quantity": 1}, {"sku": "TP-0500", "quantity": 2}],
+    "delivery_address": "Brightside Dental, 12 Dock Street",
+    "reference": "ticket-1001",
 }
 
 
@@ -33,8 +33,8 @@ def base_url() -> Iterator[str]:
         "Northside Parts",
         "USD",
         (
-            Part("BP-1042", "Front brake pad set", ("toyota-corolla-2015",), 6450, ""),
-            Part("BF-0500", "Brake fluid DOT 4", ("universal",), 1000, ""),
+            Part("SD-1042", "Laptop SSD 1 TB", ("norvik-n14-2023",), 6450, ""),
+            Part("TP-0500", "Laptop thermal paste", ("universal",), 1000, ""),
         ),
     )
     counter = iter(range(1, 10_000))
@@ -89,10 +89,10 @@ def test_catalogue_requires_a_key(base_url: str) -> None:
 
 
 def test_catalogue_search(base_url: str) -> None:
-    status, payload = call(base_url, "GET", "/catalogue/parts?fits=toyota-corolla-2015&q=brake%20pad", KEYS["acct-a"])
+    status, payload = call(base_url, "GET", "/catalogue/parts?fits=norvik-n14-2023&q=laptop%20ssd", KEYS["acct-a"])
     assert status == 200
-    assert [part["sku"] for part in payload["data"]["parts"]] == ["BP-1042"]
-    status, payload = call(base_url, "GET", "/catalogue/parts/BF-0500", KEYS["acct-a"])
+    assert [part["sku"] for part in payload["data"]["parts"]] == ["SD-1042"]
+    status, payload = call(base_url, "GET", "/catalogue/parts/TP-0500", KEYS["acct-a"])
     assert status == 200 and payload["data"]["unit_price_minor"] == 1000
     assert call(base_url, "GET", "/catalogue/parts/NOPE", KEYS["acct-a"])[0] == 404
 
@@ -136,11 +136,11 @@ def test_a_key_only_works_for_its_own_account(base_url: str) -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        {"items": [{"sku": "NOPE", "quantity": 1}], "delivery_address": "x", "reference": "job-1"},
-        {"items": [{"sku": "BP-1042", "quantity": 0}], "delivery_address": "x", "reference": "job-1"},
-        {"items": [{"sku": "BP-1042"}], "delivery_address": "x", "reference": "job-1"},
-        {"items": "BP-1042", "delivery_address": "x", "reference": "job-1"},
-        {"delivery_address": "x", "reference": "job-1"},
+        {"items": [{"sku": "NOPE", "quantity": 1}], "delivery_address": "x", "reference": "ticket-1"},
+        {"items": [{"sku": "SD-1042", "quantity": 0}], "delivery_address": "x", "reference": "ticket-1"},
+        {"items": [{"sku": "SD-1042"}], "delivery_address": "x", "reference": "ticket-1"},
+        {"items": "SD-1042", "delivery_address": "x", "reference": "ticket-1"},
+        {"delivery_address": "x", "reference": "ticket-1"},
         ["not", "an", "object"],
     ],
 )

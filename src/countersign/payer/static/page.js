@@ -16,7 +16,7 @@ const KEY_ALGORITHM = { name: "ECDSA", namedCurve: "P-256" };
 const base = location.pathname.replace(/\/$/, "");
 const view = {
   shop: document.getElementById("shop"),
-  job: document.getElementById("job"),
+  customer: document.getElementById("customer"),
   device: document.getElementById("device"),
   notice: document.getElementById("notice"),
   orders: document.getElementById("orders"),
@@ -199,7 +199,7 @@ function setUpForm(passkeys) {
       if (event.submitter && event.submitter.dataset.means === "passkey") await setUpPasskey(label);
       else await setUpBrowserKey(label);
       history.replaceState(null, "", location.pathname);
-      notify("This device can now sign for this job.", "good");
+      notify("This device can now sign for your account.", "good");
       remember(`Set up signing device "${label}"`);
       await refresh(true);
     } catch (error) {
@@ -218,7 +218,7 @@ function renderDevice(passkeyOrigins) {
   if (!inviteCode()) {
     if (!means) {
       view.device.append(
-        el("p", "notice", "This device is not set up to sign for this job. Ask the shop for a set-up link.")
+        el("p", "notice", "This device is not set up to sign for your account. Ask the shop for a set-up link.")
       );
     }
     return;
@@ -371,7 +371,7 @@ function renderBlocked(items) {
 
 function render(state, force) {
   view.shop.textContent = state.shop;
-  view.job.textContent = state.customer.title;
+  view.customer.textContent = state.customer.title;
   document.title = `${state.customer.title} · ${state.shop}`;
   latest = new Map(state.orders.map((entry) => [entry.chunk_id, entry.statement]));
   enrolled = state.devices;

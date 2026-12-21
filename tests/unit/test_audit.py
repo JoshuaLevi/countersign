@@ -22,7 +22,7 @@ from .test_signing import make_statement
 
 pytestmark = pytest.mark.unit
 
-ORIGIN = "https://pay.harbor-garage.example"
+ORIGIN = "https://pay.harbor-it.example"
 JWK_FIELDS = ("kty", "crv", "x", "y")
 
 
@@ -187,7 +187,7 @@ CONFIG = {
     "agent_binaries": ["/usr/bin/bash"],
     "statement_ttl_seconds": 600,
     "supplier": {"host": "host.docker.internal", "port": 18990, "local_url": "http://127.0.0.1:18990"},
-    "tenants": [{"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Job 1001"}],
+    "tenants": [{"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Brightside Dental"}],
 }
 
 

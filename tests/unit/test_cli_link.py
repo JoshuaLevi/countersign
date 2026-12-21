@@ -18,7 +18,7 @@ CONFIG = {
     "statement_ttl_seconds": 600,
     "supplier": {"host": "host.docker.internal", "port": 18990, "local_url": "http://127.0.0.1:18990"},
     "tenants": [
-        {"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Job 1001"},
+        {"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Brightside Dental"},
     ],
 }
 
@@ -63,10 +63,10 @@ def test_the_link_uses_the_first_listed_page_address(
     config: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     settings = json.loads(config.read_text())
-    settings["payer_origins"] = ["https://pay.harbor-garage.example", "http://localhost:18991"]
+    settings["payer_origins"] = ["https://pay.harbor-it.example", "http://localhost:18991"]
     config.write_text(json.dumps(settings))
     assert run(config, "link", "customer-a") == 0
-    assert capsys.readouterr().out.startswith("https://pay.harbor-garage.example/c/")
+    assert capsys.readouterr().out.startswith("https://pay.harbor-it.example/c/")
 
 
 def test_plain_http_on_the_network_is_refused(config: Path, capsys: pytest.CaptureFixture[str]) -> None:

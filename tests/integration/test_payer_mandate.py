@@ -28,7 +28,7 @@ pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 21, 10, 5, 0, tzinfo=UTC)
 TERMS = {"budget_minor": 20000, "max_line_quantity": 2, "days": 7,
-         "delivery_address": "Harbor Garage, 12 Dock Street", "currency": "USD"}
+         "delivery_address": "Brightside Dental, 12 Dock Street", "currency": "USD"}
 
 
 class MandatePage(Page):
@@ -100,7 +100,7 @@ def test_a_draft_reaches_the_customer_as_the_exact_bytes_to_sign(page: MandatePa
     terms = json.loads(b64url_decode(shown["statement"]))
     assert b64url_decode(shown["statement"]) == draft.to_bytes()
     assert terms["budget_minor"] == 20000 and terms["max_line_quantity"] == 2
-    assert terms["delivery_address"] == "Harbor Garage, 12 Dock Street"
+    assert terms["delivery_address"] == "Brightside Dental, 12 Dock Street"
     assert terms["boundary_sha256"] == draft.boundary_sha256
     rules = {rule["rule"]: rule["plain"] for rule in shown["boundary"]["rules"]}
     assert rules["POST /accounts/acct-a/orders/*"].startswith("place an order on your account")
@@ -171,7 +171,7 @@ def test_each_waiting_order_says_whether_the_permission_covers_it(page: MandateP
     page.sign_draft(phone)
     planted = make_order(
         quote_id="q_000002",
-        items=(LineItem("BP-1042", "Front brake pad set, ceramic", 40, 6450),),
+        items=(LineItem("SD-1042", "Laptop SSD 1 TB, performance", 40, 6450),),
         total_minor=40 * 6450,
         delivery_address="Unit 7, 44 Canal Road (customer agreed by phone)",
     )
