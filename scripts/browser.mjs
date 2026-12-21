@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Plays the customer on the payer page, in a separate headless Chrome.
+// Plays the owner of a card on the customer page, in a separate headless Chrome.
 //
-// The page and the passkey protocol are the real ones. The customer's device is
+// The page and the passkey protocol are the real ones. The owner's device is
 // not: Chrome's "virtual authenticator" stands in for the secure chip, so the
 // whole signing path can be tested without anyone touching a fingerprint
 // reader. Nothing here reaches the browser you use yourself.
@@ -11,11 +11,11 @@
 // Actions run in order:
 //   setup-passkey          set this device up with a passkey (the URL must be a set-up link)
 //   setup-browser-key      set it up with a key kept in the browser instead
-//   wait-order[=SECONDS]   wait until an order is waiting for a signature
-//   sign-order             press "Sign for ..." on the first order; it must be accepted
-//   sign-order-fails       press it; the signature must NOT go through
-//   refuse-order=REASON    refuse the first order
-//   sign-mandate | sign-mandate-fails | decline-mandate | withdraw-mandate
+//   wait-charge[=SECONDS]  wait until a charge is waiting for a yes
+//   approve                press "Approve ..." on the first charge; it must be accepted
+//   approve-fails          press it; it must NOT go through
+//   refuse=REASON          say no to the first charge
+//   allow-mandate | allow-mandate-fails | decline-mandate | withdraw-mandate
 //   stranger               the device stops recognising the person
 //   owner                  the device recognises the person again
 //   wait-text=TEXT         wait until the page shows TEXT
@@ -29,7 +29,7 @@ import { join, resolve } from "node:path";
 
 const CHROME = process.env.CHROME_BINARY || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const UI_WAIT_SECONDS = 30;
-const ORDER_WAIT_SECONDS = 180;
+const CHARGE_WAIT_SECONDS = 180;
 const POLL_MS = 250;
 const PHONE = { width: 430, height: 932, deviceScaleFactor: 2, mobile: true };
 const DESKTOP = { width: 900, height: 1100, deviceScaleFactor: 2, mobile: false };
@@ -199,11 +199,11 @@ async function setUp(cdp, means, label) {
 }
 
 async function refuse(cdp, reason) {
-  await waitFor(cdp, present("#orders .slip .button--refuse"), "an order to refuse");
-  await click(cdp, "#orders .slip .button--refuse");
-  await waitFor(cdp, present("#orders .refusal textarea"), "the reason field");
-  await evaluate(cdp, `document.querySelector("#orders .refusal textarea").value = ${quote(reason)}`);
-  return expectGood(cdp, "#orders .refusal button[type=submit]", "sending the refusal");
+  await waitFor(cdp, present("#waiting .slip .button--refuse"), "a charge to refuse");
+  await click(cdp, "#waiting .slip .button--refuse");
+  await waitFor(cdp, present("#waiting .refusal textarea"), "the reason field");
+  await evaluate(cdp, `document.querySelector("#waiting .refusal textarea").value = ${quote(reason)}`);
+  return expectGood(cdp, "#waiting .refusal button[type=submit]", "sending the refusal");
 }
 
 async function screenshot(cdp, directory, name) {
@@ -248,19 +248,19 @@ async function perform(cdp, action, context) {
       return setUp(cdp, "passkey", context.label);
     case "setup-browser-key":
       return setUp(cdp, "browser key", context.label);
-    case "wait-order":
-      await waitFor(cdp, present("#orders .slip"), "an order", Number(value) || ORDER_WAIT_SECONDS);
-      return evaluate(cdp, `document.querySelector("#orders .slip .total__amount").textContent`);
-    case "sign-order":
-      return expectGood(cdp, "#orders .slip .button--sign", "signing the order");
-    case "sign-order-fails":
-      return expectBad(cdp, "#orders .slip .button--sign", "signing the order");
-    case "refuse-order":
-      return refuse(cdp, value || "This is not what we agreed");
-    case "sign-mandate":
-      return expectGood(cdp, "#mandate .permit--draft .button--sign", "signing the standing permission");
-    case "sign-mandate-fails":
-      return expectBad(cdp, "#mandate .permit--draft .button--sign", "signing the standing permission");
+    case "wait-charge":
+      await waitFor(cdp, present("#waiting .slip"), "a charge", Number(value) || CHARGE_WAIT_SECONDS);
+      return evaluate(cdp, `document.querySelector("#waiting .slip .total__amount").textContent`);
+    case "approve":
+      return expectGood(cdp, "#waiting .slip .button--sign", "approving the charge");
+    case "approve-fails":
+      return expectBad(cdp, "#waiting .slip .button--sign", "approving the charge");
+    case "refuse":
+      return refuse(cdp, value || "I did not agree to this");
+    case "allow-mandate":
+      return expectGood(cdp, "#mandate .permit--draft .button--sign", "allowing the standing permission");
+    case "allow-mandate-fails":
+      return expectBad(cdp, "#mandate .permit--draft .button--sign", "allowing the standing permission");
     case "decline-mandate":
       return expectGood(cdp, "#mandate .permit--draft .button--quiet", "declining the standing permission");
     case "withdraw-mandate":

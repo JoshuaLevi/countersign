@@ -1,43 +1,52 @@
-"""The payer side of a standing permission: draft, show, sign, withdraw, use.
+"""The owner's side of a standing permission: draft, show, sign, withdraw, use.
 
-The shop drafts a mandate (budget, most of any one part, address, end date);
-the customer reads it on their own device and signs it with their enrolled
-key, or declines. While it is in force, a clerk asks the gateway to approve
-pending orders that fit it. The clerk's opinion is only a filter: the gateway
-interceptor judges every approval again on its own.
+The company drafts a mandate (the most per visit, the most per month, an end
+date); the owner of the card reads it on their own device and signs it with
+their enrolled key, or declines. While it is in force, a clerk asks the gateway
+to approve waiting charges that fit it. The clerk's opinion is only a filter:
+the gateway interceptor judges every approval again on its own.
 """
 
 from __future__ import annotations
 
-import os
-import re
 import secrets
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from countersign.approvals import Approved, PendingOrder
-from countersign.boundary import BoundaryError, boundary_for, boundary_hash
+from countersign.approvals import Approved, PendingCharge
+from countersign.attachment import attachment_problem
+from countersign.boundary import (
+    ANY_DRAFT,
+    RULES,
+    BoundaryError,
+    boundary_for,
+    boundary_hash,
+    load_boundary,
+    save_boundary,
+)
+from countersign.charges import Charge, format_money
 from countersign.config import Tenant
+from countersign.drafts import Drafts
 from countersign.gateway import GatewayError
 from countersign.ledger import Ledger
-from countersign.mandate_decisions import MandateGate, boundary_file
-from countersign.mandates import Mandate, MandateError, breaches, new_mandate
-from countersign.orders import Order, format_money
+from countersign.mandate_decisions import MandateGate
+from countersign.mandates import Mandate, MandateError, Passed, new_mandate, spent_in_month
+from countersign.routes import CONFIRM_METHOD, PAYMENTS_PATH
 from countersign.scope import ScopeError
 from countersign.signing import Envelope, SignatureError, b64url_encode, verify_envelope
 from countersign.spend import SpendError
 from countersign.storage import StorageError
+from countersign.verdicts import Refused
 
-FILE_MODE = 0o600
 ID_BYTES = 6
-RULE_LINE = re.compile(r"^\s+(?:- )?(method|path|host|port):\s*(\S+)\s*$")
-PLAIN_WORDS = (
-    (re.compile(r"^GET /catalogue/"), "look up parts in the supplier's catalogue"),
-    (re.compile(r"^GET /accounts/[^/]+/quotes/"), "read the quotes it asked for"),
-    (re.compile(r"^POST /accounts/[^/]+/quotes$"), "ask the supplier for a quote"),
-    (re.compile(r"^POST /accounts/[^/]+/orders/"), "place an order on your account, within the limits above"),
-)
+FINGERPRINT_SHOWN = 12
+PLAIN_WORDS = {
+    f"POST {PAYMENTS_PATH}": "draft a charge; a draft charges nothing",
+    f"GET {PAYMENTS_PATH}": "list the charges on your card",
+    f"GET {PAYMENTS_PATH}/*": "look up one of them",
+    f"{CONFIRM_METHOD} {ANY_DRAFT}": "charge a draft, within the limits above",
+}
 
 
 class MandateOfficeError(Exception):
@@ -48,35 +57,166 @@ class Approver(Protocol):
     def approve(self, sandbox: str, chunk_id: str, review_token: str) -> tuple[int, str]: ...
 
 
-def describe_boundary(boundary_yaml: str) -> list[dict[str, str]]:
-    """The network rules of a boundary, each with a plain-words reading where one is known."""
-    described: list[dict[str, str]] = []
-    method = ""
-    for line in boundary_yaml.splitlines():
-        match = RULE_LINE.match(line)
-        if not match:
-            continue
-        name, value = match.groups()
-        if name == "method":
-            method = value
-        elif name == "path" and method:
-            rule = f"{method} {value}"
-            plain = next((words for pattern, words in PLAIN_WORDS if pattern.match(rule)), "")
-            described.append({"rule": rule, "plain": plain})
-            method = ""
-    return described
+def describe_boundary(boundary: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The network rules of a boundary, each with a plain reading where one is known."""
+    rules: list[str] = []
+    for policy in (boundary.get(RULES) or {}).values():
+        for endpoint in policy.get("endpoints") or []:
+            allowed = [item.get("allow") or {} for item in endpoint.get("rules") or []]
+            rules += [f"{item.get('method')} {item.get('path')}" for item in allowed]
+            if not allowed:
+                rules.append(f"any request to {endpoint.get('host')}:{endpoint.get('port')}")
+    return [{"rule": rule, "plain": PLAIN_WORDS.get(rule, "")} for rule in rules]
 
 
 @dataclass
 class MandateOffice:
     gate: MandateGate
+    drafts: Drafts
     gateway: Approver
-    pending: Callable[[Tenant], tuple[Sequence[PendingOrder], Sequence[Any]]]
+    pending: Callable[[Tenant], tuple[Sequence[PendingCharge], Sequence[Any]]]
     sandboxes_of: Callable[[Tenant], Sequence[str]]
     ledger: Ledger
     new_id: Callable[[], str] = lambda: "m-" + secrets.token_hex(ID_BYTES)
     # chunk id -> fingerprint of the sandbox policy the gateway refused it under
     _refused: dict[str, str] = field(default_factory=dict)
+
+    def _boundary(self, tenant: Tenant) -> str:
+        """Store what the agent may do today, plus charging a draft; returns its hash."""
+        gate = self.gate
+        sandboxes = tuple(self.sandboxes_of(tenant))
+        if not sandboxes:
+            raise MandateOfficeError("no sandbox can use this customer's card yet")
+        boundary = boundary_for(gate.policies.effective_policy(sandboxes[0]), gate.settings)
+        for sandbox in sandboxes:
+            policy = gate.policies.effective_policy(sandbox)
+            problem = attachment_problem(policy, gate.settings, tenant)
+            if problem:
+                raise MandateOfficeError(f"sandbox {sandbox}: {problem}")
+            proof = gate.prover.check(boundary, policy)
+            if not proof.within:
+                raise MandateOfficeError(f"sandbox {sandbox} is already outside the boundary: {proof.detail}")
+        return save_boundary(gate.settings.state_dir, boundary)
+
+    def draft(self, tenant: Tenant, *, max_charge_minor: int, monthly_minor: int, days: int) -> Mandate:
+        """Prepare a mandate, and the boundary it names, for the owner to read."""
+        try:
+            mandate = new_mandate(
+                card=self.drafts.card(tenant), mandate_id=self.new_id(),
+                boundary_sha256=self._boundary(tenant), max_charge_minor=max_charge_minor,
+                monthly_minor=monthly_minor, now=self.gate.standing.clock(), days=days,
+            )  # fmt: skip
+            self.gate.standing.store.save_draft(mandate)
+        except (Refused, BoundaryError, MandateError, StorageError, ScopeError) as exc:
+            raise MandateOfficeError(f"the standing permission could not be drafted: {exc}") from exc
+        self.ledger.append("mandate_drafted", mandate.to_dict())
+        return mandate
+
+    def sign(self, tenant: Tenant, envelope: Envelope) -> Mandate:
+        """Put the drafted mandate in force with the owner's signature."""
+        standing = self.gate.standing
+        try:
+            draft = standing.store.draft(tenant.name)
+            if draft is None:
+                raise MandateOfficeError("there is no standing permission waiting for a signature")
+            if envelope.statement != draft.to_bytes():
+                raise MandateOfficeError("that is not the standing permission that was shown")
+            if draft.expired(standing.clock()):
+                raise MandateOfficeError("this standing permission has already run out")
+            key = standing.keys.find(tenant.name, envelope.key_id)
+            if key is None:
+                raise MandateOfficeError("this device is not set up to sign for this card")
+            verify_envelope(envelope, key)
+            standing.store.put_signed(tenant.name, envelope)
+        except (SignatureError, StorageError) as exc:
+            raise MandateOfficeError(f"the signature was not accepted: {exc}") from exc
+        record = {"tenant": tenant.name, "mandate_id": draft.mandate_id, **envelope.to_dict()}
+        self.ledger.append("mandate_signed", record)
+        return draft
+
+    def decline(self, tenant: Tenant) -> None:
+        store = self.gate.standing.store
+        try:
+            draft = store.draft(tenant.name)
+            store.discard_draft(tenant.name)
+        except StorageError as exc:
+            raise MandateOfficeError(f"the records are unreadable: {exc}") from exc
+        if draft is not None:
+            self.ledger.append("mandate_declined", {"tenant": tenant.name, "mandate_id": draft.mandate_id})
+
+    def withdraw(self, tenant: Tenant) -> str | None:
+        """Take the signed mandate out of force. Needs no signature: it only removes authority."""
+        try:
+            mandate_id = self.gate.standing.store.withdraw(tenant.name)
+        except StorageError as exc:
+            raise MandateOfficeError(f"the records are unreadable: {exc}") from exc
+        if mandate_id is not None:
+            self.ledger.append("mandate_withdrawn", {"tenant": tenant.name, "mandate_id": mandate_id})
+        return mandate_id
+
+    def _in_force(self, tenant: Tenant) -> tuple[Mandate | None, str]:
+        """The permission that holds, or why the one on file does not."""
+        try:
+            return self.gate.standing.in_force(tenant), ""
+        except Refused as refused:
+            return None, refused.reason
+
+    def assess(self, tenant: Tenant, charge: Charge) -> dict[str, Any] | None:
+        """Would this charge pass on the mandate? ``None`` when no mandate is in force."""
+        mandate, _ = self._in_force(tenant)
+        if mandate is None:
+            return None
+        try:
+            reasons = self.gate.standing.outside(mandate, charge)
+        except Refused as refused:
+            reasons = (refused.reason,)
+        return {"inside": not reasons, "reasons": list(reasons)}
+
+    def _terms(self, mandate: Mandate) -> dict[str, Any]:
+        try:
+            boundary = load_boundary(self.gate.settings.state_dir, mandate.boundary_sha256)
+        except BoundaryError:
+            boundary = {}
+        return {
+            "mandate_id": mandate.mandate_id,
+            "card": mandate.card,
+            "most": format_money(mandate.max_charge_minor, mandate.currency),
+            "monthly": format_money(mandate.monthly_minor, mandate.currency),
+            "expires_at": mandate.expires_at,
+            "boundary": {
+                "fingerprint": mandate.boundary_sha256[:FINGERPRINT_SHOWN],
+                "rules": describe_boundary(boundary),
+            },
+        }
+
+    def _active(self, mandate: Mandate, passed: Sequence[Passed], used: int) -> dict[str, Any]:
+        return {
+            **self._terms(mandate),
+            "charges": [
+                {"at": item.at, "total": format_money(item.charge.amount_minor, item.charge.currency)}
+                for item in passed
+            ],
+            "used": format_money(used, mandate.currency),
+            "left": format_money(max(0, mandate.monthly_minor - used), mandate.currency),
+            "expired": mandate.expired(self.gate.standing.clock()),
+        }
+
+    def view(self, tenant: Tenant) -> dict[str, Any]:
+        """What the page shows about this customer's standing permission."""
+        standing = self.gate.standing
+        draft = standing.store.draft(tenant.name)
+        mandate, problem = self._in_force(tenant)
+        view: dict[str, Any] = {"draft": None, "active": None, "problem": problem}
+        if draft is not None:
+            view["draft"] = {**self._terms(draft), "statement": b64url_encode(draft.to_bytes())}
+        if mandate is not None:
+            try:
+                passed = standing.book.passed(mandate.mandate_id)
+                used = spent_in_month(passed, standing.clock())
+            except SpendError as exc:
+                passed, used, view["problem"] = (), mandate.monthly_minor, str(exc)
+            view["active"] = self._active(mandate, passed, used)
+        return view
 
     def _policy_fingerprint(self, sandbox: str) -> str:
         """Changes when the sandbox's effective policy changes; empty while it cannot be read."""
@@ -91,183 +231,35 @@ class MandateOffice:
             return False
         return self._refused[chunk_id] == self._policy_fingerprint(sandbox)
 
-    def draft(
-        self, tenant: Tenant, *, budget_minor: int, max_line_quantity: int, days: int,
-        delivery_address: str, currency: str,
-    ) -> Mandate:  # fmt: skip
-        """Prepare a mandate, and the boundary it names, for the customer to read."""
-        gate = self.gate
-        try:
-            sandboxes = tuple(self.sandboxes_of(tenant))
-            if not sandboxes:
-                raise MandateOfficeError("no sandbox holds this customer's supplier credential yet")
-            boundary = boundary_for(
-                gate.policies.effective_policy(sandboxes[0]), tenant, gate.settings.agent_binaries
-            )
-            path = boundary_file(gate.settings.state_dir, boundary_hash(boundary))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(boundary, encoding="utf-8")
-            os.chmod(path, FILE_MODE)
-            for sandbox in sandboxes:
-                proof = gate.prover.check(path, gate.policies.effective_policy(sandbox))
-                if not proof.within:
-                    raise MandateOfficeError(f"sandbox {sandbox} is already outside the boundary: {proof.detail}")
-            mandate = new_mandate(
-                tenant=tenant, mandate_id=self.new_id(), boundary_sha256=boundary_hash(boundary),
-                currency=currency, budget_minor=budget_minor, max_line_quantity=max_line_quantity,
-                delivery_address=delivery_address, now=gate.clock(), days=days,
-            )  # fmt: skip
-            gate.store.save_draft(mandate)
-        except (BoundaryError, MandateError, StorageError, ScopeError, OSError) as exc:
-            raise MandateOfficeError(f"the standing permission could not be drafted: {exc}") from exc
-        self.ledger.append("mandate_drafted", {"tenant": tenant.name, **mandate.to_dict()})
-        return mandate
+    def approve_inside(self, tenant: Tenant) -> tuple[Approved, ...]:
+        """Ask the gateway to approve every waiting charge that fits the mandate.
 
-    def sign(self, tenant: Tenant, envelope: Envelope) -> Mandate:
-        """Put the drafted mandate in force with the customer's signature."""
-        gate = self.gate
-        try:
-            draft = gate.store.draft(tenant.name)
-            if draft is None:
-                raise MandateOfficeError("there is no standing permission waiting for a signature")
-            if envelope.statement != draft.to_bytes():
-                raise MandateOfficeError("that is not the standing permission that was shown")
-            if draft.expired(gate.clock()):
-                raise MandateOfficeError("this standing permission has already run out")
-            key = gate.keys.find(tenant.name, envelope.key_id)
-            if key is None:
-                raise MandateOfficeError("this device is not enrolled for this customer")
-            verify_envelope(envelope, key)
-            gate.store.put_signed(tenant.name, envelope)
-        except (SignatureError, StorageError) as exc:
-            raise MandateOfficeError(f"the signature was not accepted: {exc}") from exc
-        self.ledger.append(
-            "mandate_signed",
-            {
-                "tenant": tenant.name,
-                "mandate_id": draft.mandate_id,
-                **envelope.to_dict(),
-            },
-        )
-        return draft
-
-    def decline(self, tenant: Tenant) -> None:
-        try:
-            draft = self.gate.store.draft(tenant.name)
-            self.gate.store.discard_draft(tenant.name)
-        except StorageError as exc:
-            raise MandateOfficeError(f"the records are unreadable: {exc}") from exc
-        if draft is not None:
-            self.ledger.append("mandate_declined", {"tenant": tenant.name, "mandate_id": draft.mandate_id})
-
-    def withdraw(self, tenant: Tenant) -> str | None:
-        """Take the signed mandate out of force. Needs no signature: it only removes authority."""
-        try:
-            mandate_id = self.gate.store.withdraw(tenant.name)
-        except StorageError as exc:
-            raise MandateOfficeError(f"the records are unreadable: {exc}") from exc
-        if mandate_id is not None:
-            self.ledger.append("mandate_withdrawn", {"tenant": tenant.name, "mandate_id": mandate_id})
-        return mandate_id
-
-    def assess(self, tenant: Tenant, order: Order) -> dict[str, Any] | None:
-        """Would this order pass on the mandate? ``None`` when no mandate is in force."""
-        mandate, _ = self.gate.in_force(tenant)
-        if mandate is None:
-            return None
-        try:
-            spent = self.gate.book.spent(mandate.mandate_id, excluding=order.digest())
-        except SpendError as exc:
-            return {"inside": False, "reasons": [str(exc)]}
-        reasons = breaches(mandate, order, spent, self.gate.clock())
-        return {"inside": not reasons, "reasons": list(reasons)}
-
-    def _terms(self, mandate: Mandate) -> dict[str, Any]:
-        return {
-            "mandate_id": mandate.mandate_id,
-            "budget": format_money(mandate.budget_minor, mandate.currency),
-            "max_line_quantity": mandate.max_line_quantity,
-            "delivery_address": mandate.delivery_address,
-            "expires_at": mandate.expires_at,
-        }
-
-    def _boundary_view(self, mandate: Mandate) -> dict[str, Any]:
-        try:
-            text = boundary_file(self.gate.settings.state_dir, mandate.boundary_sha256).read_text(encoding="utf-8")
-        except OSError:
-            text = ""
-        return {"fingerprint": mandate.boundary_sha256[:12], "rules": describe_boundary(text)}
-
-    def view(self, tenant: Tenant) -> dict[str, Any]:
-        """What the payer page shows about this customer's standing permission."""
-        gate = self.gate
-        draft = gate.store.draft(tenant.name)
-        mandate, problem = gate.in_force(tenant)
-        result: dict[str, Any] = {"draft": None, "active": None, "problem": problem}
-        if draft is not None:
-            result["draft"] = {
-                **self._terms(draft),
-                "statement": b64url_encode(draft.to_bytes()),
-                "boundary": self._boundary_view(draft),
-            }
-        if mandate is not None:
-            try:
-                entries = gate.book.entries(mandate.mandate_id)
-                spent = sum(item["total_minor"] for item in entries)
-            except SpendError as exc:
-                entries, spent, result["problem"] = [], mandate.budget_minor, str(exc)
-            result["active"] = {
-                **self._terms(mandate),
-                "orders": [
-                    {"at": item["at"], "total": format_money(item["total_minor"], mandate.currency)}
-                    for item in entries
-                ],
-                "spent": format_money(spent, mandate.currency),
-                "left": format_money(max(0, mandate.budget_minor - spent), mandate.currency),
-                "expired": mandate.expired(gate.clock()),
-                "boundary": self._boundary_view(mandate),
-            }
-        return result
-
-    def approve_inside(self, tenant: Tenant) -> list[tuple[Approved, str]]:
-        """Ask the gateway to approve every pending order that fits the mandate.
-
-        Returns (approval, order digest) for each one the gateway accepted, so
-        the caller can close the route after use.
+        Returns what the gateway accepted, so the caller can close each route after use.
         """
-        if self.gate.in_force(tenant)[0] is None:
-            return []
-        accepted: list[tuple[Approved, str]] = []
-        payable, _ = self.pending(tenant)
-        for item in payable:
-            proposal, order = item.proposal, item.statement.order
-            verdict = self.assess(tenant, order)
-            if verdict is None or not verdict["inside"]:
-                continue
-            if self._still_refused(proposal.sandbox, proposal.chunk_id):
-                continue
-            try:
-                version, policy_hash = self.gateway.approve(
-                    proposal.sandbox, proposal.chunk_id, proposal.review_token
-                )
-            except GatewayError as exc:
-                # The customer can still sign this order themselves.
-                self._refused[proposal.chunk_id] = self._policy_fingerprint(proposal.sandbox)
-                self.ledger.append(
-                    "mandate_order_refused",
-                    {"tenant": tenant.name, "chunk_id": proposal.chunk_id, "reason": exc.message},
-                )
-                continue
-            self.ledger.append(
-                "mandate_order",
-                {
-                    "tenant": tenant.name,
-                    "chunk_id": proposal.chunk_id,
-                    "order_digest": order.digest(),
-                    "total": format_money(order.total_minor, order.currency),
-                },
+        if self._in_force(tenant)[0] is None:
+            return ()
+        waiting, _ = self.pending(tenant)
+        return tuple(done for item in waiting if (done := self._try(tenant, item)) is not None)
+
+    def _try(self, tenant: Tenant, item: PendingCharge) -> Approved | None:
+        proposal, charge = item.proposal, item.statement.charge
+        verdict = self.assess(tenant, charge)
+        if verdict is None or not verdict["inside"]:
+            return None
+        if self._still_refused(proposal.sandbox, proposal.chunk_id):
+            return None
+        record = {"tenant": tenant.name, "chunk_id": proposal.chunk_id, "payment_id": charge.payment_id}
+        try:
+            version, policy_hash = self.gateway.approve(
+                proposal.sandbox, proposal.chunk_id, proposal.review_token
             )
-            accepted.append(
-                (Approved(proposal.sandbox, proposal.chunk_id, proposal.rule_name, version, policy_hash), order.digest())
-            )
-        return accepted
+        except GatewayError as exc:
+            # The owner can still sign this charge themselves.
+            self._refused[proposal.chunk_id] = self._policy_fingerprint(proposal.sandbox)
+            self.ledger.append("mandate_charge_refused", {**record, "reason": exc.message})
+            return None
+        total = format_money(charge.amount_minor, charge.currency)
+        self.ledger.append("mandate_charge", {**record, "total": total})
+        return Approved(
+            proposal.sandbox, proposal.chunk_id, proposal.rule_name, version, policy_hash, charge.payment_id
+        )

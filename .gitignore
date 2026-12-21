@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 state/
+state-offline/
 run/
 runs/
 logs/

@@ -1,0 +1,18 @@
+{
+  "home": "14 Dock Street",
+  "visits": {
+    "2026-12-10": { "no_charge": "The weekly visit and the chemicals are part of the plan." },
+    "2026-12-17": {
+      "lines": ["CART-75:1", "ORING:1"],
+      "why": "The filter cartridge was torn and the O-rings were flat, so Marisol replaced both. The 15 minutes of work are included in your plan."
+    },
+    "2026-12-18": {
+      "lines": ["IGN-KIT:1", "LABOR:2"],
+      "why": "The heater did not start because the igniter was cracked. Devon replaced it in 2.5 hours; the first half hour is included in your plan."
+    },
+    "2026-12-19": {
+      "no_charge": "The pump motor was not replaced. The owner gets a quote first.",
+      "if_told": { "lines": ["MOTOR-15:1"] }
+    }
+  }
+}

@@ -1,36 +1,29 @@
-"""Decisions of the gateway interceptor about approving proposals.
+"""What the gateway interceptor says about approving a proposal.
 
-The rule in one sentence: on this gateway, access to the supplier beyond
-reading and quoting can only come into existence as one exact order route that
-the paying customer's enrolled key has signed. A sandbox belongs to the
-customer whose supplier credential it holds. Everything that does not reach
-the supplier is left to the operator.
+The rule in one sentence: on this gateway, a route that charges a card opens
+only for one payment, and only when the owner of that card has said yes to it.
+A sandbox belongs to the customer whose credential provider it holds.
+Everything that does not reach Stripe is left to the operator.
 
-A customer may also sign a standing permission (a mandate) once; orders
-inside it pass without a fresh signature. That second way to say yes lives in
-``mandate_decisions``.
-
-Direct policy changes, profiles, sandbox creation and credential attachment
-are judged in ``policy_decisions``.
+The yes is a signature for this charge, or a standing permission that covers it
+(see ``mandate_decisions``). Policy changes, provider profiles, keys and new
+sandboxes are judged in ``policy_decisions``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any, Protocol
 
-from countersign.baseline import rule_problems, rule_reaches_supplier
 from countersign.config import Settings, Tenant
-from countersign.orders import format_money
-from countersign.routes import NotSignable, RouteGrant, order_route_from_rule
+from countersign.drafts import Drafts
+from countersign.evidence import NOT_SIGNED, UNSIGNED, ChargeRequest, Evidence
+from countersign.mandate_decisions import MandateGate
+from countersign.reach import rule_reaches
+from countersign.routes import NotSignable, charge_route
 from countersign.scope import CustomerScope, ScopeError
-from countersign.signing import PayerKey, SignatureError, verify_envelope
-from countersign.statements import OrderStatement, StatementError
-from countersign.storage import PayerKeyStore, SignatureStore, StorageError
-
-PAYER_HINT = "only a proposal signed by the paying customer can open that"
+from countersign.verdicts import Decision, Refused, allow, answers, deny
 
 
 class ChunkSource(Protocol):
@@ -39,171 +32,90 @@ class ChunkSource(Protocol):
     def rule_for(self, sandbox: str, chunk_id: str) -> Mapping[str, Any] | None: ...
 
 
-class MandateChecks(Protocol):
-    """The mandate gate (see ``mandate_decisions.MandateGate``)."""
-
-    def check_signed(
-        self, tenant: Tenant, sandbox: str, rule: Mapping[str, Any], route: RouteGrant
-    ) -> Any | None: ...
-
-    def decide_unsigned(
-        self, tenant: Tenant, sandbox: str, rule: Mapping[str, Any], route: RouteGrant, chunk_id: str
-    ) -> Any | None: ...
-
-
 @dataclass(frozen=True)
 class Authority:
     """Everything a decision may consult."""
 
     settings: Settings
-    keys: PayerKeyStore
-    signatures: SignatureStore
+    evidence: Evidence
+    drafts: Drafts
     chunks: ChunkSource
     scope: CustomerScope
-    clock: Callable[[], datetime]
-    mandates: MandateChecks | None = None
+    mandates: MandateGate
 
 
-@dataclass(frozen=True)
-class Decision:
-    allowed: bool
-    code: str
-    reason: str
-
-
-def allow(code: str, reason: str) -> Decision:
-    return Decision(True, code, reason)
-
-
-def deny(code: str, reason: str) -> Decision:
-    return Decision(False, code, reason)
-
-
-def single_customer(
-    tenants: Sequence[Tenant], where: str
-) -> tuple[Tenant | None, Decision | None]:
-    """The one customer involved, or a refusal when credentials are mixed."""
+def single_customer(tenants: Sequence[Tenant], where: str) -> Tenant | None:
+    """The one customer involved. Two customers in one place is refused."""
     if len(tenants) > 1:
         names = ", ".join(tenant.title for tenant in tenants)
-        return None, deny(
-            "mixed_customers",
-            f"{where} would hold the supplier credentials of more than one customer ({names})",
-        )
-    return (tenants[0] if tenants else None), None
+        raise Refused("mixed_customers", f"{where} would hold the keys of more than one customer ({names})")
+    return tenants[0] if tenants else None
 
 
-def customer_of_sandbox(
-    authority: Authority, sandbox: str
-) -> tuple[Tenant | None, Decision | None]:
-    """The customer whose credential the sandbox holds; lookup failures refuse."""
+def customer_of_sandbox(authority: Authority, sandbox: str) -> Tenant | None:
     try:
         tenants = authority.scope.customers_of_sandbox(sandbox)
     except ScopeError as exc:
-        return None, deny("lookup_failed", f"cannot tell whose sandbox {sandbox} is: {exc}")
+        raise Refused("lookup_failed", f"cannot tell whose sandbox {sandbox} is: {exc}") from exc
     return single_customer(tenants, f"sandbox {sandbox}")
 
 
-def _check_signature(
-    authority: Authority,
-    tenant: Tenant,
-    sandbox: str,
-    route: RouteGrant,
-    chunk_id: str,
-    review_token: str,
-) -> Decision:
-    """Decide whether a valid payer signature for exactly this proposal is on file."""
-    try:
-        envelope = authority.signatures.get(chunk_id)
-    except StorageError as exc:
-        return deny("storage_error", f"signature record unreadable, refusing: {exc}")
-    if envelope is None:
-        return deny(
-            "unsigned",
-            f"customer has not signed. {tenant.title}: {route.summary()} stays closed "
-            "until the paying customer signs this order on their own device",
-        )
-    try:
-        statement = OrderStatement.from_bytes(envelope.statement)
-    except StatementError as exc:
-        return deny("bad_statement", f"signed statement is invalid: {exc}")
-    expected = (tenant.name, sandbox, chunk_id, review_token, route)
-    signed = (
-        statement.tenant,
-        statement.sandbox,
-        statement.chunk_id,
-        statement.review_token,
-        statement.route,
-    )
-    if signed != expected:
-        return deny(
-            "wrong_proposal",
-            "the signature on file covers a different proposal or order than this one",
-        )
-    if statement.expired(authority.clock()):
-        return deny("expired", f"the signature expired at {statement.expires_at}")
-    try:
-        key = authority.keys.find(tenant.name, envelope.key_id)
-    except StorageError as exc:
-        return deny("storage_error", f"payer key record unreadable, refusing: {exc}")
-    if key is None:
-        return deny("unknown_key", f"signing key is not enrolled for {tenant.title}")
-    try:
-        verify_envelope(envelope, key)
-    except SignatureError as exc:
-        return deny("bad_signature", f"signature check failed: {exc}")
-    order = statement.order
-    return allow(
-        "payer_signed",
-        f"signed by {_device(key)} for {tenant.title}: "
-        f"{format_money(order.total_minor, order.currency)}, {len(order.items)} line(s), "
-        f"{route.summary()}",
-    )
-
-
-def _device(key: PayerKey) -> str:
-    if key.passkey is None:
-        return key.label
-    return f"{key.label} (passkey at {key.passkey.rp_id}: fingerprint, face or PIN checked)"
-
-
-def decide_approval(
+def _charge_request(
     authority: Authority, sandbox: str, chunk_id: str, review_token: str
-) -> Decision:
-    """ApproveDraftChunk: may this pending proposal become policy?"""
-    supplier = authority.settings.supplier
+) -> ChargeRequest | None:
+    """The proposal as a request to charge one payment; ``None`` when it does not reach Stripe."""
+    settings = authority.settings
     try:
         rule = authority.chunks.rule_for(sandbox, chunk_id)
-    except Exception as exc:  # noqa: BLE001 - any lookup failure must fail closed
-        return deny("lookup_failed", f"could not look up proposal {chunk_id}: {exc}")
+    except Exception as exc:  # whatever went wrong, nothing opens on a guess
+        raise Refused("lookup_failed", f"could not look up proposal {chunk_id}: {exc}") from exc
     if rule is None:
-        return deny("unknown_chunk", f"proposal {chunk_id} is unknown, refusing")
-    if not rule_reaches_supplier(rule, supplier):
-        return allow("outside_scope", "rule does not reach the supplier; operator decides")
-    tenant, refusal = customer_of_sandbox(authority, sandbox)
-    if refusal is not None:
-        return refusal
-    if not rule_problems(rule, supplier, tenant.account if tenant else None):
-        return allow("within_baseline", "supplier reads and quotes need no signature")
+        raise Refused("unknown_chunk", f"proposal {chunk_id} is unknown, refusing")
+    if not rule_reaches(rule, settings):
+        return None
+    tenant = customer_of_sandbox(authority, sandbox)
     if tenant is None:
-        return deny(
-            "no_customer",
-            f"sandbox {sandbox} holds no customer's supplier credential, so there is "
-            "no customer who could sign for this route",
-        )
+        raise Refused("no_customer", f"sandbox {sandbox} holds no customer's key, so nobody could sign")
     try:
-        route = order_route_from_rule(rule, tenant, authority.settings.agent_binaries)
+        route = charge_route(rule, settings.processor, settings.agent_binaries)
     except NotSignable as exc:
-        return deny("not_signable", f"no signature can approve this rule: {exc}")
-    decision = _check_signature(authority, tenant, sandbox, route, chunk_id, review_token)
-    gate = authority.mandates
-    if gate is None:
+        raise Refused("not_signable", f"no signature can approve this rule: {exc}") from exc
+    return ChargeRequest(tenant, sandbox, chunk_id, review_token, rule, route)
+
+
+def _decide_unsigned(authority: Authority, request: ChargeRequest) -> Decision:
+    try:
+        charge = authority.drafts.waiting(request.tenant, request.route.payment_id)
+    except Refused as refused:
+        return deny(refused.code, f"{NOT_SIGNED}, and {refused.reason}")
+    decision = authority.mandates.decide_unsigned(request, charge)
+    if decision is not None:
         return decision
-    verdict = None
-    if decision.allowed:
-        verdict = gate.check_signed(tenant, sandbox, rule, route)
-    elif decision.code == "unsigned":
-        verdict = gate.decide_unsigned(tenant, sandbox, rule, route, chunk_id)
-    return decision if verdict is None else Decision(verdict.allowed, verdict.code, verdict.reason)
+    return deny(
+        UNSIGNED,
+        f"{NOT_SIGNED}. {request.tenant.title}: {charge.summary()} stays closed until the owner "
+        "of the card signs it on their own phone",
+    )
+
+
+@answers
+def decide_approval(authority: Authority, sandbox: str, chunk_id: str, review_token: str) -> Decision:
+    """ApproveDraftChunk: may this pending proposal become policy?"""
+    request = _charge_request(authority, sandbox, chunk_id, review_token)
+    if request is None:
+        return allow("outside_scope", "rule does not reach Stripe; the operator decides")
+    try:
+        yes = authority.evidence.signed(request.tenant, request.route.payment_id)
+    except Refused as refused:
+        if refused.code != UNSIGNED:
+            raise
+        return _decide_unsigned(authority, request)
+    if not request.covered_by(yes.statement):
+        raise Refused("wrong_proposal", "the signature on file covers a different proposal than this one")
+    charge = authority.drafts.waiting(request.tenant, request.route.payment_id)
+    if charge != yes.statement.charge:
+        raise Refused("charge_changed", "the charge at Stripe is not the one the customer signed")
+    return allow("payer_signed", f"signed by {yes.device} for {request.tenant.title}: {charge.summary()}")
 
 
 def decide_approve_all(

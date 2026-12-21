@@ -12,53 +12,15 @@ import signal
 import sys
 import threading
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from countersign import __version__
+from countersign import __version__, wiring
 from countersign.config import ConfigError, Settings
-from countersign.decisions import Authority
 from countersign.gateway import GatewayAddress, GatewayClient, GatewayError
-from countersign.interceptor.service import SHUTDOWN_GRACE_SECONDS, serve
-from countersign.ledger import Ledger
-from countersign.mandate_decisions import MandateGate, build_gate
-from countersign.scope import GatewayScope
-from countersign.secrets_file import SecretsError, load_supplier_keys
-from countersign.storage import PayerKeyStore, SignatureStore
-from countersign.supplier.client import SupplierClient
-
-# Must stay below the interceptor timeout configured in the gateway TOML, so a
-# slow lookup becomes our own clear refusal instead of a gateway timeout.
-CHUNK_LOOKUP_TIMEOUT_SECONDS = 3.0
-GATEWAY_LEDGER_NAME = "ledger-gateway.jsonl"
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
-def _mandate_gate(settings: Settings) -> MandateGate | None:
-    """Standing permissions need the order behind a route, read from the supplier."""
-    try:
-        keys = load_supplier_keys(settings.state_dir)
-    except SecretsError as exc:
-        print(f"standing permissions are off (every order needs a signature): {exc}", flush=True)
-        return None
-    return build_gate(settings, SupplierClient(settings.supplier.host_side_url(), keys), _now)
-
-
-def build_authority(settings: Settings, chunks: GatewayClient) -> Authority:
-    state = settings.state_dir
-    return Authority(
-        settings=settings,
-        keys=PayerKeyStore(state / "payers"),
-        signatures=SignatureStore(state / "signatures"),
-        chunks=chunks,
-        scope=GatewayScope(settings, chunks),
-        clock=_now,
-        mandates=_mandate_gate(settings),
-    )
+from countersign.interceptor.service import LEDGER_NAME, SHUTDOWN_GRACE_SECONDS, serve
+from countersign.ledger import Ledger, LedgerError
+from countersign.stripe.keys import KeyFileError
 
 
 def _payload_tracer(path: Path) -> Callable[[str, str, Mapping[str, Any]], None]:
@@ -84,20 +46,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         settings = Settings.load(args.config)
-        gateway = GatewayClient(
-            GatewayAddress.from_openshell_cli(), timeout_seconds=CHUNK_LOOKUP_TIMEOUT_SECONDS
-        )
-    except (ConfigError, GatewayError) as exc:
-        print(f"cannot start: {exc}", file=sys.stderr)
-        return 2
-    ledger = Ledger(settings.state_dir / GATEWAY_LEDGER_NAME)
-    try:
+        gateway = GatewayClient(GatewayAddress.from_openshell_cli(), wiring.GATEWAY_LOOKUP_SECONDS)
+        ledger = Ledger(settings.state_dir / LEDGER_NAME)
         trace = _payload_tracer(args.trace_payloads) if args.trace_payloads else None
-        server = serve(args.listen, build_authority(settings, gateway), ledger, __version__, trace)
-    except OSError as exc:
+        authority = wiring.authority(settings, gateway)
+        server = serve(args.listen, authority, ledger, __version__, trace)
+    except (ConfigError, GatewayError, KeyFileError, LedgerError, OSError) as exc:
         print(f"cannot start: {exc}", file=sys.stderr)
         return 2
-    governed = ", ".join(f"{t.sandbox} ({t.title})" for t in settings.tenants)
+    governed = ", ".join(tenant.title for tenant in settings.tenants)
     print(f"interceptor listening on {args.listen}; governing: {governed}", flush=True)
 
     stop = threading.Event()

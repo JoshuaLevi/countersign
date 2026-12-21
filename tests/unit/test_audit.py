@@ -9,20 +9,23 @@ from typing import Any
 
 import pytest
 
-from countersign import cli
 from countersign.audit import FAILED, UNKNOWN_KEY, VERIFIED, read_entries, recheck
+from countersign.enrolment import Devices
 from countersign.ledger import Ledger
+from countersign.mandates import Mandate
 from countersign.passkeys import SoftwarePasskey, binding_for_origin
 from countersign.signing import Envelope, PayerKey, SoftwareSigner, payer_key_from_jwk
+from countersign.statements import ChargeStatement
 
-from .factories import TENANT_A
+from .factories import PAYMENT_ID, TENANT_A, TENANT_B, make_charge
 from .test_approvals import Desk
 from .test_mandates import mandate
-from .test_signing import make_statement
+from .worlds import World
 
 pytestmark = pytest.mark.unit
 
-ORIGIN = "https://pay.harbor-it.example"
+A, B = TENANT_A.name, TENANT_B.name
+ORIGIN = "https://pay.blue-heron.example"
 JWK_FIELDS = ("kty", "crv", "x", "y")
 
 
@@ -38,13 +41,13 @@ def enrollment(tenant: str, key: PayerKey, *, with_public_key: bool = True) -> d
     return {"kind": "enrollment", "record": record}
 
 
-def order_signature(tenant: str, envelope: Envelope, **changes: Any) -> dict[str, Any]:
+def charge_signature(tenant: str, envelope: Envelope, **changes: Any) -> dict[str, Any]:
     statement = json.loads(envelope.statement)
     record = {
         "tenant": tenant,
         "chunk_id": statement["chunk_id"],
-        "order_digest": statement["route"]["path"].rsplit("/", 1)[1],
-        "total": "USD 170.00",
+        "payment_id": statement["charge"]["payment_id"],
+        "total": "USD 385.00",
         **envelope.to_dict(),
         **changes,
     }
@@ -71,202 +74,162 @@ def phone() -> tuple[SoftwarePasskey, PayerKey]:
     return passkey, key
 
 
-def test_a_browser_key_signature_verifies_from_the_log_alone() -> None:
+@pytest.fixture
+def make_statement(tmp_path: Path) -> Any:
+    """Statements as the page would show them, for one charge."""
+    world = World(tmp_path)
+
+    def build(**terms: Any) -> ChargeStatement:
+        return ChargeStatement.from_bytes(world.statement(make_charge(), **terms))
+
+    return build
+
+
+def test_a_browser_key_signature_verifies_from_the_log_alone(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     envelope = signer.sign(make_statement().to_bytes())
-    log = numbered(enrollment("customer-a", browser_key(signer)), order_signature("customer-a", envelope))
+    log = numbered(enrollment(A, browser_key(signer)), charge_signature(A, envelope))
     (check,) = recheck(log)
-    assert (check.seq, check.kind, check.tenant, check.outcome) == (2, "signature", "customer-a", VERIFIED)
+    assert (check.seq, check.kind, check.tenant, check.outcome) == (2, "signature", A, VERIFIED)
     assert check.detail == "public key from the log"
 
 
-def test_a_passkey_signature_verifies_from_the_log_alone() -> None:
+def test_a_passkey_signature_verifies_from_the_log_alone(make_statement: Any) -> None:
     passkey, key = phone()
     statement = make_statement().to_bytes()
     envelope = Envelope.from_assertion(key.key_id, statement, passkey.assert_statement(statement))
-    (check,) = recheck(numbered(enrollment("customer-a", key), order_signature("customer-a", envelope)))
+    (check,) = recheck(numbered(enrollment(A, key), charge_signature(A, envelope)))
     assert check.outcome == VERIFIED
 
 
 def test_a_standing_permission_signature_verifies_too() -> None:
     signer = SoftwareSigner.generate()
     envelope = signer.sign(mandate().to_bytes())
-    log = numbered(enrollment("customer-a", browser_key(signer)), mandate_signature("customer-a", envelope))
+    log = numbered(enrollment(A, browser_key(signer)), mandate_signature(A, envelope))
     (check,) = recheck(log)
     assert (check.kind, check.subject, check.outcome) == ("mandate_signed", "m-1", VERIFIED)
+    assert isinstance(check.signed, Mandate)
 
 
-def test_a_signature_over_other_bytes_fails() -> None:
+def test_a_signature_over_other_bytes_fails(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     signed = signer.sign(make_statement().to_bytes())
     other = make_statement(chunk_id="another-request").to_bytes()
     swapped = dataclasses.replace(signed, statement=other)
-    (check,) = recheck(numbered(enrollment("customer-a", browser_key(signer)), order_signature("customer-a", swapped)))
+    (check,) = recheck(numbered(enrollment(A, browser_key(signer)), charge_signature(A, swapped)))
     assert check.outcome == FAILED and "does not verify" in check.detail
 
 
-def test_a_record_that_names_another_order_than_was_signed_fails() -> None:
+def test_a_record_that_names_another_charge_than_was_signed_fails(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     envelope = signer.sign(make_statement().to_bytes())
-    entry = order_signature("customer-a", envelope, order_digest="f" * 64)
-    (check,) = recheck(numbered(enrollment("customer-a", browser_key(signer)), entry))
-    assert check.outcome == FAILED and "another order" in check.detail
+    entry = charge_signature(A, envelope, payment_id="pi_3UpE57KC9wXdyd0W1Tq2zzPa")
+    (check,) = recheck(numbered(enrollment(A, browser_key(signer)), entry))
+    assert check.outcome == FAILED and "another charge" in check.detail
 
 
 def test_a_record_that_names_another_permission_than_was_signed_fails() -> None:
     signer = SoftwareSigner.generate()
-    entry = mandate_signature("customer-a", signer.sign(mandate().to_bytes()), mandate_id="m-2")
-    (check,) = recheck(numbered(enrollment("customer-a", browser_key(signer)), entry))
+    entry = mandate_signature(A, signer.sign(mandate().to_bytes()), mandate_id="m-2")
+    (check,) = recheck(numbered(enrollment(A, browser_key(signer)), entry))
     assert check.outcome == FAILED and "another standing permission" in check.detail
 
 
-def test_a_key_the_log_never_introduced_cannot_be_checked() -> None:
+def test_a_key_the_log_never_introduced_cannot_be_checked(make_statement: Any) -> None:
     envelope = SoftwareSigner.generate().sign(make_statement().to_bytes())
-    (check,) = recheck(numbered(order_signature("customer-a", envelope)))
+    (check,) = recheck(numbered(charge_signature(A, envelope)))
     assert check.outcome == UNKNOWN_KEY
 
 
-def test_an_older_enrolment_without_a_public_key_falls_back_to_the_key_on_file() -> None:
+def test_an_older_enrolment_without_a_public_key_falls_back_to_the_key_on_file(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     key = browser_key(signer)
     envelope = signer.sign(make_statement().to_bytes())
-    log = numbered(enrollment("customer-a", key, with_public_key=False), order_signature("customer-a", envelope))
+    log = numbered(enrollment(A, key, with_public_key=False), charge_signature(A, envelope))
     assert recheck(log)[0].outcome == UNKNOWN_KEY
-    (check,) = recheck(log, on_file={"customer-a": (key,)})
+    (check,) = recheck(log, on_file={A: (key,)})
     assert check.outcome == VERIFIED and check.detail == "key on file"
 
 
-def test_a_key_of_one_customer_does_not_vouch_for_another() -> None:
+def test_a_key_of_one_customer_does_not_vouch_for_another(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     key = browser_key(signer)
     envelope = signer.sign(make_statement().to_bytes())
-    log = numbered(enrollment("customer-b", key), order_signature("customer-a", envelope))
-    assert recheck(log, on_file={"customer-b": (key,)})[0].outcome == UNKNOWN_KEY
+    log = numbered(enrollment(B, key), charge_signature(A, envelope))
+    assert recheck(log, on_file={B: (key,)})[0].outcome == UNKNOWN_KEY
 
 
-def test_a_signature_logged_after_its_device_was_removed_fails() -> None:
+def test_a_signature_logged_after_its_device_was_removed_fails(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     key = browser_key(signer)
-    removed = {"kind": "device_removed", "record": {"tenant": "customer-a", "key_id": key.key_id}}
-    late = order_signature("customer-a", signer.sign(make_statement().to_bytes()))
-    early = order_signature("customer-a", signer.sign(make_statement(chunk_id="earlier").to_bytes()))
-    checks = recheck(numbered(enrollment("customer-a", key), early, removed, late))
+    removed = {"kind": "device_removed", "record": {"tenant": A, "key_id": key.key_id}}
+    late = charge_signature(A, signer.sign(make_statement().to_bytes()))
+    early = charge_signature(A, signer.sign(make_statement(chunk_id="earlier").to_bytes()))
+    checks = recheck(numbered(enrollment(A, key), early, removed, late))
     assert [check.outcome for check in checks] == [VERIFIED, FAILED]
     assert "after this device was removed" in checks[1].detail
 
 
-def test_a_logged_public_key_that_does_not_match_its_id_is_not_trusted() -> None:
+def test_a_logged_public_key_that_does_not_match_its_id_is_not_trusted(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
-    entry = enrollment("customer-a", browser_key(signer))
+    entry = enrollment(A, browser_key(signer))
     entry["record"]["public_key"] = dict(SoftwareSigner.generate().public_jwk())
-    log = numbered(entry, order_signature("customer-a", signer.sign(make_statement().to_bytes())))
+    log = numbered(entry, charge_signature(A, signer.sign(make_statement().to_bytes())))
     assert recheck(log)[0].outcome == UNKNOWN_KEY
 
 
-def test_a_mangled_signature_record_fails_instead_of_crashing() -> None:
+def test_a_mangled_signature_record_fails_instead_of_crashing(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
-    entry = order_signature("customer-a", signer.sign(make_statement().to_bytes()), signature=7)
-    (check,) = recheck(numbered(enrollment("customer-a", browser_key(signer)), entry))
+    entry = charge_signature(A, signer.sign(make_statement().to_bytes()), signature=7)
+    (check,) = recheck(numbered(enrollment(A, browser_key(signer)), entry))
     assert check.outcome == FAILED
 
 
 def test_what_the_service_logs_is_enough_to_recheck_it(tmp_path: Path) -> None:
     """Guards the two sides against drifting apart: real enrolment, real signature, no key store."""
     desk = Desk(tmp_path)
-    desk.offer(make_statement().order)
-    pending = desk.service.pending(TENANT_A)[0][0]
-    desk.service.submit(TENANT_A, desk.phone.sign(pending.statement.to_bytes()))
-    checks = recheck(read_entries(desk.ledger_path))
-    assert [(check.kind, check.outcome, check.detail) for check in checks] == [
-        ("signature", VERIFIED, "public key from the log")
-    ]
+    phone = SoftwareSigner.generate()
+    Devices(desk.keys, Ledger(desk.ledger_path), desk.clock).enroll(TENANT_A, phone.public_jwk(), "iPhone")
+    desk.propose(make_charge())
+    desk.yes(phone)
+    (check,) = recheck(read_entries(desk.ledger_path))
+    assert (check.kind, check.subject, check.outcome) == ("signature", PAYMENT_ID, VERIFIED)
+    assert (check.detail, check.device) == ("public key from the log", "iPhone")
+    assert isinstance(check.signed, ChargeStatement) and check.signed.charge == make_charge()
 
 
-CONFIG = {
-    "state_dir": "state",
-    "agent_binaries": ["/usr/bin/bash"],
-    "statement_ttl_seconds": 600,
-    "supplier": {"host": "host.docker.internal", "port": 18990, "local_url": "http://127.0.0.1:18990"},
-    "tenants": [{"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Brightside Dental"}],
-}
-
-
-def write_log(tmp_path: Path, *entries: dict[str, Any]) -> Path:
-    config = tmp_path / "countersign.json"
-    config.write_text(json.dumps(CONFIG))
-    ledger = Ledger(tmp_path / "state" / "ledger-payer.jsonl")
-    for entry in entries:
-        ledger.append(entry["kind"], entry["record"])
-    return config
-
-
-def test_the_audit_command_counts_what_it_rechecked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_record_from_before_passkeys_has_no_scheme_and_is_read_as_a_browser_key_signature(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
-    stranger = SoftwareSigner.generate().sign(make_statement(chunk_id="unknown").to_bytes())
-    config = write_log(
-        tmp_path,
-        enrollment("customer-a", browser_key(signer)),
-        order_signature("customer-a", signer.sign(make_statement().to_bytes())),
-        mandate_signature("customer-a", signer.sign(mandate().to_bytes())),
-        order_signature("customer-a", stranger),
-    )
-    assert cli.main(["--config", str(config), "audit"]) == 0
-    out = capsys.readouterr().out
-    assert "ledger-payer.jsonl: 4 entries, chain intact" in out
-    assert "customer signatures in the log: 3" in out
-    assert "verified again: 2" in out and "with the public key in the log: 2" in out
-    assert "with the key on file: 0" in out and "with the key on file, enrolment not in this log: 0" in out
-    assert "cannot be checked: 1" in out and "failed: 0" in out
-
-
-def test_the_audit_command_fails_loudly_on_a_bad_signature(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    signer = SoftwareSigner.generate()
-    wrong = order_signature("customer-a", signer.sign(make_statement().to_bytes()), order_digest="f" * 64)
-    config = write_log(tmp_path, enrollment("customer-a", browser_key(signer)), wrong)
-    assert cli.main(["--config", str(config), "audit"]) == 1
-    out = capsys.readouterr().out
-    assert "failed: 1" in out and "entry 2" in out and "another order" in out
-
-
-def test_the_audit_command_without_a_log_says_so(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    config = tmp_path / "countersign.json"
-    config.write_text(json.dumps(CONFIG))
-    assert cli.main(["--config", str(config), "audit"]) == 0
-    assert "not written yet" in capsys.readouterr().out
-
-
-def test_a_record_from_before_passkeys_has_no_scheme_and_is_read_as_a_browser_key_signature() -> None:
-    signer = SoftwareSigner.generate()
-    entry = order_signature("customer-a", signer.sign(make_statement().to_bytes()))
+    entry = charge_signature(A, signer.sign(make_statement().to_bytes()))
     del entry["record"]["scheme"]
-    assert recheck(numbered(enrollment("customer-a", browser_key(signer)), entry))[0].outcome == VERIFIED
+    assert recheck(numbered(enrollment(A, browser_key(signer)), entry))[0].outcome == VERIFIED
 
 
-def test_dropping_the_scheme_does_not_let_a_passkey_record_pass_as_something_weaker() -> None:
+def test_dropping_the_scheme_does_not_let_a_passkey_record_pass_as_something_weaker(make_statement: Any) -> None:
     passkey, key = phone()
     statement = make_statement().to_bytes()
     envelope = Envelope.from_assertion(key.key_id, statement, passkey.assert_statement(statement))
-    entry = order_signature("customer-a", envelope)
+    entry = charge_signature(A, envelope)
     del entry["record"]["scheme"]
-    (check,) = recheck(numbered(enrollment("customer-a", key), entry))
+    (check,) = recheck(numbered(enrollment(A, key), entry))
     assert check.outcome == FAILED and "passkey" in check.detail
 
 
-def test_a_signature_logged_before_its_device_was_enrolled_fails() -> None:
+def test_a_signature_logged_before_its_device_was_enrolled_fails(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     key = browser_key(signer)
-    early = order_signature("customer-a", signer.sign(make_statement().to_bytes()))
+    early = charge_signature(A, signer.sign(make_statement().to_bytes()))
     for with_public_key in (True, False):
-        log = numbered(early, enrollment("customer-a", key, with_public_key=with_public_key))
-        (check,) = recheck(log, on_file={"customer-a": (key,)})
+        log = numbered(early, enrollment(A, key, with_public_key=with_public_key))
+        (check,) = recheck(log, on_file={A: (key,)})
         assert check.outcome == FAILED and "before this device was enrolled" in check.detail
 
 
-def test_a_device_whose_enrolment_is_not_in_this_log_is_checked_against_the_key_on_file_and_flagged() -> None:
+def test_a_device_whose_enrolment_is_not_in_this_log_is_checked_against_the_key_on_file_and_flagged(make_statement: Any) -> None:
     signer = SoftwareSigner.generate()
     key = browser_key(signer)
-    log = numbered(order_signature("customer-a", signer.sign(make_statement().to_bytes())))
-    (check,) = recheck(log, on_file={"customer-a": (key,)})
+    log = numbered(charge_signature(A, signer.sign(make_statement().to_bytes())))
+    (check,) = recheck(log, on_file={A: (key,)})
     assert check.outcome == VERIFIED and check.detail == "key on file, enrolment not in this log"
-    forged = numbered(order_signature("customer-a", SoftwareSigner.generate().sign(make_statement().to_bytes())))
-    assert recheck(forged, on_file={"customer-a": (key,)})[0].outcome == UNKNOWN_KEY
+    forged = numbered(charge_signature(A, SoftwareSigner.generate().sign(make_statement().to_bytes())))
+    assert recheck(forged, on_file={A: (key,)})[0].outcome == UNKNOWN_KEY

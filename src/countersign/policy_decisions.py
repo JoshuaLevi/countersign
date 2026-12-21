@@ -1,217 +1,169 @@
-"""Decisions about everything other than approving a proposal.
+"""What the interceptor says about everything other than approving a proposal.
 
-An operator has several other ways to give a sandbox network access: editing
-policy directly, replacing it, editing a pending proposal, changing a provider
-profile, creating a sandbox with a policy, attaching a credential. None of
-them may reach further into the supplier than reading and quoting.
+An operator has many other ways to reach a customer's card: edit the policy or
+replace it, take the guard off, send the key elsewhere through a provider's
+profile, or create a sandbox that starts out open. None of them may work.
+
+These functions get the gateway's payload as it was sent. Names in it that
+somebody chose (rules, settings of the guard) are compared as written.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from countersign.baseline import policy_problems, rule_problems, rule_reaches_supplier
-from countersign.config import SupplierEndpoint
-from countersign.decisions import (
-    PAYER_HINT,
-    Authority,
-    Decision,
-    allow,
-    customer_of_sandbox,
-    deny,
-    single_customer,
-)
-from countersign.routes import normalise
+from countersign.attachment import attachment_problem
+from countersign.config import Settings, Tenant
+from countersign.decisions import Authority, customer_of_sandbox, single_customer
+from countersign.profiles import profile_problem
+from countersign.reach import own_fields, policy_reaches, rule_reaches
 from countersign.scope import ScopeError
+from countersign.verdicts import Decision, Refused, allow, answers, deny
 
 AUTO_APPROVAL_SETTING = "proposal_approval_mode"
 MANUAL_MODE = "manual"
-NARROWING_OPERATIONS = frozenset(
-    {"remove_rule", "remove_endpoint", "remove_binary", "add_deny_rules"}
-)
-POLICY_RULE_SECTIONS = ("network_policies", "provider_credential_rules")
+NARROWING_OPERATIONS = frozenset({"remove_rule", "remove_endpoint", "remove_binary", "add_deny_rules"})
+OPERATOR_DECIDES = "does not reach Stripe; the operator decides"
 
 
-def _added_rules(merge: Mapping[str, Any]) -> tuple[list[Mapping[str, Any]], list[str]]:
-    """Rules one merge operation adds, plus problems that hold on any sandbox."""
-    rules: list[Mapping[str, Any]] = []
-    problems: list[str] = []
-    for kind, body in merge.items():
-        if kind in NARROWING_OPERATIONS:
-            continue
-        body = body if isinstance(body, Mapping) else {}
-        if kind == "add_rule":
-            rule = body.get("rule")
-            rules.append(rule if isinstance(rule, Mapping) else {})
-        elif kind == "add_allow_rules":
-            raw_target = body.get("target")
-            target: Mapping[str, Any] = raw_target if isinstance(raw_target, Mapping) else {}
-            if not target.get("host"):
-                problems.append("add-allow must name its target host")
-                continue
-            endpoint = {
-                "host": target["host"],
-                "ports": target.get("ports") or [],
-                "protocol": "rest",
-                "enforcement": "enforce",
-                "rules": body.get("rules") or [],
-            }
-            rules.append({"endpoints": [endpoint]})
-        else:
-            problems.append(f"unknown policy operation {kind!r}")
-    return rules, problems
-
-
-def _policy_reaches_supplier(policy: Mapping[str, Any], supplier: SupplierEndpoint) -> bool:
-    rules = [rule for section in POLICY_RULE_SECTIONS for rule in (policy.get(section) or {}).values()]
-    rules.append({"endpoints": policy.get("endpoint_settings") or []})
-    return bool(policy.get("cedar_policy")) or any(
-        rule_reaches_supplier(rule, supplier) for rule in rules
+def _needs_payer(what: str) -> Refused:
+    return Refused(
+        "needs_payer", f"{what} would reach Stripe. Only a charge signed by the paying customer opens that"
     )
 
 
-def _is_auto_approval(operation: Mapping[str, Any]) -> bool:
-    if operation.get("setting_key") != AUTO_APPROVAL_SETTING:
-        return False
-    value = operation.get("setting_value")
-    text = value.get("string_value") if isinstance(value, Mapping) else value
-    return str(text or "").lower() != MANUAL_MODE
-
-
-def _needs_payer(problems: list[str]) -> Decision:
-    return deny("needs_payer", f"{'; '.join(problems)}. {PAYER_HINT} (signature required)")
-
-
-def decide_policy_change(
-    authority: Authority, payload: Mapping[str, Any], principal: Mapping[str, Any]
-) -> Decision:
-    """UpdateConfig: settings, incremental merges and full policy replacement.
-
-    ``principal`` is not consulted: the same baseline applies to the operator
-    and to a sandbox supervisor syncing its create-time policy.
-    """
-    del principal
-    operation = normalise(payload)
-    supplier = authority.settings.supplier
-    if _is_auto_approval(operation):
-        return deny(
-            "auto_approval", "automatic proposal approval would bypass the customer's signature"
-        )
-    if operation.get("global"):
-        if operation.get("policy"):
-            return deny("global_policy", "a gateway-wide policy would replace every customer's rules")
-        return allow("global_setting", "gateway-wide setting change")
-    if operation.get("setting_key"):
-        return allow("setting_change", f"setting {operation['setting_key']} may change")
+def _added_rules(merges: Sequence[Any]) -> list[Mapping[str, Any]]:
+    """The rules a list of merge operations adds. An operation nobody knows is refused."""
     rules: list[Mapping[str, Any]] = []
-    problems: list[str] = []
-    for merge in operation.get("merge_operations") or []:
-        added, found = _added_rules(merge if isinstance(merge, Mapping) else {})
-        rules += added
-        problems += found
-    if problems:
-        return deny("unknown_operation", "; ".join(problems))
-    raw_policy = operation.get("policy")
-    policy: Mapping[str, Any] = raw_policy if isinstance(raw_policy, Mapping) else {}
-    reaching = [rule for rule in rules if rule_reaches_supplier(rule, supplier)]
-    if not reaching and not _policy_reaches_supplier(policy, supplier):
-        return allow("outside_scope", "change does not reach the supplier; operator decides")
-    tenant, refusal = customer_of_sandbox(authority, str(operation.get("sandbox") or ""))
-    if refusal is not None:
-        return refusal
-    account = tenant.account if tenant else None
-    for rule in reaching:
-        problems += rule_problems(rule, supplier, account)
-    problems += policy_problems(policy, supplier, account)
-    if problems:
-        return _needs_payer(problems)
-    return allow("within_baseline", "change stays within reads and quotes at the supplier")
+    for merge in merges:
+        for kind, body in own_fields(merge).items():
+            if kind in NARROWING_OPERATIONS:
+                continue
+            fields = own_fields(body)
+            if kind == "add_rule":
+                rules.append(fields.get("rule"))
+            elif kind == "add_allow_rules":
+                target = own_fields(fields.get("target"))
+                rules.append({"endpoints": [{"host": target.get("host"), "ports": target.get("ports")}]})
+            else:
+                raise Refused("unknown_operation", f"unknown policy operation {kind!r}")
+    return rules
 
 
-def decide_draft_edit(authority: Authority, sandbox: str, proposed_rule: Any) -> Decision:
-    """EditDraftChunk: an operator may not edit a proposal into supplier access."""
-    supplier = authority.settings.supplier
-    if not rule_reaches_supplier(proposed_rule, supplier):
-        return allow("outside_scope", "edited rule does not reach the supplier")
-    tenant, refusal = customer_of_sandbox(authority, sandbox)
-    if refusal is not None:
-        return refusal
-    problems = rule_problems(proposed_rule, supplier, tenant.account if tenant else None)
-    if problems:
-        return _needs_payer(problems)
-    return allow("within_baseline", "edited rule stays within the baseline")
+def _switches_on_auto_approval(change: Mapping[str, Any]) -> bool:
+    if change.get("setting_key") != AUTO_APPROVAL_SETTING:
+        return False
+    if change.get("setting_value") is None:
+        return not change.get("delete_setting")
+    return own_fields(change["setting_value"]).get("string_value") != MANUAL_MODE
 
 
-def _profiles(payload: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    items = payload.get("profiles")
-    if items is None:
-        items = [payload.get("profile")]
-    return [item.get("profile", item) for item in items if isinstance(item, Mapping)]
+def _require_guard(policy: Any, settings: Settings, tenant: Tenant) -> None:
+    problem = attachment_problem(policy, settings, tenant)
+    if problem:
+        raise Refused("guard_missing", problem)
 
 
-def decide_profile_change(authority: Authority, payload: Mapping[str, Any]) -> Decision:
-    """Import/UpdateProviderProfiles: profiles add network rules to sandboxes too.
+@answers
+def decide_policy_change(authority: Authority, payload: Mapping[str, Any]) -> Decision:
+    """UpdateConfig: settings, single rules and whole policies. Every part is judged.
 
-    Only the registered customer profiles may reach the supplier at all, and
-    each only within its own customer's baseline.
+    Who asks makes no difference: the same holds for the operator, for this
+    project's own page and for a sandbox that reports its own start-up policy.
     """
-    supplier = authority.settings.supplier
-    problems: list[str] = []
-    for profile in _profiles(normalise(payload)):
-        rule = {"endpoints": profile.get("endpoints") or []}
-        if not rule_reaches_supplier(rule, supplier):
-            continue
-        profile_id = str(profile.get("id", "?"))
-        tenant = authority.settings.tenant_for_profile(profile_id)
-        if tenant is None:
-            return deny(
-                "unregistered_profile",
-                f"profile {profile_id} reaches the supplier but is not a registered "
-                "customer profile",
-            )
-        found = rule_problems(rule, supplier, tenant.account)
-        problems += [f"profile {profile_id}: {problem}" for problem in found]
-    if problems:
-        return _needs_payer(problems)
-    return allow("within_baseline", "profile stays within reads and quotes at the supplier")
+    settings, change = authority.settings, own_fields(payload)
+    if _switches_on_auto_approval(change):
+        return deny("auto_approval", "automatic approval would bypass the customer's signature")
+    policy, merges = change.get("policy"), change.get("merge_operations") or []
+    if change.get("global") and (policy is not None or merges):
+        return deny("global_policy", "a gateway-wide policy would replace every customer's rules")
+    if any(rule_reaches(rule, settings) for rule in _added_rules(merges)):
+        raise _needs_payer("this rule")
+    if policy is not None:
+        if policy_reaches(policy, settings):
+            raise _needs_payer("this policy")
+        tenant = customer_of_sandbox(authority, str(change.get("sandbox") or ""))
+        if tenant is not None:
+            _require_guard(policy, settings, tenant)
+    return allow("outside_scope", f"change {OPERATOR_DECIDES}")
 
 
+@answers
+def decide_draft_edit(authority: Authority, proposed_rule: Any) -> Decision:
+    """EditDraftChunk: a pending proposal may not be edited into a charge."""
+    if rule_reaches(proposed_rule, authority.settings):
+        raise _needs_payer("the edited rule")
+    return allow("outside_scope", f"edited rule {OPERATOR_DECIDES}")
+
+
+@answers
+def decide_profile_change(authority: Authority, payload: Mapping[str, Any]) -> Decision:
+    """Import/UpdateProviderProfiles: a profile decides where a key is sent."""
+    call = own_fields(payload)
+    items = call["profiles"] if "profiles" in call else [call.get("profile")]
+    if not isinstance(items, list) or not items:
+        raise Refused("profile_changed", "a profile call without a profile is refused")
+    problems = [profile_problem(own_fields(item).get("profile"), authority.settings) for item in items]
+    found = [problem for problem in problems if problem]
+    if found:
+        raise Refused("profile_changed", "; ".join(found))
+    return allow("profile_as_registered", "customers' profiles are as registered")
+
+
+def _customers_of(authority: Authority, providers: Sequence[Any]) -> tuple[Tenant, ...]:
+    if not all(isinstance(name, str) and name for name in providers):
+        raise Refused("provider_changed", "a provider without a readable name is refused")
+    try:
+        return authority.scope.customers_of_providers(providers)
+    except ScopeError as exc:
+        raise Refused("lookup_failed", f"cannot tell whose keys are involved: {exc}") from exc
+
+
+@answers
+def decide_provider_update(authority: Authority, payload: Mapping[str, Any]) -> Decision:
+    """UpdateProvider: of a customer's provider only the key itself can be replaced."""
+    provider = own_fields(own_fields(payload).get("provider"))
+    name, kind = own_fields(provider.get("metadata")).get("name"), str(provider.get("type") or "")
+    tenants = _customers_of(authority, [name])
+    named = authority.settings.tenant_for_profile(kind)
+    owner = tenants[0] if tenants else named
+    if owner is None:
+        return allow("outside_scope", f"provider {name} is not a customer's")
+    if provider.get("config") or kind not in ("", owner.profile):
+        raise Refused("provider_changed", f"of the provider of {owner.title} only the key can be replaced")
+    return allow("key_replaced", f"the key used for {owner.title} is replaced; nothing else changes")
+
+
+@answers
+def decide_provider_secrets(authority: Authority, payload: Mapping[str, Any]) -> Decision:
+    """ConfigureProviderRefresh, RotateProviderCredential: other ways to change what a key is."""
+    name = own_fields(payload).get("provider")
+    if _customers_of(authority, [name]):
+        raise Refused("provider_changed", "the key used for a customer is only ever set by the host")
+    return allow("outside_scope", f"provider {name} is not a customer's")
+
+
+@answers
 def decide_sandbox_create(authority: Authority, payload: Mapping[str, Any]) -> Decision:
-    """CreateSandbox: a new sandbox starts inside the baseline, for one customer."""
-    operation = normalise(payload)
-    supplier = authority.settings.supplier
-    raw_spec = operation.get("spec")
-    spec: Mapping[str, Any] = raw_spec if isinstance(raw_spec, Mapping) else {}
-    providers = [name for name in spec.get("providers") or [] if isinstance(name, str)]
-    try:
-        tenants = authority.scope.customers_of_providers(providers)
-    except ScopeError as exc:
-        return deny("lookup_failed", f"cannot tell whose credentials these are: {exc}")
-    tenant, refusal = single_customer(tenants, "the new sandbox")
-    if refusal is not None:
-        return refusal
-    raw_policy = spec.get("policy")
-    policy: Mapping[str, Any] = raw_policy if isinstance(raw_policy, Mapping) else {}
-    if not _policy_reaches_supplier(policy, supplier):
-        return allow("outside_scope", "create-time policy does not reach the supplier")
-    problems = policy_problems(policy, supplier, tenant.account if tenant else None)
-    if problems:
-        return _needs_payer(problems)
-    return allow("within_baseline", "create-time policy stays within reads and quotes")
+    """CreateSandbox: one customer at most, Stripe closed, the guard on."""
+    settings, spec = authority.settings, own_fields(own_fields(payload).get("spec"))
+    policy = spec.get("policy")
+    tenant = single_customer(_customers_of(authority, spec.get("providers") or []), "the new sandbox")
+    if policy is not None and policy_reaches(policy, settings):
+        raise _needs_payer("the new sandbox's policy")
+    if tenant is None:
+        return allow("outside_scope", f"the new sandbox {OPERATOR_DECIDES}")
+    _require_guard(policy, settings, tenant)
+    return allow("guard_attached", f"the new sandbox belongs to {tenant.title} and has the guard on")
 
 
+@answers
 def decide_provider_attach(authority: Authority, sandbox: str, provider: str) -> Decision:
-    """AttachSandboxProvider: one sandbox never holds two customers' credentials."""
-    try:
-        incoming = authority.scope.customers_of_providers([provider])
-        if not incoming:
-            return allow("outside_scope", f"{provider} is not a customer's supplier credential")
-        present = authority.scope.customers_of_sandbox(sandbox)
-    except ScopeError as exc:
-        return deny("lookup_failed", f"cannot tell whose credentials are involved: {exc}")
-    combined = [*present, *[tenant for tenant in incoming if tenant not in present]]
-    _, refusal = single_customer(combined, f"sandbox {sandbox}")
-    if refusal is not None:
-        return refusal
-    return allow("single_customer", f"sandbox {sandbox} holds only {incoming[0].title}")
+    """AttachSandboxProvider: a running sandbox may lack the guard, so it never gets a customer's key."""
+    if _customers_of(authority, [provider]):
+        raise Refused(
+            "attach_at_creation",
+            f"{provider} belongs to a customer; a sandbox gets it when it is created, together with the guard",
+        )
+    return allow("outside_scope", f"{provider} is not a customer's; {sandbox} may have it")

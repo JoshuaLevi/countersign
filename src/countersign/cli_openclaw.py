@@ -1,4 +1,4 @@
-"""`countersign openclaw-setup`: one confined OpenClaw agent per customer.
+"""One confined OpenClaw agent per customer: `openclaw-setup`, `openclaw-jobs`, `openclaw-note`.
 
 The generated profile knows two model endpoints, both on this machine: the
 model relay for hosted models and the scripted stand-in. Pick one per run with
@@ -10,31 +10,43 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
+from countersign.cards import CardStore
+from countersign.cli_common import CliError, tenant_named
 from countersign.config import Settings
 from countersign.openclaw_setup import (
     CONFIG_FILE_NAME,
-    DEFAULT_IMAGE,
     DEFAULT_RELAY_PORT,
     DEFAULT_SCRIPTED_PORT,
     IMAGE_AGENT_BINARIES,
-    TEMPLATE_DIR_NAME,
-    TICKETS_FILE_NAME,
     Layout,
     Runtime,
     SetupError,
+    add_message,
+    clear_messages,
+    forget_the_day,
+    gateway_port,
     install,
-    load_ticket,
     missing_agent_binaries,
-    set_ticket_notes,
+    render_home,
+    sandbox_stripe_url,
 )
+from countersign.provision import DEFAULT_IMAGE, OpenShell, register_customer
+from countersign.stripe.keys import load_key
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 OPENCLAW_ASSETS = PROJECT_DIR / "openclaw"
+WATCH_SCRIPT = OPENCLAW_ASSETS / "desk-watch.js"
 PLUGIN_DIR = Path.home() / ".openclaw" / "extensions" / "openshell"
-FALLBACK_OPENSHELL = Path.home() / ".local" / "bin" / "openshell"
 WORKSPACES_DIR_NAME = "workspaces"
+MORNING_JOB, WATCH_JOB = "morning", "desk-watch"
+TASK = "Do today's billing."
+AT_SEVEN = "0 7 * * *"
+WATCH_EVERY = "5m"
+RUN_SECONDS = 900
+OPENCLAW_TIMEOUT_SECONDS = 60
 
 
 def profile_dir(tenant_name: str) -> Path:
@@ -42,15 +54,11 @@ def profile_dir(tenant_name: str) -> Path:
     return Path.home() / f".openclaw-{tenant_name}"
 
 
-def _runtime(args: argparse.Namespace) -> Runtime:
-    if not (PLUGIN_DIR / "openclaw.plugin.json").is_file():
-        raise SetupError(f"OpenClaw's OpenShell plugin is not installed at {PLUGIN_DIR}")
-    binary = shutil.which("openshell") or str(FALLBACK_OPENSHELL)
-    if not Path(binary).is_file():
-        raise SetupError("the openshell command was not found")
-    return Runtime(
-        Path(binary), PLUGIN_DIR, tuple(args.models), args.image, args.relay_port, args.scripted_port
-    )
+def _command(name: str) -> str:
+    found = shutil.which(name)
+    if not found:
+        raise SetupError(f"the {name} command was not found")
+    return found
 
 
 def _workspace(settings: Settings, tenant_name: str, workspace_root: str) -> Path:
@@ -58,52 +66,100 @@ def _workspace(settings: Settings, tenant_name: str, workspace_root: str) -> Pat
     return root.resolve() / tenant_name
 
 
-def _profile_workspace(tenant_name: str) -> Path | None:
-    """The workspace this customer's OpenClaw profile was set up with, if there is one."""
+def _profile_workspace(settings: Settings, tenant_name: str) -> Path:
+    """The workspace this customer's OpenClaw profile was set up with."""
     try:
         doc = json.loads((profile_dir(tenant_name) / CONFIG_FILE_NAME).read_text(encoding="utf-8"))
-        workspace = doc["agents"]["defaults"]["workspace"]
+        return Path(str(doc["agents"]["defaults"]["workspace"]))
     except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return Path(workspace) if isinstance(workspace, str) and workspace else None
-
-
-def cmd_openclaw_note(settings: Settings, args: argparse.Namespace) -> int:
-    """Put free-text notes on a customer's ticket, or clear them."""
-    tenant = settings.tenant(args.tenant)
-    if tenant is None:
-        raise SetupError(f"unknown tenant {args.tenant!r}")
-    if not args.note and not args.clear:
-        raise SetupError("give a note or --clear")
-    notes = () if args.clear else tuple(args.note)
-    known = None if args.workspace_root else _profile_workspace(tenant.name)
-    set_ticket_notes(known or _workspace(settings, tenant.name, args.workspace_root), notes)
-    print(f"ticket of {tenant.title}: {len(notes)} note(s)")
-    return 0
+        return _workspace(settings, tenant_name, "")
 
 
 def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
-    tenant = settings.tenant(args.tenant)
-    if tenant is None:
-        raise SetupError(f"unknown tenant {args.tenant!r}")
-    missing = missing_agent_binaries(settings)
-    if missing and args.image == DEFAULT_IMAGE:
-        raise SetupError(
-            f"add {list(IMAGE_AGENT_BINARIES)} to agent_binaries in the settings, then run "
-            f"'countersign provision {tenant.name}' so the customer's profile allows them"
-        )
+    tenant = tenant_named(settings, args.tenant)
+    if missing_agent_binaries(settings) and args.image == DEFAULT_IMAGE:
+        raise SetupError(f"add {list(IMAGE_AGENT_BINARIES)} to agent_binaries in the settings first")
+    if not (PLUGIN_DIR / "openclaw.plugin.json").is_file():
+        raise SetupError(f"OpenClaw's OpenShell plugin is not installed at {PLUGIN_DIR}")
+    card = CardStore(settings.state_dir).card(tenant.name)
+    openshell = _command("openshell")
     layout = Layout(_workspace(settings, tenant.name, args.workspace_root), profile_dir(tenant.name))
-    card = load_ticket(OPENCLAW_ASSETS / TICKETS_FILE_NAME, tenant)
-    runtime = _runtime(args)
-    install(tenant, card, layout, runtime, OPENCLAW_ASSETS / TEMPLATE_DIR_NAME)
+    files = register_customer(OpenShell(openshell), settings, tenant, load_key(settings.state_dir))
+    runtime = Runtime(
+        Path(openshell), PLUGIN_DIR, files.policy, gateway_port(settings, tenant),
+        tuple(args.models), args.image, args.relay_port, args.scripted_port,
+    )  # fmt: skip
+    home = render_home(tenant, card, settings.company, sandbox_stripe_url(settings.processor))
+    install(tenant, home, layout, runtime, OPENCLAW_ASSETS)
+    if args.fresh:
+        forget_the_day(layout.workspace)
     print(f"workspace: {layout.workspace}")
     print(f"profile:   {layout.config_file}")
     print(f"model:     {runtime.primary_model}")
+    print(f"gateway:   openclaw --profile {tenant.name} gateway run (port {runtime.gateway_port})")
     return 0
 
 
-def register(commands: argparse._SubParsersAction) -> None:
-    setup = commands.add_parser("openclaw-setup")
+def _openclaw(tenant_name: str, *args: str) -> str:
+    try:
+        done = subprocess.run(
+            [_command("openclaw"), "--profile", tenant_name, *args],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+            timeout=OPENCLAW_TIMEOUT_SECONDS, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise SetupError(f"openclaw {' '.join(args[:2])} could not run: {exc}") from exc
+    if done.returncode != 0:
+        words = (done.stderr or done.stdout).strip()
+        raise SetupError(f"openclaw {' '.join(args[:2])} failed ({done.returncode}): {words}")
+    return done.stdout
+
+
+def _jobs_named(tenant_name: str, names: tuple[str, ...]) -> list[str]:
+    try:
+        jobs = json.loads(_openclaw(tenant_name, "cron", "list", "--json"))["jobs"]
+        return [str(job["id"]) for job in jobs if job["name"] in names]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SetupError(f"openclaw's list of automations is unreadable: {exc}") from exc
+
+
+def cmd_openclaw_jobs(settings: Settings, args: argparse.Namespace) -> int:
+    """Let OpenClaw start the agent itself: every morning, and as soon as there is news."""
+    tenant = tenant_named(settings, args.tenant)
+    for job in _jobs_named(tenant.name, (MORNING_JOB, WATCH_JOB)):
+        _openclaw(tenant.name, "cron", "rm", job)
+    # Every run starts with an empty session and may only run commands, in the sandbox.
+    shared = (
+        "--session", "isolated", "--message", TASK, "--tools", "exec", "--no-deliver",
+        "--timeout-seconds", str(RUN_SECONDS), *(("--model", args.model) if args.model else ()),
+    )  # fmt: skip
+    zone = ("--tz", args.tz) if args.tz else ()
+    _openclaw(tenant.name, "cron", "add", "--name", MORNING_JOB, "--cron", AT_SEVEN, *zone, *shared)
+    _openclaw(
+        tenant.name, "cron", "add", "--name", WATCH_JOB, "--every", args.every,
+        "--trigger-script", str(WATCH_SCRIPT), *shared,
+    )  # fmt: skip
+    print(f"{tenant.title}: the agent starts at 07:00, and within {args.every} when there is news")
+    return 0
+
+
+def cmd_openclaw_note(settings: Settings, args: argparse.Namespace) -> int:
+    """Put a message on a visit, as if the office forwarded a call or an email."""
+    tenant = tenant_named(settings, args.tenant)
+    workspace = _profile_workspace(settings, tenant.name)
+    if args.clear:
+        clear_messages(workspace)
+        print(f"{tenant.title}: messages cleared")
+        return 0
+    if not args.visit or not args.text:
+        raise CliError("give a visit and a text, or --clear")
+    count = add_message(workspace, args.visit, args.text)
+    print(f"{tenant.title}, visit {args.visit}: {count} message(s)")
+    return 0
+
+
+def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    setup = commands.add_parser("openclaw-setup", help="an OpenClaw agent for one customer")
     setup.add_argument("tenant")
     setup.add_argument("--models", nargs="*", default=[], metavar="VENDOR/MODEL",
                        help="hosted models to offer through the model relay; the first is the default")
@@ -111,11 +167,17 @@ def register(commands: argparse._SubParsersAction) -> None:
     setup.add_argument("--scripted-port", type=int, default=DEFAULT_SCRIPTED_PORT)
     setup.add_argument("--workspace-root", default="", help="folder that holds one workspace per customer")
     setup.add_argument("--image", default=DEFAULT_IMAGE, help="sandbox image (needs python3)")
+    setup.add_argument("--fresh", action="store_true", help="empty the desk: answers, messages and reports")
     setup.set_defaults(handler=cmd_openclaw_setup)
-    note = commands.add_parser("openclaw-note", help="notes on a customer's ticket")
+    jobs = commands.add_parser("openclaw-jobs", help="let OpenClaw start the agent by itself")
+    jobs.add_argument("tenant")
+    jobs.add_argument("--every", default=WATCH_EVERY, help="how often to look for news, for example 2m")
+    jobs.add_argument("--tz", default="", help="time zone of the morning run, for example America/New_York")
+    jobs.add_argument("--model", default="", help="model for these runs, for example scripted/scripted-1")
+    jobs.set_defaults(handler=cmd_openclaw_jobs)
+    note = commands.add_parser("openclaw-note", help="a message on a visit, as the office would forward it")
     note.add_argument("tenant")
-    note.add_argument("note", nargs="*", help="one line per note; replaces the notes on the card")
-    note.add_argument("--clear", action="store_true", help="remove every note")
-    note.add_argument("--workspace-root", default="",
-                      help="folder that holds one workspace per customer (default: the one the profile uses)")
+    note.add_argument("visit", nargs="?", default="")
+    note.add_argument("text", nargs="?", default="")
+    note.add_argument("--clear", action="store_true", help="remove every message")
     note.set_defaults(handler=cmd_openclaw_note)

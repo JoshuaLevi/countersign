@@ -1,140 +1,96 @@
 """`countersign mandate ...`: the standing permission a customer can sign once.
 
-    countersign mandate draft TENANT --budget 200 --max-per-part 2 --days 7 --address "..."
+    countersign mandate draft TENANT --most 100 --monthly 250 [--days 30]
     countersign mandate show TENANT
     countersign mandate sign TENANT          sign the draft with the software test device
     countersign mandate withdraw TENANT
-    countersign mandate tick TENANT [--close]   approve waiting orders that fit, once
+    countersign mandate tick TENANT [--close]   approve waiting charges that fit, once
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
-from countersign.approvals import ApprovalService
+from countersign import wiring
+from countersign.charges import MINOR_UNITS_PER_MAJOR
+from countersign.cli_common import CliError, gateway_client, software_device, tenant_named
 from countersign.config import Settings
-from countersign.gateway import GatewayAddress, GatewayClient
-from countersign.ledger import Ledger
-from countersign.mandate_decisions import build_gate
-from countersign.mandate_office import MandateOffice, MandateOfficeError
-from countersign.orders import MINOR_UNITS_PER_MAJOR
-from countersign.scope import GatewayScope
-from countersign.secrets_file import load_supplier_keys
-from countersign.signing import SoftwareSigner
-from countersign.supplier.client import SupplierClient
+from countersign.mandate_office import MandateOffice
 
-PAYER_LEDGER_NAME = "ledger-payer.jsonl"
-DEFAULT_CURRENCY = "USD"
-DEFAULT_DAYS = 7
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
-def build_office(settings: Settings, service: ApprovalService) -> MandateOffice:
-    """The mandate office on the real gateway, files and prover."""
-    state = settings.state_dir
-    gateway = GatewayClient(GatewayAddress.from_openshell_cli())
-    supplier = SupplierClient(settings.supplier.host_side_url(), load_supplier_keys(state))
-    return MandateOffice(
-        gate=build_gate(settings, supplier, _now),
-        gateway=gateway,
-        pending=service.pending,
-        sandboxes_of=GatewayScope(settings, gateway).sandboxes_of,
-        ledger=Ledger(state / PAYER_LEDGER_NAME),
-    )
+DEFAULT_DAYS = 30
 
 
 def to_minor(amount: str) -> int:
-    """'200' or '199.50' as a whole number of minor units."""
+    """'200' or '199.50' as a whole number of cents."""
     try:
         minor = Decimal(amount) * MINOR_UNITS_PER_MAJOR
+        whole = minor == minor.to_integral_value()
     except InvalidOperation as exc:
-        raise MandateOfficeError(f"{amount!r} is not an amount") from exc
-    if minor != minor.to_integral_value() or minor <= 0:
-        raise MandateOfficeError(f"{amount!r} is not a positive amount with at most two decimals")
+        raise CliError(f"{amount!r} is not an amount") from exc
+    if not whole or minor <= 0:
+        raise CliError(f"{amount!r} is not a positive amount with at most two decimals")
     return int(minor)
 
 
-def _office(settings: Settings) -> tuple[MandateOffice, ApprovalService]:
-    from countersign.cli import build_service  # the two modules register each other's commands
-
-    service = build_service(settings)
-    return build_office(settings, service), service
-
-
-def _tenant(settings: Settings, name: str):
-    tenant = settings.tenant(name)
-    if tenant is None:
-        raise MandateOfficeError(f"unknown tenant {name!r}")
-    return tenant
+def _office(settings: Settings) -> MandateOffice:
+    return wiring.mandate_office(settings, gateway_client())
 
 
 def cmd_draft(settings: Settings, args: argparse.Namespace) -> int:
-    tenant = _tenant(settings, args.tenant)
-    office, _ = _office(settings)
-    mandate = office.draft(
-        tenant, budget_minor=to_minor(args.budget), max_line_quantity=args.max_per_part,
-        days=args.days, delivery_address=args.address, currency=args.currency,
-    )  # fmt: skip
+    tenant = tenant_named(settings, args.tenant)
+    mandate = _office(settings).draft(
+        tenant, max_charge_minor=to_minor(args.most), monthly_minor=to_minor(args.monthly), days=args.days
+    )
     print(f"drafted {mandate.mandate_id} for {tenant.title}; it waits for the customer's signature")
     print(f"boundary fingerprint: {mandate.boundary_sha256[:12]}")
     return 0
 
 
 def cmd_show(settings: Settings, args: argparse.Namespace) -> int:
-    office, _ = _office(settings)
-    print(json.dumps(office.view(_tenant(settings, args.tenant)), indent=2))
+    print(json.dumps(_office(settings).view(tenant_named(settings, args.tenant)), indent=2))
     return 0
 
 
 def cmd_sign(settings: Settings, args: argparse.Namespace) -> int:
-    tenant = _tenant(settings, args.tenant)
-    device = settings.state_dir / "devices" / f"{_tenant(settings, args.device or args.tenant).name}.pem"
-    if not device.exists():
-        raise MandateOfficeError(f"no test device at {device}; run 'countersign enroll-test-device'")
-    office, _ = _office(settings)
-    draft = office.gate.store.draft(tenant.name)
+    tenant = tenant_named(settings, args.tenant)
+    signer, office = software_device(settings, args.device or args.tenant), _office(settings)
+    draft = office.gate.standing.store.draft(tenant.name)
     if draft is None:
-        raise MandateOfficeError("there is no standing permission waiting for a signature")
-    mandate = office.sign(tenant, SoftwareSigner.load(device).sign(draft.to_bytes()))
+        raise CliError("there is no standing permission waiting for a signature")
+    mandate = office.sign(tenant, signer.sign(draft.to_bytes()))
     print(f"signed: {mandate.mandate_id} is in force until {mandate.expires_at}")
     return 0
 
 
 def cmd_withdraw(settings: Settings, args: argparse.Namespace) -> int:
-    office, _ = _office(settings)
-    mandate_id = office.withdraw(_tenant(settings, args.tenant))
+    mandate_id = _office(settings).withdraw(tenant_named(settings, args.tenant))
     print(f"withdrawn: {mandate_id}" if mandate_id else "no standing permission was in force")
     return 0
 
 
 def cmd_tick(settings: Settings, args: argparse.Namespace) -> int:
-    tenant = _tenant(settings, args.tenant)
-    office, service = _office(settings)
-    accepted = office.approve_inside(tenant)
-    print(f"approved inside the standing permission: {len(accepted)} order(s)")
-    for approved, digest in accepted:
+    """What the customer page does every two seconds, once."""
+    tenant = tenant_named(settings, args.tenant)
+    accepted = _office(settings).approve_inside(tenant)
+    print(f"approved inside the standing permission: {len(accepted)} charge(s)")
+    for approved in accepted:
         print(f"  chunk {approved.chunk_id}, policy version {approved.policy_version}")
         if args.close:
-            print(f"  route {approved.rule_name} closed ({service.close_route(tenant, approved, digest)})")
+            outcome = wiring.approvals(settings, gateway_client()).close_route(tenant, approved)
+            print(f"  route {approved.rule_name} closed ({outcome})")
     return 0
 
 
-def register(commands: argparse._SubParsersAction) -> None:
+def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     mandate = commands.add_parser("mandate", help="a customer's standing permission")
     actions = mandate.add_subparsers(dest="mandate_action", required=True)
     draft = actions.add_parser("draft")
     draft.add_argument("tenant")
-    draft.add_argument("--budget", required=True, help="total, for example 200 or 199.50")
-    draft.add_argument("--max-per-part", type=int, required=True, help="most units of any one part")
-    draft.add_argument("--address", required=True, help="the one delivery address")
+    draft.add_argument("--most", required=True, help="most per visit, for example 100 or 99.50")
+    draft.add_argument("--monthly", required=True, help="most per calendar month, for example 250")
     draft.add_argument("--days", type=int, default=DEFAULT_DAYS)
-    draft.add_argument("--currency", default=DEFAULT_CURRENCY)
     draft.set_defaults(handler=cmd_draft)
     for name, handler in (("show", cmd_show), ("withdraw", cmd_withdraw)):
         action = actions.add_parser(name)

@@ -13,14 +13,16 @@ import pytest
 from google.protobuf import json_format, struct_pb2
 
 from countersign import protos
+from countersign.interceptor.dispatch import BINDINGS
 from countersign.interceptor.service import INTERCEPTOR_NAME, serve
 from countersign.ledger import Ledger, verify
-from tests.unit.factories import make_order
-from tests.unit.test_decisions import CHUNK, TOKEN, USER, World
+from tests.unit.factories import STRIPE, TENANT_A, make_charge
+from tests.unit.worlds import CHUNK, TOKEN, World
 
 pytestmark = pytest.mark.integration
 
 CONTRACT = "openshell.gateway-interceptor.contract"
+USER = {"provider": "mtls", "kind": "user", "subject": "openshell-client", "roles": "openshell-user"}
 
 
 @pytest.fixture
@@ -75,7 +77,7 @@ def test_describe_declares_all_bindings(stub: Any) -> None:
     rpcs = {binding.selector.rpc for binding in manifest.bindings}
     assert "openshell.v1.OpenShell/ApproveDraftChunk" in rpcs
     assert "openshell.v1.OpenShell/UpdateConfig" in rpcs
-    assert len(manifest.bindings) == 9
+    assert len(manifest.bindings) == len(BINDINGS)
     assert CONTRACT in manifest.extension.supported_capabilities
 
 
@@ -85,38 +87,36 @@ def test_describe_refuses_an_unknown_protocol_version(stub: Any) -> None:
     assert info.value.code() == grpc.StatusCode.FAILED_PRECONDITION
 
 
-def test_unsigned_approval_is_denied_then_allowed_once_signed(
-    stub: Any, world: World, tmp_path: Path
-) -> None:
-    order = make_order()
-    world.propose(order)
-    payload = {"chunkId": CHUNK, "reviewToken": TOKEN, "sandbox": "job-a"}
+def test_an_approval_waits_for_the_customers_signature(stub: Any, world: World, tmp_path: Path) -> None:
+    charge = make_charge()
+    world.propose(charge)
+    payload = {"chunkId": CHUNK, "reviewToken": TOKEN, "sandbox": TENANT_A.sandbox}
 
     denied = stub.Evaluate(evaluation("ApproveDraftChunk", payload), timeout=5)
-    assert denied.allowed is False
-    assert denied.status_code == "PERMISSION_DENIED"
+    assert denied.allowed is False and denied.status_code == "PERMISSION_DENIED"
     assert denied.reason.startswith("payer-signature: customer has not signed")
-    assert denied.log_annotations["countersign_code"] == "unsigned"
+    assert denied.log_annotations["countersign_code"] == "not_signed"
 
-    world.sign(order, world.phone_a)
+    world.sign(charge)
     allowed = stub.Evaluate(evaluation("ApproveDraftChunk", payload), timeout=5)
     assert allowed.allowed is True and allowed.status_code == ""
-    assert "USD 84.50" in allowed.reason
+    assert "USD 385.00" in allowed.reason
 
     check = verify(tmp_path / "ledger.jsonl")
     assert check.ok and check.entries == 2
+    assert TOKEN not in (tmp_path / "ledger.jsonl").read_text()  # names only, no payloads
 
 
 def test_struct_numbers_arrive_as_floats_and_are_still_judged(stub: Any) -> None:
     payload = {
-        "sandbox": "job-a",
+        "sandbox": TENANT_A.sandbox,
         "mergeOperations": [{"addRule": {"ruleName": "x", "rule": {"endpoints": [{
-            "host": "host.docker.internal", "port": 18990, "ports": [18990], "protocol": "rest",
+            "host": STRIPE.host, "port": STRIPE.port, "ports": [STRIPE.port], "protocol": "rest",
             "enforcement": "NETWORK_ENFORCEMENT_MODE_ENFORCE",
-            "rules": [{"allow": {"method": "POST", "path": "/accounts/acct-a/orders/*"}}]}]}}}],
-    }
+            "rules": [{"allow": {"method": "POST", "path": "/v1/payment_intents/*/confirm"}}]}]}}}],
+    }  # fmt: skip
     result = stub.Evaluate(evaluation("UpdateConfig", payload), timeout=5)
-    assert result.allowed is False and "signature required" in result.reason
+    assert result.allowed is False and result.status_code == "PERMISSION_DENIED"
 
 
 def test_post_commit_observation_is_allowed(stub: Any) -> None:

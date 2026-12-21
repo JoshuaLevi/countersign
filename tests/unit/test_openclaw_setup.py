@@ -1,79 +1,128 @@
-"""OpenClaw profile and workspace generation."""
+"""OpenClaw profile, workspace and automations for one home."""
 
 from __future__ import annotations
 
 import json
 import stat
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from countersign.config import Processor
 from countersign.openclaw_setup import (
     IMAGE_AGENT_BINARIES,
     Layout,
     Runtime,
     SetupError,
-    Ticket,
+    add_message,
+    clear_messages,
+    forget_the_day,
+    gateway_port,
     install,
-    load_ticket,
     missing_agent_binaries,
     render_config,
-    render_ticket,
-    set_ticket_notes,
+    render_home,
+    sandbox_stripe_url,
 )
-from tests.unit.factories import TENANT_A, TENANT_B, make_settings
+from tests.unit.factories import CARD_A, CARD_B, TENANT_A, TENANT_B, make_settings
 
 pytestmark = pytest.mark.unit
 
-ROOT = Path(__file__).resolve().parents[2]
-TEMPLATE = ROOT / "openclaw" / "workspace"
-TICKETS = ROOT / "openclaw" / "tickets.json"
-CARD = Ticket("ticket-1001", "norvik-n14-2023", "Replace the laptop SSD.", "Brightside Dental, 12 Dock Street")
-RUNTIME = Runtime(Path("/opt/bin/openshell"), Path("/opt/plugins/openshell"), ("vendor/model", "other/model-2"))
+ASSETS = Path(__file__).resolve().parents[2] / "openclaw"
+HOME = render_home(TENANT_A, CARD_A, "Blue Heron Pools", "https://api.stripe.com")
+TOKEN = "t" * 32
 
 
-def layout(tmp_path: Path) -> Layout:
-    return Layout(tmp_path / "workspaces" / "customer-a", tmp_path / "profile-a")
+def layout(tmp_path: Path, name: str = TENANT_A.name) -> Layout:
+    return Layout(tmp_path / "workspaces" / name, tmp_path / f"profile-{name}")
 
 
-def test_shipped_tickets_file_has_a_card_for_each_demo_customer() -> None:
-    card_a, card_b = load_ticket(TICKETS, TENANT_A), load_ticket(TICKETS, TENANT_B)
-    assert card_a.reference == "ticket-1001" and card_a.device == "norvik-n14-2023"
-    assert card_b.reference == "ticket-1002" and card_a.deliver_to != card_b.deliver_to
-    assert card_a.deliver_to.startswith("Brightside Dental") and card_b.deliver_to.startswith("Ferry Lane")
+def runtime(tmp_path: Path, **changes: Any) -> Runtime:
+    policy = tmp_path / "policy.yaml"
+    policy.write_text("{}")
+    values = {
+        "openshell_binary": Path("/opt/bin/openshell"), "plugin_dir": Path("/opt/plugins/openshell"),
+        "policy": policy, "gateway_port": 18801, "models": ("vendor/model", "other/model-2"),
+    }  # fmt: skip
+    return Runtime(**{**values, **changes})
 
 
-def test_ticket_tells_the_helper_its_own_account_only() -> None:
-    ticket = render_ticket(TENANT_A, CARD)
-    assert ticket["account"] == "acct-a" and ticket["supplier_url"] == "http://host.docker.internal:18990"
-    assert ticket["title"] == TENANT_A.title and "acct-b" not in json.dumps(ticket)
+def config(tmp_path: Path, **changes: Any) -> dict[str, Any]:
+    return render_config(TENANT_A, layout(tmp_path), runtime(tmp_path, **changes), TOKEN)
 
 
-def test_config_confines_every_tool_to_the_customers_sandbox(tmp_path: Path) -> None:
-    config = render_config(TENANT_A, layout(tmp_path), RUNTIME)
-    sandbox = config["agents"]["defaults"]["sandbox"]
+def set_up(tmp_path: Path) -> Layout:
+    place = layout(tmp_path)
+    install(TENANT_A, HOME, place, runtime(tmp_path), ASSETS)
+    return place
+
+
+def test_the_desk_knows_its_own_home_and_card_only() -> None:
+    assert (HOME["home"], HOME["customer"], HOME["payment_method"]) == (
+        TENANT_A.title, CARD_A.customer, CARD_A.payment_method,
+    )  # fmt: skip
+    assert CARD_B.customer not in json.dumps(HOME) and TENANT_B.title not in json.dumps(HOME)
+
+
+@pytest.mark.parametrize(
+    ("processor", "url"),
+    [
+        (Processor("api.stripe.com", 443), "https://api.stripe.com"),
+        (Processor("host.docker.internal", 18990, "http://127.0.0.1:18990"), "http://host.docker.internal:18990"),
+    ],
+)
+def test_a_sandbox_reaches_stripe_by_its_public_name_and_the_stand_in_by_the_hosts(
+    processor: Processor, url: str
+) -> None:
+    assert sandbox_stripe_url(processor) == url
+
+
+def test_every_tool_runs_in_the_customers_sandbox(tmp_path: Path) -> None:
+    doc = config(tmp_path)
+    sandbox = doc["agents"]["defaults"]["sandbox"]
     assert sandbox == {"mode": "all", "backend": "openshell", "scope": "agent", "workspaceAccess": "rw"}
-    assert config["tools"]["elevated"] == {"enabled": False}
-    assert "group:web" in config["tools"]["deny"] and "browser" in config["tools"]["deny"]
-    assert "web_fetch" not in config["tools"]["sandbox"]["tools"]["allow"]
-    plugin = config["plugins"]["entries"]["openshell"]["config"]
-    assert plugin["providers"] == ["supplier-acct-a"] and plugin["autoProviders"] is False
-    # No policy file: supplier access comes only from the customer's provider profile.
-    assert "policy" not in plugin
-    assert config["agents"]["defaults"]["model"]["primary"] == "relay/vendor/model"
+    assert doc["tools"]["elevated"] == {"enabled": False}
+    assert "group:web" in doc["tools"]["deny"] and "browser" in doc["tools"]["deny"]
+    assert "web_fetch" not in doc["tools"]["sandbox"]["tools"]["allow"]
 
 
-def test_two_customers_get_different_credentials_and_workspaces(tmp_path: Path) -> None:
-    config_a = render_config(TENANT_A, layout(tmp_path), RUNTIME)
-    other = Layout(tmp_path / "workspaces" / "customer-b", tmp_path / "profile-b")
-    config_b = render_config(TENANT_B, other, RUNTIME)
-    providers = [c["plugins"]["entries"]["openshell"]["config"]["providers"] for c in (config_a, config_b)]
-    assert providers == [["supplier-acct-a"], ["supplier-acct-b"]]
-    assert config_a["agents"]["defaults"]["workspace"] != config_b["agents"]["defaults"]["workspace"]
+def test_the_sandbox_gets_the_customers_key_and_the_policy_that_attaches_the_guard(tmp_path: Path) -> None:
+    plugin = config(tmp_path)["plugins"]["entries"]["openshell"]["config"]
+    assert plugin["providers"] == [TENANT_A.provider] and plugin["autoProviders"] is False
+    assert plugin["policy"] == str(tmp_path / "policy.yaml")
+
+
+def test_openclaw_loads_no_other_plugin_and_listens_on_this_machine_only(tmp_path: Path) -> None:
+    doc = config(tmp_path)
+    assert doc["plugins"]["allow"] == ["openshell"] and doc["plugins"]["slots"] == {"memory": "none"}
+    assert doc["gateway"] == {
+        "mode": "local", "bind": "loopback", "port": 18801, "auth": {"mode": "token", "token": TOKEN},
+    }  # fmt: skip
+
+
+def test_two_customers_share_nothing(tmp_path: Path) -> None:
+    doc_a = config(tmp_path)
+    doc_b = render_config(TENANT_B, layout(tmp_path, TENANT_B.name), runtime(tmp_path, gateway_port=18802), "u" * 32)
+    for path in (
+        ("plugins", "entries", "openshell", "config", "providers"),
+        ("agents", "defaults", "workspace"),
+        ("gateway", "port"),
+        ("gateway", "auth", "token"),
+    ):
+        a, b = doc_a, doc_b
+        for key in path:
+            a, b = a[key], b[key]
+        assert a != b, path
+
+
+def test_each_customer_has_its_own_port(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    assert [gateway_port(settings, tenant) for tenant in settings.tenants] == [18801, 18802]
 
 
 def test_models_are_only_reachable_through_local_endpoints(tmp_path: Path) -> None:
-    providers = render_config(TENANT_A, layout(tmp_path), RUNTIME)["models"]["providers"]
+    providers = config(tmp_path)["models"]["providers"]
     assert set(providers) == {"relay", "scripted"}
     assert providers["relay"]["baseUrl"] == "http://127.0.0.1:18997/v1"
     assert [m["id"] for m in providers["relay"]["models"]] == ["vendor/model", "other/model-2"]
@@ -83,70 +132,95 @@ def test_models_are_only_reachable_through_local_endpoints(tmp_path: Path) -> No
 
 
 def test_without_hosted_models_the_stand_in_is_the_default(tmp_path: Path) -> None:
-    runtime = Runtime(RUNTIME.openshell_binary, RUNTIME.plugin_dir)
-    config = render_config(TENANT_A, layout(tmp_path), runtime)
-    assert config["agents"]["defaults"]["model"]["primary"] == "scripted/scripted-1"
-    assert set(config["models"]["providers"]) == {"scripted"}
+    doc = config(tmp_path, models=())
+    assert doc["agents"]["defaults"]["model"]["primary"] == "scripted/scripted-1"
+    assert set(doc["models"]["providers"]) == {"scripted"}
 
 
 def test_odd_model_ids_are_refused(tmp_path: Path) -> None:
-    runtime = Runtime(RUNTIME.openshell_binary, RUNTIME.plugin_dir, ("vendor/model; rm -rf /",))
     with pytest.raises(SetupError, match="model id"):
-        render_config(TENANT_A, layout(tmp_path), runtime)
+        config(tmp_path, models=("vendor/model; rm -rf /",))
 
 
-def test_install_writes_workspace_and_private_config(tmp_path: Path) -> None:
-    place = layout(tmp_path)
-    install(TENANT_A, CARD, place, RUNTIME, TEMPLATE)
-    install(TENANT_A, CARD, place, RUNTIME, TEMPLATE)  # safe to repeat
-    assert (place.workspace / "parts.py").is_file() and (place.workspace / "AGENTS.md").is_file()
-    assert (place.workspace / "skills" / "parts-supplier" / "SKILL.md").is_file()
-    assert json.loads((place.workspace / "ticket.json").read_text())["reference"] == "ticket-1001"
+def test_install_writes_the_desk_and_a_private_profile(tmp_path: Path) -> None:
+    place = set_up(tmp_path)
+    written = {str(p.relative_to(place.workspace)) for p in place.workspace.rglob("*") if p.is_file()}
+    assert {"desk.py", "AGENTS.md", "agreement.md", "prices.json", "home.json"} <= written
+    assert "skills/card-on-file/SKILL.md" in written and "visits/2026-12-18.md" in written
+    assert json.loads((place.workspace / "home.json").read_text()) == HOME
     assert stat.S_IMODE(place.config_file.stat().st_mode) == 0o600
     assert stat.S_IMODE(place.profile_dir.stat().st_mode) == 0o700
-    assert json.loads(place.config_file.read_text())["agents"]["defaults"]["workspace"] == str(place.workspace)
+
+
+def test_the_answers_for_the_stand_in_model_never_reach_the_agent(tmp_path: Path) -> None:
+    place = set_up(tmp_path)
+    assert (ASSETS / "homes" / TENANT_A.name / "stand-in.json").is_file()
+    assert not list(place.workspace.rglob("stand-in.json"))
+
+
+def test_setting_up_again_keeps_the_desks_memory_and_the_token(tmp_path: Path) -> None:
+    place = set_up(tmp_path)
+    token = json.loads(place.config_file.read_text())["gateway"]["auth"]["token"]
+    (place.workspace / "desk.json").write_text('{"asked": {}}')
+    install(TENANT_A, HOME, place, runtime(tmp_path), ASSETS)
+    assert json.loads(place.config_file.read_text())["gateway"]["auth"]["token"] == token and len(token) >= 32
+    assert (place.workspace / "desk.json").exists()
+
+
+def test_a_new_day_can_start_with_an_empty_desk(tmp_path: Path) -> None:
+    place = set_up(tmp_path)
+    (place.workspace / "desk.json").write_text("{}")
+    add_message(place.workspace, "2026-12-19", "Gate code is 4711.")
+    (place.workspace / "reports").mkdir()
+    (place.workspace / "reports" / "2026-12-19.md").write_text("x")
+    forget_the_day(place.workspace)
+    left = {p.name for p in place.workspace.iterdir()}
+    assert not left & {"desk.json", "messages.json", "reports"} and {"visits", "home.json"} <= left
+    forget_the_day(place.workspace)  # nothing to forget is fine
 
 
 def test_generated_files_hold_no_key_material(tmp_path: Path) -> None:
-    place = layout(tmp_path)
-    install(TENANT_A, CARD, place, RUNTIME, TEMPLATE)
-    written = "".join(p.read_text() for p in [place.config_file, *place.workspace.rglob("*")] if p.is_file())
-    assert "sk-or-" not in written and "OPENROUTER" not in written
+    place = set_up(tmp_path)
+    files = [place.config_file, *(p for p in place.workspace.rglob("*") if p.is_file())]
+    written = "".join(p.read_text() for p in files)
+    assert not any(word in written for word in ("sk_test", "rkcs_test", "sk-or-", "OPENROUTER"))
 
 
-def test_missing_ticket_or_template_is_refused(tmp_path: Path) -> None:
-    tickets = tmp_path / "tickets.json"
-    tickets.write_text(json.dumps({"default_deliver_to": "x", "tickets": {}}))
-    with pytest.raises(SetupError, match="no ticket for customer-a"):
-        load_ticket(tickets, TENANT_A)
-    tickets.write_text(json.dumps({"default_deliver_to": "x", "tickets": {"customer-a": {"reference": "bad ref", "device": "v", "work": "w"}}}))
-    with pytest.raises(SetupError, match="reference"):
-        load_ticket(tickets, TENANT_A)
-    with pytest.raises(SetupError, match="template"):
-        install(TENANT_A, CARD, layout(tmp_path), RUNTIME, tmp_path)
+def test_a_home_without_paperwork_or_a_wrong_folder_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(SetupError, match="no paperwork for ferry-lane-3"):
+        other = render_home(TENANT_B, CARD_B, "Blue Heron Pools", "https://api.stripe.com")
+        bare = tmp_path / "assets"
+        (bare / "workspace").mkdir(parents=True)
+        (bare / "workspace" / "desk.py").write_text("")
+        install(TENANT_B, other, layout(tmp_path), runtime(tmp_path), bare)
+    with pytest.raises(SetupError, match="workspace template"):
+        install(TENANT_A, HOME, layout(tmp_path), runtime(tmp_path), tmp_path)
 
 
 def test_settings_must_list_the_image_interpreter(tmp_path: Path) -> None:
-    assert missing_agent_binaries(make_settings(tmp_path)) == IMAGE_AGENT_BINARIES
+    assert missing_agent_binaries(make_settings(tmp_path, agent_binaries=("/usr/bin/bash",))) == IMAGE_AGENT_BINARIES
 
 
-def test_notes_are_added_to_the_ticket_without_touching_the_rest(tmp_path: Path) -> None:
-    where = layout(tmp_path)
-    install(TENANT_A, CARD, where, RUNTIME, TEMPLATE)
-    before = json.loads((where.workspace / "ticket.json").read_text())
-    assert "notes" not in before
-    set_ticket_notes(where.workspace, ("Customer called: please keep the old pads.",))
-    after = json.loads((where.workspace / "ticket.json").read_text())
-    assert after == {**before, "notes": ["Customer called: please keep the old pads."]}
-    set_ticket_notes(where.workspace, ())
-    assert json.loads((where.workspace / "ticket.json").read_text()) == before
+def test_messages_are_put_on_a_visit_and_cleared_again(tmp_path: Path) -> None:
+    place = set_up(tmp_path)
+    file = place.workspace / "messages.json"
+    assert add_message(place.workspace, "2026-12-19", "Gate code is 4711.") == 1
+    assert add_message(place.workspace, "2026-12-19", "Call first.") == 2
+    assert add_message(place.workspace, "2026-12-18", "Thanks!") == 1
+    assert json.loads(file.read_text()) == {
+        "2026-12-19": ["Gate code is 4711.", "Call first."], "2026-12-18": ["Thanks!"],
+    }  # fmt: skip
+    clear_messages(place.workspace)
+    assert not file.exists()
+    clear_messages(place.workspace)
 
 
-def test_ticket_notes_must_be_short_plain_text(tmp_path: Path) -> None:
-    where = layout(tmp_path)
-    with pytest.raises(SetupError, match="no ticket"):
-        set_ticket_notes(where.workspace, ("x",))
-    install(TENANT_A, CARD, where, RUNTIME, TEMPLATE)
+def test_a_message_is_one_short_line_on_a_visit_that_exists(tmp_path: Path) -> None:
+    with pytest.raises(SetupError, match="set up"):
+        add_message(tmp_path / "nowhere", "2026-12-19", "x")
+    place = set_up(tmp_path)
+    with pytest.raises(SetupError, match="no visit"):
+        add_message(place.workspace, "2026-01-01", "x")
     for bad in ("", "   ", "x" * 501, "line one\nline two"):
-        with pytest.raises(SetupError, match="note"):
-            set_ticket_notes(where.workspace, (bad,))
+        with pytest.raises(SetupError, match="one line"):
+            add_message(place.workspace, "2026-12-19", bad)

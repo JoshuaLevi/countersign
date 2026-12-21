@@ -1,94 +1,28 @@
-"""The payer page over real HTTP, with a software key playing the customer's phone."""
+"""The customer page over real HTTP, with a software key playing the customer's phone."""
 
 from __future__ import annotations
 
 import json
-import threading
-import urllib.error
-import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from countersign.httpkit import make_server
-from countersign.links import LinkStore
-from countersign.payer.app import build_router, redact
-from countersign.signing import SoftwareSigner, b64url_encode
-from countersign.storage import PayerKeyStore
-from tests.unit.factories import TENANT_A, make_order, make_settings, order_rule
-from tests.unit.test_approvals import Desk, proposal
+from countersign.payer.app import redact
+from countersign.signing import SoftwareSigner, b64url_decode
+from countersign.stripe.payments import CANCELED
+from tests.unit.factories import FILTER, PAYMENT_ID, TENANT_A, TENANT_B, charge_rule, make_charge
+from tests.unit.worlds import CHUNK, TOKEN
+
+from .payer_page import Page, as_sent, running
 
 pytestmark = pytest.mark.integration
 
 
-class Page:
-    """A running payer page plus everything behind it."""
-
-    def __init__(self, tmp_path: Path) -> None:
-        self.desk = Desk(tmp_path)
-        self.links = LinkStore(tmp_path / "links.json")
-        self.closed: list[tuple[str, str, str]] = []
-        self.token = self.links.page_token("customer-a")
-        router = build_router(
-            service=self.desk.service,
-            settings=make_settings(tmp_path),
-            links=self.links,
-            keys=PayerKeyStore(tmp_path / "payers"),
-            close_route=lambda tenant, approved, digest: self.closed.append(
-                (tenant.name, approved.rule_name, digest)
-            ),
-        )
-        self.server = make_server(("127.0.0.1", 0), router, max_body_bytes=65536)
-        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
-
-    def call(self, path: str, body: Any = None, token: str | None = None) -> tuple[int, Any, Any]:
-        url = f"{self.base}/c/{token or self.token}{path}" if not path.startswith("/static") else self.base + path
-        data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(url, data=data, method="POST" if data else "GET")
-        if data:
-            request.add_header("Content-Type", "application/json")
-        try:
-            with urllib.request.urlopen(request, timeout=5) as response:
-                raw, status, headers = response.read(), response.status, response.headers
-        except urllib.error.HTTPError as exc:
-            raw, status, headers = exc.read(), exc.code, exc.headers
-        is_json = headers.get("Content-Type", "").startswith("application/json")
-        return status, (json.loads(raw) if is_json else raw.decode()), headers
-
-    def enroll_phone(self) -> SoftwareSigner:
-        phone = SoftwareSigner.generate()
-        invite = self.links.new_invite("customer-a")
-        status, doc, _ = self.call("/enroll", {"jwk": phone.public_jwk(), "label": "iPhone", "invite": invite})
-        assert status == 201 and doc["data"]["key_id"] == phone.key_id()
-        return phone
-
-
 @pytest.fixture
 def page(tmp_path: Path) -> Iterator[Page]:
-    running = Page(tmp_path)
-    thread = threading.Thread(
-        target=running.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
-    )
-    thread.start()
-    try:
-        yield running
-    finally:
-        running.server.shutdown()
-        running.server.server_close()
-
-
-def signed_body(phone: SoftwareSigner, statement_b64: str) -> dict[str, str]:
-    envelope = phone.sign(_decode(statement_b64))
-    return {"key_id": envelope.key_id, "statement": statement_b64,
-            "signature": b64url_encode(envelope.signature)}
-
-
-def _decode(text: str) -> bytes:
-    from countersign.signing import b64url_decode
-
-    return b64url_decode(text)
+    with running(tmp_path) as home:
+        yield home
 
 
 def test_page_and_assets_are_served_with_a_strict_content_policy(page: Page) -> None:
@@ -96,89 +30,118 @@ def test_page_and_assets_are_served_with_a_strict_content_policy(page: Page) -> 
     assert status == 200 and "<title>Countersign</title>" in html
     assert "default-src 'none'" in headers["Content-Security-Policy"]
     assert headers["Referrer-Policy"] == "no-referrer"
-    assert "<script src=\"/static/page.js\"></script>" in html and "onclick" not in html
-    assert page.call("/static/page.js")[0] == 200
-    assert page.call("/static/page.css")[0] == 200
+    assert "onclick" not in html and "style=" not in html
+    # Helpers first: each script only uses what an earlier one defined.
+    order = [html.index(f'src="/static/{name}"') for name in ("passkey.js", "mandate.js", "history.js", "page.js")]
+    assert order == sorted(order)
+    for name in ("page.js", "page.css", "passkey.js", "mandate.js", "history.js"):
+        assert page.call(f"/static/{name}")[0] == 200
     assert page.call("/static/../app.py")[0] == 404
 
 
-def test_wrong_link_reveals_nothing(page: Page) -> None:
-    for path in ("", "/state"):
+def test_a_wrong_link_reveals_nothing(page: Page) -> None:
+    for path in ("", "/state", "/history"):
         status, doc, _ = page.call(path, token="A" * 43)
         assert status == 404 and doc["error"]["code"] == "not_found"
 
 
-def test_state_shows_the_order_as_the_supplier_recorded_it(page: Page) -> None:
-    page.desk.offer(make_order())
-    status, doc, _ = page.call("/state")
-    assert status == 200
-    data = doc["data"]
-    assert data["shop"] == "The shop" and data["customer"]["title"] == TENANT_A.title
-    # The software device enrolled by the test desk is listed; no private material is.
-    assert [d["label"] for d in data["devices"]] == ["customer phone"]
-    order = data["orders"][0]
-    statement = json.loads(_decode(order["statement"]))
-    assert statement["order"]["total_minor"] == 8450
-    assert statement["order"]["delivery_address"] == "Brightside Dental, 12 Dock Street"
-    assert order["agent_note"] == "Order the laptop parts for ticket 1001."
+def test_the_page_shows_the_charge_as_stripe_has_it(page: Page) -> None:
+    page.propose(make_charge(), note="Above your limit, so I am asking.")
+    data = page.state_doc()
+    assert (data["company"], data["customer"]["title"], data["card"]) == (
+        "Blue Heron Pools", TENANT_A.title, "Visa ending 4242",
+    )  # fmt: skip
+    assert [d["label"] for d in data["devices"]] == [f"phone of {TENANT_A.title}"]
+    entry = data["waiting"][0]
+    charge = json.loads(b64url_decode(entry["statement"]))["charge"]
+    assert (charge["amount_minor"], charge["card"]) == (38500, "Visa ending 4242")
+    assert [item["text"] for item in charge["items"]] == ["Hot-surface igniter kit", "Labor, 2 hours"]
+    assert entry["agent_note"] == "Above your limit, so I am asking." and entry["mandate"] is None
 
 
-def test_device_setup_needs_a_one_time_invite(page: Page) -> None:
-    phone = SoftwareSigner.generate()
-    body = {"jwk": phone.public_jwk(), "label": "iPhone"}
+def test_a_device_is_set_up_with_a_one_time_invite(page: Page) -> None:
+    body = {"jwk": SoftwareSigner.generate().public_jwk(), "label": "iPhone"}
     assert page.call("/enroll", {**body, "invite": "made-up"})[0] == 403
     assert page.call("/enroll", body)[0] == 403
-    invite = page.links.new_invite("customer-a")
+    invite = page.links.new_invite(TENANT_A.name)
     assert page.call("/enroll", {**body, "invite": invite})[0] == 201
-    second = SoftwareSigner.generate()
-    status, doc, _ = page.call("/enroll", {"jwk": second.public_jwk(), "label": "x", "invite": invite})
+    second = {"jwk": SoftwareSigner.generate().public_jwk(), "label": "x", "invite": invite}
+    status, doc, _ = page.call("/enroll", second)
     assert status == 403 and doc["error"]["code"] == "invite_required"
 
 
-def test_signing_on_the_phone_opens_exactly_that_order(page: Page) -> None:
+@pytest.mark.parametrize("change", [{"label": ""}, {"label": "a\nb"}, {"jwk": "no"}, {"label": "x" * 61}])
+def test_a_malformed_set_up_request_is_refused(page: Page, change: dict[str, str]) -> None:
+    body = {"jwk": SoftwareSigner.generate().public_jwk(), "label": "iPhone", "invite": "x", **change}
+    assert page.call("/enroll", body)[0] == 422
+
+
+def test_signing_on_the_phone_opens_exactly_that_charge(page: Page) -> None:
     phone = page.enroll_phone()
-    order = make_order()
-    page.desk.offer(order)
-    statement = page.call("/state")[1]["data"]["orders"][0]["statement"]
-    status, doc, _ = page.call("/sign", signed_body(phone, statement))
-    assert status == 200 and doc["data"]["chunk_id"] == "chunk-1"
-    assert page.desk.gateway.approved == [("job-a", "chunk-1", "tok-1")]
-    assert page.closed == [("customer-a", order_rule(order)["name"], order.digest())]
+    page.propose(make_charge())
+    signed = phone.sign(b64url_decode(page.shown_statement()))
+    status, doc, _ = page.call("/sign", as_sent(signed))
+    assert status == 200 and doc["data"] == {"chunk_id": CHUNK, "policy_version": 7}
+    assert page.gateway.approved == [(TENANT_A.sandbox, CHUNK, TOKEN)]
+    assert page.closed == [(TENANT_A.name, PAYMENT_ID)] and page.state_doc()["waiting"] == []
 
 
-def test_signature_from_a_device_that_was_never_set_up_is_refused(page: Page) -> None:
-    page.desk.offer(make_order())
-    statement = page.call("/state")[1]["data"]["orders"][0]["statement"]
-    status, doc, _ = page.call("/sign", signed_body(SoftwareSigner.generate(), statement))
-    assert status == 409 and "not enrolled" in doc["error"]["message"]
-    assert page.desk.gateway.approved == [] and page.closed == []
+def test_a_device_that_was_never_set_up_cannot_sign(page: Page) -> None:
+    page.propose(make_charge())
+    signed = SoftwareSigner.generate().sign(b64url_decode(page.shown_statement()))
+    status, doc, _ = page.call("/sign", as_sent(signed))
+    assert status == 409 and "not set up" in doc["error"]["message"]
+    assert page.gateway.approved == [] and page.closed == []
 
 
 def test_garbage_in_the_sign_request_is_refused(page: Page) -> None:
     phone = page.enroll_phone()
-    assert page.call("/sign", {"key_id": phone.key_id(), "statement": "AAAA", "signature": "AAAA"})[0] == 422
+    unreadable = {"key_id": phone.key_id(), "statement": "AAAA", "signature": "AAAA"}
+    assert page.call("/sign", unreadable)[0] in (409, 422)
     assert page.call("/sign", ["not", "an", "object"])[0] == 422
     assert page.call("/sign", {"statement": 1})[0] == 422
 
 
-def test_refusing_sends_the_reason_to_the_gateway(page: Page) -> None:
-    page.desk.offer(make_order(quantity=40))
-    reason = "I agreed to one set of pads"
-    assert page.call("/reject", {"chunk_id": "chunk-1", "reason": reason})[0] == 200
-    assert page.desk.gateway.rejected == [("job-a", "chunk-1", reason)]
-    assert page.call("/reject", {"chunk_id": "chunk-1", "reason": ""})[0] == 422
-    assert page.call("/reject", {"chunk_id": "../x", "reason": "r"})[0] == 422
-    assert page.call("/reject", {"chunk_id": "chunk-1", "reason": "x" * 301})[0] == 422
+def test_refusing_tells_the_agent_why_and_withdraws_the_draft(page: Page) -> None:
+    page.propose(make_charge())
+    for bad in ({"chunk_id": CHUNK, "reason": ""}, {"chunk_id": "../x", "reason": "r"},
+                {"chunk_id": CHUNK, "reason": "x" * 301}, {"reason": "r"}):  # fmt: skip
+        assert page.call("/reject", bad)[0] == 422
+    assert page.gateway.rejected == []
+    assert page.call("/reject", {"chunk_id": CHUNK, "reason": "Nobody asked me"})[0] == 200
+    assert page.gateway.rejected == [(TENANT_A.sandbox, CHUNK, "Nobody asked me")]
+    assert page.payments.known[PAYMENT_ID].status == CANCELED
 
 
-def test_blocked_requests_are_listed_separately(page: Page) -> None:
-    rule = order_rule(make_order())
-    rule["endpoints"][0]["rules"][0]["allow"]["path"] = "/accounts/acct-a/orders/*"
-    page.desk.gateway.items.append(proposal(rule))
-    data = page.call("/state")[1]["data"]
-    assert data["orders"] == [] and "no signature can approve" in data["blocked"][0]["reason"]
+def test_a_request_nobody_can_approve_is_listed_apart(page: Page) -> None:
+    page.ask(charge_rule(rules=[{"allow": {"method": "POST", "path": "/v1/payment_intents/*/confirm"}}]))
+    data = page.state_doc()
+    assert data["waiting"] == [] and "no signature can approve" in data["blocked"][0]["reason"]
 
 
-def test_access_log_never_contains_the_page_token(page: Page) -> None:
+def test_the_history_shows_who_said_yes(page: Page) -> None:
+    phone = page.enroll_phone()
+    page.propose(make_charge(FILTER))
+    page.call("/sign", as_sent(phone.sign(b64url_decode(page.shown_statement()))))
+    page.payments.charge(PAYMENT_ID)
+    by_hand = make_charge(payment_id="pi_3UpE57KC9wXdyd0W9byhand0")
+    page.draft(by_hand)
+    page.payments.charge(by_hand.payment_id)
+    status, doc, _ = page.call("/history")
+    assert status == 200
+    assert [(c["total"], c["yes"], c["by"]) for c in doc["data"]["charges"]] == [
+        ("USD 385.00", "nobody", ""), ("USD 64.00", "signed", "iPhone"),
+    ]  # fmt: skip
+    other = page.call("/history", token=page.links.page_token(TENANT_B.name))[1]
+    assert other["data"]["charges"] == []
+
+
+def test_when_stripe_is_down_the_page_says_so(page: Page) -> None:
+    page.payments.down = True
+    status, doc, _ = page.call("/history")
+    assert status == 503 and doc["error"]["code"] == "card_unavailable"
+
+
+def test_the_access_log_never_contains_the_page_token(page: Page) -> None:
     assert redact(f"/c/{page.token}/state") == "/c/<token>/state"
     assert redact("/static/page.js") == "/static/page.js"

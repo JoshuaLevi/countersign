@@ -8,6 +8,7 @@ operator.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +22,6 @@ from countersign import protos
 
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_WORKSPACE = "default"
-CLI_CONFIG_DIR = Path.home() / ".config" / "openshell"
 
 
 class GatewayError(Exception):
@@ -33,6 +33,12 @@ class GatewayError(Exception):
         self.message = message
 
 
+def cli_config_dir() -> Path:
+    """Where the ``openshell`` command line keeps its gateway registrations."""
+    base = os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else Path.home() / ".config") / "openshell"
+
+
 @dataclass(frozen=True)
 class GatewayAddress:
     target: str
@@ -42,8 +48,9 @@ class GatewayAddress:
     workspace: str = DEFAULT_WORKSPACE
 
     @staticmethod
-    def from_openshell_cli(config_dir: Path = CLI_CONFIG_DIR) -> GatewayAddress:
+    def from_openshell_cli(config_dir: Path | None = None) -> GatewayAddress:
         """Read the active gateway registration the ``openshell`` CLI uses."""
+        config_dir = config_dir or cli_config_dir()
         try:
             name = (config_dir / "active_gateway").read_text(encoding="utf-8").strip()
             gateway_dir = config_dir / "gateways" / name
@@ -175,12 +182,13 @@ class GatewayClient:
             raise
         return ProviderRef(found.metadata.name, found.type)
 
-    def sandbox_names(self) -> tuple[str, ...]:
+    def sandboxes(self) -> dict[str, str]:
+        """Every sandbox in this workspace: id and name."""
         request = protos.openshell.ListSandboxesRequest(
             page_size=PAGE_SIZE, workspace_scope=self._scope
         )
         response = self._call("ListSandboxes", request)
-        return tuple(sandbox.metadata.name for sandbox in response.sandboxes)
+        return {sandbox.metadata.id: sandbox.metadata.name for sandbox in response.sandboxes}
 
     def edit_rule(self, sandbox: str, chunk_id: str, rule: Mapping[str, Any]) -> None:
         """Replace a pending proposal's rule (an operator action the gateway offers)."""

@@ -1,6 +1,6 @@
 """Which customer a sandbox belongs to.
 
-A sandbox belongs to the customer whose supplier credential it holds: OpenShell
+A sandbox belongs to the customer whose Stripe provider it holds: OpenShell
 attaches credential providers to sandboxes, and each customer has exactly one
 provider profile. Following the credential rather than a configured sandbox
 name means a new or renamed sandbox cannot step outside the rules.
@@ -9,6 +9,7 @@ name means a new or renamed sandbox cannot step outside the rules.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from countersign.config import Settings, Tenant
@@ -19,13 +20,21 @@ class ScopeError(Exception):
     """The gateway could not say which credentials are involved."""
 
 
+@dataclass(frozen=True)
+class Seat:
+    """One running sandbox: its name, and the customers whose key it can use."""
+
+    name: str
+    customers: tuple[Tenant, ...]
+
+
 class CustomerScope(Protocol):
     def customers_of_sandbox(self, sandbox: str) -> tuple[Tenant, ...]:
-        """Customers whose supplier credential is attached to this sandbox."""
+        """Customers whose Stripe provider is attached to this sandbox."""
         ...
 
     def customers_of_providers(self, providers: Sequence[str]) -> tuple[Tenant, ...]:
-        """Customers whose supplier credential is among these provider names."""
+        """Customers whose Stripe provider is among these provider names."""
         ...
 
 
@@ -60,10 +69,20 @@ class GatewayScope:
             [self._settings.tenant_for_profile(ref.profile) for ref in refs if ref is not None]
         )
 
-    def sandboxes_of(self, tenant: Tenant) -> tuple[str, ...]:
-        """Names of the sandboxes that hold this customer's credential."""
+    def _names_by_id(self) -> dict[str, str]:
         try:
-            names = self._gateway.sandbox_names()
+            return self._gateway.sandboxes()
         except GatewayError as exc:
             raise ScopeError(f"cannot list sandboxes: {exc.message}") from exc
+
+    def seat(self, sandbox_id: str) -> Seat:
+        """The sandbox behind an id. Names can be used again later, ids never are."""
+        name = self._names_by_id().get(sandbox_id)
+        if name is None:
+            raise ScopeError(f"the gateway has no sandbox with id {sandbox_id}")
+        return Seat(name, self.customers_of_sandbox(name))
+
+    def sandboxes_of(self, tenant: Tenant) -> tuple[str, ...]:
+        """Names of the sandboxes that hold this customer's key."""
+        names = self._names_by_id().values()
         return tuple(name for name in names if tenant in self.customers_of_sandbox(name))

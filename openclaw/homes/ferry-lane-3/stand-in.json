@@ -1,0 +1,10 @@
+{
+  "home": "3 Ferry Lane",
+  "visits": {
+    "2026-12-16": { "no_charge": "One filter cartridge a year is included in this plan, and this was the first." },
+    "2026-12-18": {
+      "lines": ["VALVE-2W:1", "LABOR:0.5"],
+      "why": "The valve at the pump was cracked and leaked, so Devon replaced it in an hour; the first half hour is included in your plan."
+    }
+  }
+}

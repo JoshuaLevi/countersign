@@ -9,29 +9,13 @@ from __future__ import annotations
 
 import argparse
 
-from countersign.approvals import KIND_PASSKEY, device_kind
+from countersign import wiring
+from countersign.cli_common import CliError, tenant_named
 from countersign.config import Settings
-from countersign.ledger import Ledger
+from countersign.enrolment import KIND_PASSKEY, device_kind
 from countersign.signing import PayerKey
-from countersign.storage import PayerKeyStore
 
-PAYER_LEDGER_NAME = "ledger-payer.jsonl"
 KEY_ID_SHOWN = 12
-
-
-class DeviceError(Exception):
-    """The device named on the command line cannot be found, or is not unique."""
-
-
-def _store(settings: Settings) -> PayerKeyStore:
-    return PayerKeyStore(settings.state_dir / "payers")
-
-
-def _tenant_name(settings: Settings, name: str) -> str:
-    if settings.tenant(name) is None:
-        known = ", ".join(tenant.name for tenant in settings.tenants)
-        raise DeviceError(f"unknown customer {name!r} (known: {known})")
-    return name
 
 
 def describe(key: PayerKey) -> str:
@@ -41,7 +25,7 @@ def describe(key: PayerKey) -> str:
 
 
 def cmd_devices(settings: Settings, args: argparse.Namespace) -> int:
-    keys = _store(settings).keys(_tenant_name(settings, args.tenant))
+    keys = wiring.payer_keys(settings).keys(tenant_named(settings, args.tenant).name)
     if not keys:
         print("no signing device is set up for this customer")
     for key in keys:
@@ -53,19 +37,19 @@ def find_device(keys: tuple[PayerKey, ...], wanted: str) -> PayerKey:
     """The one device whose key id starts with ``wanted`` or whose label is ``wanted``."""
     matches = [key for key in keys if key.key_id.startswith(wanted) or key.label == wanted]
     if not matches:
-        raise DeviceError(f"no device matches {wanted!r}; see `countersign devices`")
+        raise CliError(f"no device matches {wanted!r}; see `countersign devices`")
     if len(matches) > 1:
-        raise DeviceError(f"more than one device matches {wanted!r}; give more of the key id")
+        raise CliError(f"more than one device matches {wanted!r}; give more of the key id")
     return matches[0]
 
 
 def cmd_remove_device(settings: Settings, args: argparse.Namespace) -> int:
-    tenant = _tenant_name(settings, args.tenant)
-    store = _store(settings)
+    tenant = tenant_named(settings, args.tenant).name
+    store = wiring.payer_keys(settings)
     key = find_device(store.keys(tenant), args.device)
     store.remove(tenant, key.key_id)
     record = {"tenant": tenant, "key_id": key.key_id, "label": key.label, **device_kind(key)}
-    Ledger(settings.state_dir / PAYER_LEDGER_NAME).append("device_removed", record)
+    wiring.payer_ledger(settings).append("device_removed", record)
     print(f"removed: {describe(key)}")
     return 0
 

@@ -1,0 +1,42 @@
+// "On your card": what was really charged, and who said yes to it.
+// Loaded before page.js and shares its helpers.
+//
+// The list comes from the card's own record at Stripe, so a charge that someone
+// made outside the agent, by hand, shows up here too: in red, without a yes.
+"use strict";
+
+const YES_WORDS = {
+  signed: (line) => `You approved this · ${line.by}`,
+  standing: (line) => `Inside your standing permission · ${line.by}`,
+  nobody: () => "Nobody approved this",
+};
+
+function shortDate(text) {
+  return new Date(text).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+function historyLine(line) {
+  const row = el("li", `charge charge--${line.yes}`);
+  row.dataset.payment = line.payment_id;
+  const what = el("span", "charge__what", line.description || "Charge without a description");
+  row.append(
+    el("time", "charge__when", shortDate(line.at)),
+    what,
+    el("span", "charge__amount", line.total),
+    el("span", "charge__yes", YES_WORDS[line.yes](line))
+  );
+  return row;
+}
+
+function renderHistory(charges, company) {
+  const host = document.getElementById("history");
+  const alarm = document.getElementById("history-alarm");
+  const strange = charges.filter((line) => line.yes === "nobody").length;
+  host.hidden = !charges.length;
+  alarm.hidden = !strange;
+  alarm.textContent =
+    strange === 1
+      ? `One charge below was made without your approval. Ask ${company} about it.`
+      : `${strange} charges below were made without your approval. Ask ${company} about them.`;
+  document.getElementById("history-list").replaceChildren(...charges.map(historyLine));
+}

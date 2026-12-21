@@ -14,30 +14,39 @@ pytestmark = pytest.mark.unit
 
 VALID: dict[str, Any] = {
     "agent_binaries": ["/usr/bin/bash"],
-    "supplier": {"host": "host.docker.internal", "port": 18990},
+    "processor": {"host": "api.stripe.com", "port": 443},
     "tenants": [
-        {"name": "customer-a", "sandbox": "job-a", "account": "acct-a", "title": "Brightside Dental"},
-        {"name": "customer-b", "sandbox": "job-b", "account": "acct-b"},
+        {"name": "dock-street-14", "sandbox": "home-a", "title": "14 Dock Street"},
+        {"name": "ferry-lane-3", "sandbox": "home-b"},
     ],
 }
+HOME = VALID["tenants"][0]
 
 
 def test_valid_settings(tmp_path: Path) -> None:
     settings = Settings.from_dict(VALID, tmp_path)
     assert settings.state_dir == tmp_path / "state"
     assert settings.statement_ttl_seconds == 600
-    assert settings.tenant("customer-b").title == "customer-b"  # type: ignore[union-attr]
-    assert settings.tenant_for_profile("parts-supplier-acct-a").account == "acct-a"  # type: ignore[union-attr]
+    assert settings.tenant("ferry-lane-3").title == "ferry-lane-3"  # type: ignore[union-attr]
+    assert settings.tenant_for_profile("card-on-file-dock-street-14") == settings.tenants[0]
     assert settings.tenant_for_profile("nope") is None
-    assert settings.tenants[1].provider == "supplier-acct-b"
-    assert settings.supplier.port == 18990
-    assert settings.shop == "The shop" and settings.payer_port == 18991
-    assert settings.tenants[0].supplier.host_side_url() == "http://127.0.0.1:18990"
+    assert settings.tenants[1].provider == "stripe-ferry-lane-3"
+    assert (settings.guard.name, settings.guard.port) == ("charge-guard", 18995)
+    assert settings.company == "The company" and settings.payer_port == 18991
 
 
-def test_local_url_override(tmp_path: Path) -> None:
-    doc = {**VALID, "supplier": {**VALID["supplier"], "local_url": "http://localhost:9/"}}
-    assert Settings.from_dict(doc, tmp_path).tenants[0].supplier.host_side_url() == "http://localhost:9"
+@pytest.mark.parametrize(
+    ("processor", "url"),
+    [
+        ({"host": "api.stripe.com", "port": 443}, "https://api.stripe.com"),
+        ({"host": "stripe.test", "port": 8443}, "https://stripe.test:8443"),
+        ({"host": "host.docker.internal", "port": 18990, "local_url": "http://127.0.0.1:18990/"},
+         "http://127.0.0.1:18990"),
+    ],
+)  # fmt: skip
+def test_where_this_host_reaches_stripe(tmp_path: Path, processor: dict[str, Any], url: str) -> None:
+    settings = Settings.from_dict({**VALID, "processor": processor}, tmp_path)
+    assert settings.processor.host_side_url() == url
 
 
 def test_load_from_file(tmp_path: Path) -> None:
@@ -52,19 +61,24 @@ def test_load_from_file(tmp_path: Path) -> None:
     "change",
     [
         {"tenants": []},
-        {"tenants": [VALID["tenants"][0], VALID["tenants"][0]]},
-        {"tenants": [{"name": "bad name", "sandbox": "s", "account": "a"}]},
+        {"tenants": [HOME, HOME]},
+        {"tenants": [{**HOME, "name": "bad name"}]},
+        {"tenants": [{**HOME, "name": "Upper"}]},
+        {"tenants": [{**HOME, "title": " "}]},
         {"agent_binaries": []},
         {"agent_binaries": ["/usr/bin/*"]},
         {"agent_binaries": ["bash"]},
-        {"supplier": {"host": "*.example", "port": 1}},
-        {"supplier": {"host": "h", "port": 0}},
-        {"supplier": {"host": "h", "port": 80, "local_url": "ftp://x"}},
-        {"supplier": None},
+        {"processor": {"host": "*.stripe.com", "port": 443}},
+        {"processor": {"host": "API.stripe.com", "port": 443}},
+        {"processor": {"host": "h", "port": 0}},
+        {"processor": {"host": "h", "port": 80, "local_url": "ftp://x"}},
+        {"processor": None},
+        {"guard": {"name": "Guard 1"}},
+        {"guard": {"port": 0}},
+        {"guard": []},
         {"statement_ttl_seconds": 0},
-        {"shop": ""},
+        {"company": ""},
         {"payer_port": 70000},
-        {"quote_ttl_seconds": "soon"},
         {"payer_origins": "https://pay.example"},
         {"payer_origins": ["http://127.0.0.1:18991"]},
         {"payer_origins": ["http://pay.example"]},
@@ -81,11 +95,11 @@ def test_passkeys_work_on_localhost_unless_other_addresses_are_listed(tmp_path: 
     assert Settings.from_dict(VALID, tmp_path).passkey_origins == ("http://localhost:18991",)
     moved = Settings.from_dict({**VALID, "payer_port": 19000}, tmp_path)
     assert moved.passkey_origins == ("http://localhost:19000",)
-    listed = ["https://pay.harbor-it.example", "http://localhost:18991"]
+    listed = ["https://pay.blueheron.example", "http://localhost:18991"]
     public = Settings.from_dict({**VALID, "payer_origins": listed}, tmp_path)
     assert public.passkey_origins == tuple(listed)
 
 
 def test_repository_settings_file_is_valid() -> None:
     settings = Settings.load(Path(__file__).resolve().parents[2] / "countersign.json")
-    assert [tenant.sandbox for tenant in settings.tenants] == ["job-a", "job-b"]
+    assert [tenant.sandbox for tenant in settings.tenants] == ["home-a", "home-b"]

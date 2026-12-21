@@ -1,206 +1,111 @@
-"""The standing permission on the payer page, over real HTTP."""
+"""The standing permission on the customer page, over real HTTP."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
-import threading
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from countersign.httpkit import make_server
-from countersign.ledger import Ledger
-from countersign.mandate_decisions import MandateGate
-from countersign.mandate_office import MandateOffice
-from countersign.orders import LineItem
-from countersign.payer.app import build_router
-from countersign.signing import SoftwareSigner, b64url_decode, b64url_encode
-from countersign.spend import SPEND_LEDGER_NAME, SpendBook
-from countersign.storage import MandateStore, PayerKeyStore
-from tests.integration.test_payer_page import Page
-from tests.unit.factories import TENANT_A, make_order, make_settings
-from tests.unit.test_mandate_gate import FakePolicies, FakeProver, FakeQuotes
+from countersign.mandates import Mandate
+from countersign.signing import SoftwareSigner, b64url_decode
+from tests.unit.factories import FILTER, IGNITER, OTHER_PAYMENT_ID, TENANT_A, make_charge
+from tests.unit.test_mandate_office import TERMS
+
+from .payer_page import Page, as_sent, running
 
 pytestmark = pytest.mark.integration
-
-NOW = datetime(2026, 12, 21, 10, 5, 0, tzinfo=UTC)
-TERMS = {"budget_minor": 20000, "max_line_quantity": 2, "days": 7,
-         "delivery_address": "Brightside Dental, 12 Dock Street", "currency": "USD"}
-
-
-class MandatePage(Page):
-    """The payer page with a mandate office behind it."""
-
-    def __init__(self, tmp_path: Path) -> None:
-        super().__init__(tmp_path)
-        settings = make_settings(tmp_path)
-        keys = PayerKeyStore(tmp_path / "payers")
-        self.prover = FakeProver()
-        gate = MandateGate(
-            settings=settings, keys=keys, store=MandateStore(tmp_path / "mandates"),
-            book=SpendBook(tmp_path / SPEND_LEDGER_NAME), quotes=FakeQuotes(), policies=FakePolicies(),
-            prover=self.prover, clock=lambda: NOW,
-        )  # fmt: skip
-        self.office = MandateOffice(
-            gate=gate, gateway=self.desk.gateway, pending=self.desk.service.pending,
-            sandboxes_of=lambda tenant: (tenant.sandbox,), ledger=Ledger(tmp_path / "ledger-payer.jsonl"),
-            new_id=lambda: "m-page",
-        )  # fmt: skip
-        self.server.server_close()
-        router = build_router(
-            service=self.desk.service, settings=settings, links=self.links, keys=keys,
-            close_route=lambda tenant, approved, digest: None, office=self.office,
-        )  # fmt: skip
-        self.server = make_server(("127.0.0.1", 0), router, max_body_bytes=65536)
-        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
-
-    def state(self) -> dict[str, Any]:
-        status, doc, _ = self.call("/state")
-        assert status == 200
-        return doc["data"]
-
-    def sign_draft(self, phone: SoftwareSigner) -> tuple[int, Any]:
-        statement = self.state()["mandate"]["draft"]["statement"]
-        envelope = phone.sign(b64url_decode(statement))
-        body = {"key_id": envelope.key_id, "statement": statement, "signature": b64url_encode(envelope.signature)}
-        status, doc, _ = self.call("/mandate/sign", body)
-        return status, doc
+NONE = {"draft": None, "active": None, "problem": ""}
 
 
 @pytest.fixture
-def page(tmp_path: Path) -> Iterator[MandatePage]:
-    running = MandatePage(tmp_path)
-    thread = threading.Thread(target=running.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
-    thread.start()
-    try:
-        yield running
-    finally:
-        running.server.shutdown()
-        running.server.server_close()
+def page(tmp_path: Path) -> Iterator[Page]:
+    with running(tmp_path) as home:
+        yield home
 
 
-def test_the_page_loads_the_standing_permission_script(page: MandatePage) -> None:
-    _, html, _ = page.call("")
-    assert html.index('src="/static/mandate.js"') < html.index('src="/static/page.js"')
-    status, script, headers = page.call("/static/mandate.js")
-    assert status == 200 and "signMandate" in script
-    assert headers["Content-Type"].startswith("text/javascript")
+def asked(page: Page) -> Mandate:
+    return page.office.draft(TENANT_A, **TERMS)
 
 
-def test_no_standing_permission_is_shown_until_the_shop_asks(page: MandatePage) -> None:
-    assert page.state()["mandate"] == {"draft": None, "active": None, "problem": ""}
+def sign_shown(page: Page, phone: SoftwareSigner) -> tuple[int, dict]:
+    statement = page.state_doc()["mandate"]["draft"]["statement"]
+    status, doc, _ = page.call("/mandate/sign", as_sent(phone.sign(b64url_decode(statement))))
+    return status, doc
 
 
-def test_a_draft_reaches_the_customer_as_the_exact_bytes_to_sign(page: MandatePage) -> None:
-    draft = page.office.draft(TENANT_A, **TERMS)
-    shown = page.state()["mandate"]["draft"]
-    terms = json.loads(b64url_decode(shown["statement"]))
+def test_nothing_is_shown_until_the_company_asks(page: Page) -> None:
+    assert page.state_doc()["mandate"] == NONE
+
+
+def test_a_draft_reaches_the_owner_as_the_exact_bytes_to_sign(page: Page) -> None:
+    draft = asked(page)
+    shown = page.state_doc()["mandate"]["draft"]
     assert b64url_decode(shown["statement"]) == draft.to_bytes()
-    assert terms["budget_minor"] == 20000 and terms["max_line_quantity"] == 2
-    assert terms["delivery_address"] == "Brightside Dental, 12 Dock Street"
-    assert terms["boundary_sha256"] == draft.boundary_sha256
-    rules = {rule["rule"]: rule["plain"] for rule in shown["boundary"]["rules"]}
-    assert rules["POST /accounts/acct-a/orders/*"].startswith("place an order on your account")
-    assert shown["boundary"]["fingerprint"] == draft.boundary_sha256[:12]
-    assert page.state()["mandate"]["active"] is None
+    terms = json.loads(b64url_decode(shown["statement"]))
+    assert (terms["max_charge_minor"], terms["monthly_minor"], terms["card"]) == (10_000, 25_000, "Visa ending 4242")
+    assert shown["boundary"]["fingerprint"] == terms["boundary_sha256"][:12]
+    assert page.state_doc()["mandate"]["active"] is None
 
 
-def test_signing_on_the_phone_puts_it_in_force(page: MandatePage) -> None:
+def test_signing_on_the_phone_puts_it_in_force(page: Page) -> None:
     phone = page.enroll_phone()
-    page.office.draft(TENANT_A, **TERMS)
-    status, doc = page.sign_draft(phone)
-    assert status == 200 and doc["data"]["mandate_id"] == "m-page"
-    mandate = page.state()["mandate"]
-    assert mandate["draft"] is None
-    assert mandate["active"]["left"] == "USD 200.00" and mandate["active"]["budget"] == "USD 200.00"
-    assert mandate["active"]["orders"] == [] and mandate["active"]["expired"] is False
+    asked(page)
+    status, doc = sign_shown(page, phone)
+    assert status == 200 and doc["data"]["mandate_id"] == "m-test"
+    mandate = page.state_doc()["mandate"]
+    assert mandate["draft"] is None and mandate["active"]["left"] == "USD 250.00"
 
 
-def test_a_device_that_was_never_set_up_cannot_sign_it(page: MandatePage) -> None:
-    page.office.draft(TENANT_A, **TERMS)
-    status, doc = page.sign_draft(SoftwareSigner.generate())
-    assert status == 409 and "not enrolled" in doc["error"]["message"]
-    assert page.state()["mandate"]["active"] is None
+def test_a_device_that_was_never_set_up_cannot_sign_it(page: Page) -> None:
+    asked(page)
+    status, doc = sign_shown(page, SoftwareSigner.generate())
+    assert status == 409 and "not set up" in doc["error"]["message"]
+    assert page.state_doc()["mandate"]["active"] is None
 
 
-def test_signing_other_terms_than_the_ones_shown_is_refused(page: MandatePage) -> None:
+def test_other_terms_than_the_ones_shown_are_refused(page: Page) -> None:
     phone = page.enroll_phone()
-    draft = page.office.draft(TENANT_A, **TERMS)
-    wider = json.loads(draft.to_bytes())
-    wider["budget_minor"] = 9_000_000
-    forged = json.dumps(wider, sort_keys=True, separators=(",", ":")).encode()
-    envelope = phone.sign(forged)
-    body = {"key_id": envelope.key_id, "statement": b64url_encode(forged),
-            "signature": b64url_encode(envelope.signature)}
-    status, doc, _ = page.call("/mandate/sign", body)
+    wider = dataclasses.replace(asked(page), monthly_minor=9_000_000)
+    status, doc, _ = page.call("/mandate/sign", as_sent(phone.sign(wider.to_bytes())))
     assert status == 409 and "not the standing permission that was shown" in doc["error"]["message"]
-    assert page.state()["mandate"]["active"] is None
 
 
-def test_garbage_in_the_sign_request_is_refused(page: MandatePage) -> None:
-    page.office.draft(TENANT_A, **TERMS)
+def test_garbage_in_the_sign_request_is_refused(page: Page) -> None:
+    asked(page)
     status, doc, _ = page.call("/mandate/sign", {"key_id": "k", "statement": "!!", "signature": "??"})
     assert status == 422 and doc["error"]["code"] == "invalid_signature"
 
 
-def test_declining_removes_the_request(page: MandatePage) -> None:
-    page.office.draft(TENANT_A, **TERMS)
-    status, doc, _ = page.call("/mandate/decline", {})
-    assert status == 200 and doc["data"] == {"declined": True}
-    assert page.state()["mandate"] == {"draft": None, "active": None, "problem": ""}
-
-
-def test_withdrawing_needs_no_signature_and_ends_it(page: MandatePage) -> None:
+def test_declining_and_withdrawing(page: Page) -> None:
     phone = page.enroll_phone()
-    page.office.draft(TENANT_A, **TERMS)
-    page.sign_draft(phone)
-    status, doc, _ = page.call("/mandate/withdraw", {})
-    assert status == 200 and doc["data"] == {"withdrawn": "m-page"}
-    assert page.state()["mandate"]["active"] is None
+    asked(page)
+    assert page.call("/mandate/decline", {})[1]["data"] == {"declined": True}
+    assert page.state_doc()["mandate"] == NONE
+    asked(page)
+    sign_shown(page, phone)
+    assert page.call("/mandate/withdraw", {})[1]["data"] == {"withdrawn": "m-test"}
+    assert page.state_doc()["mandate"] == NONE
     assert page.call("/mandate/withdraw", {})[1]["data"] == {"withdrawn": None}
 
 
-def test_each_waiting_order_says_whether_the_permission_covers_it(page: MandatePage) -> None:
+def test_each_waiting_charge_says_whether_the_permission_covers_it(page: Page) -> None:
     phone = page.enroll_phone()
-    page.desk.offer(make_order(), "chunk-in")
-    assert page.state()["orders"][0]["mandate"] is None  # nothing signed yet
-    page.office.draft(TENANT_A, **TERMS)
-    page.sign_draft(phone)
-    planted = make_order(
-        quote_id="q_000002",
-        items=(LineItem("SD-1042", "Laptop SSD 1 TB, performance", 40, 6450),),
-        total_minor=40 * 6450,
-        delivery_address="Unit 7, 44 Canal Road (customer agreed by phone)",
-    )
-    page.desk.offer(planted, "chunk-out")
-    by_chunk = {entry["chunk_id"]: entry["mandate"] for entry in page.state()["orders"]}
-    assert by_chunk["chunk-in"] == {"inside": True, "reasons": []}
-    outside = by_chunk["chunk-out"]
-    assert outside["inside"] is False and len(outside["reasons"]) == 3
-    assert any("40 x" in reason and "more than the 2 per part" in reason for reason in outside["reasons"])
-    assert any("not the agreed address" in reason for reason in outside["reasons"])
-    assert any("more than what is left of the budget" in reason for reason in outside["reasons"])
+    asked(page)
+    sign_shown(page, phone)
+    page.propose(make_charge(FILTER), chunk_id="chunk-in")
+    page.propose(make_charge(IGNITER, payment_id=OTHER_PAYMENT_ID), chunk_id="chunk-out")
+    verdicts = {entry["chunk_id"]: entry["mandate"] for entry in page.state_doc()["waiting"]}
+    assert verdicts["chunk-in"] == {"inside": True, "reasons": []}
+    assert not verdicts["chunk-out"]["inside"]
+    assert any("allowed for one visit" in reason for reason in verdicts["chunk-out"]["reasons"])
+    assert any("left this month" in reason for reason in verdicts["chunk-out"]["reasons"])
 
 
-def test_another_customers_link_cannot_touch_this_permission(page: MandatePage) -> None:
-    page.office.draft(TENANT_A, **TERMS)
+def test_another_customers_link_cannot_touch_this_permission(page: Page) -> None:
+    asked(page)
     for path in ("/mandate/decline", "/mandate/withdraw", "/mandate/sign"):
-        status, doc, _ = page.call(path, {}, token="A" * 43)
-        assert status == 404 and doc["error"]["code"] == "not_found"
-    assert page.state()["mandate"]["draft"] is not None
-
-
-def test_without_an_office_the_page_has_no_standing_permissions(tmp_path: Path) -> None:
-    plain = Page(tmp_path)
-    thread = threading.Thread(target=plain.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
-    thread.start()
-    try:
-        status, doc, _ = plain.call("/state")
-        assert status == 200 and doc["data"]["mandate"] is None
-        assert plain.call("/mandate/withdraw", {})[0] == 404
-    finally:
-        plain.server.shutdown()
-        plain.server.server_close()
+        assert page.call(path, {}, token="A" * 43)[0] == 404
+    assert page.state_doc()["mandate"]["draft"] is not None

@@ -16,12 +16,16 @@ import gateway_interceptor_pb2_grpc as interceptor_grpc
 import openshell_pb2 as openshell
 import openshell_pb2_grpc as openshell_grpc
 import sandbox_pb2 as sandbox
+import supervisor_middleware_pb2 as middleware
+import supervisor_middleware_pb2_grpc as middleware_grpc
 
 __all__ = [
     "datamodel",
     "extension",
     "interceptor",
     "interceptor_grpc",
+    "middleware",
+    "middleware_grpc",
     "openshell",
     "openshell_grpc",
     "sandbox",

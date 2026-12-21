@@ -2,23 +2,27 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from countersign.attachment import attachment_problem
+from countersign.profiles import CREDENTIAL_ENV, profile_problem
 from countersign.provision import (
-    CREDENTIAL_ENV,
+    DEFAULT_IMAGE,
     OpenShell,
     ProvisionError,
     provision,
-    render_profile,
+    render_policy,
     sandbox_phase,
     teardown,
+    write_files,
 )
 
-from .factories import AGENT_BINARIES, TENANT_A
+from .factories import TENANT_A, TENANT_B, make_settings
 
 pytestmark = pytest.mark.unit
 
@@ -39,14 +43,15 @@ class FakeRunner:
     def __call__(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         args = argv[1:]
         self.calls.append((args, kwargs["env"]))
+        assert kwargs["stdin"] == subprocess.DEVNULL  # the CLI must never wait for a person
         if self.fail_on and self.fail_on in " ".join(args):
             return subprocess.CompletedProcess(argv, 1, "", "boom")
         out = ""
         match args[:2]:
             case ["profile", "list"]:
                 out = "ID  NAME\n" + "".join(f"{p}  x\n" for p in self.profiles)
-            case ["profile", "import"] | ["profile", "update"]:
-                self.profiles.add(TENANT_A.profile)
+            case ["profile", "import"]:
+                self.profiles.add(json.loads(Path(args[args.index("--file") + 1]).read_text())["id"])
             case ["settings", "set"] if self.settings_answer:
                 return subprocess.CompletedProcess(argv, 1, "", self.settings_answer)
             case ["profile", "export"]:
@@ -66,31 +71,42 @@ class FakeRunner:
     def commands(self) -> list[str]:
         return [" ".join(args[:2]) for args, _ in self.calls]
 
+    def call(self, *command: str) -> list[str]:
+        return next(args for args, _ in self.calls if args[: len(command)] == list(command))
 
-def run_provision(runner: FakeRunner, tmp_path: Path, image: str | None = None) -> None:
+
+def run_provision(runner: FakeRunner, state: Path, **options: Any) -> None:
     cli = OpenShell(binary="openshell", runner=runner)
-    provision(cli, TENANT_A, SECRET, AGENT_BINARIES, tmp_path, image=image, sleep=lambda _: None)
+    provision(cli, make_settings(state), TENANT_A, SECRET, sleep=lambda _: None, **options)
 
 
-def test_profile_holds_only_baseline_routes() -> None:
-    text = render_profile(TENANT_A, AGENT_BINARIES)
-    assert "id: parts-supplier-acct-a" in text
-    assert 'path: "/accounts/acct-a/quotes"' in text and "method: POST" in text
-    assert "/orders" not in text
-    assert "host: host.docker.internal" in text and "port: 18990" in text
-    assert "enforcement: enforce" in text
+def test_the_starting_policy_opens_nothing_and_carries_the_guard() -> None:
+    settings = make_settings()
+    policy = render_policy(settings, TENANT_A)
+    assert set(policy) == {"version", "filesystem_policy", "landlock", "network_middlewares"}
+    assert attachment_problem(policy, settings, TENANT_A) == ""
+    assert attachment_problem(policy, settings, TENANT_B) != ""
 
 
-def test_fresh_provision_creates_profile_provider_and_sandbox(tmp_path: Path) -> None:
+def test_the_files_hold_the_registered_profile_and_the_policy_and_no_key(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    files = write_files(settings, TENANT_A)
+    assert profile_problem(json.loads(files.profile.read_text()), settings) == ""
+    assert json.loads(files.policy.read_text()) == render_policy(settings, TENANT_A)
+    assert files.policy.is_absolute()  # OpenClaw starts the CLI from another folder
+
+
+def test_a_fresh_customer_gets_a_profile_a_provider_and_a_guarded_sandbox(tmp_path: Path) -> None:
     runner = FakeRunner()
     run_provision(runner, tmp_path)
     commands = runner.commands()
-    assert "profile lint" in commands and "profile import" in commands
-    assert "provider create" in commands and "sandbox create" in commands
-    assert commands[-1] == "settings set"
-    assert (tmp_path / "parts-supplier-acct-a.yaml").exists()
-    create = next(args for args, _ in runner.calls if args[:2] == ["sandbox", "create"])
-    assert "--no-auto-providers" in create and TENANT_A.provider in create
+    order = [commands.index(c) for c in ("profile lint", "profile import", "provider create", "sandbox create")]
+    assert order == sorted(order) and commands[-1] == "settings set"
+    create = runner.call("sandbox", "create")
+    assert create[create.index("--provider") + 1] == TENANT_A.provider and "--no-auto-providers" in create
+    assert create[create.index("--from") + 1] == DEFAULT_IMAGE
+    policy = json.loads(Path(create[create.index("--policy") + 1]).read_text())
+    assert attachment_problem(policy, make_settings(tmp_path), TENANT_A) == ""
 
 
 def test_the_key_travels_in_the_environment_never_on_the_command_line(tmp_path: Path) -> None:
@@ -102,7 +118,7 @@ def test_the_key_travels_in_the_environment_never_on_the_command_line(tmp_path: 
             assert env[CREDENTIAL_ENV] == SECRET and CREDENTIAL_ENV in args
         else:
             assert env.get(CREDENTIAL_ENV) != SECRET
-    assert SECRET not in (tmp_path / "parts-supplier-acct-a.yaml").read_text()
+    assert all(SECRET not in path.read_text() for path in tmp_path.rglob("*") if path.is_file())
 
 
 def test_provision_is_safe_to_repeat(tmp_path: Path) -> None:
@@ -114,16 +130,11 @@ def test_provision_is_safe_to_repeat(tmp_path: Path) -> None:
     assert "profile update" in commands and "profile import" not in commands
     # Lint rejects a changed file whose id already exists, so an update must not lint first.
     assert "profile lint" not in commands
+    update = runner.call("profile", "update")
+    assert update[-1] == TENANT_A.profile  # the CLI requires the profile id
     # The update names the version it replaces, as the gateway requires.
-    assert "resource_version: 7" in (tmp_path / "parts-supplier-acct-a.yaml").read_text()
-    update = next(args for args, _ in runner.calls if args[:2] == ["profile", "update"])
-    assert update[-1] == "parts-supplier-acct-a"  # the CLI requires the profile id
+    assert json.loads(Path(update[update.index("--file") + 1]).read_text())["resource_version"] == 7
     assert "provider create" not in commands and "sandbox create" not in commands
-
-
-def test_fresh_profile_carries_no_version(tmp_path: Path) -> None:
-    run_provision(FakeRunner(), tmp_path)
-    assert "resource_version" not in (tmp_path / "parts-supplier-acct-a.yaml").read_text()
 
 
 def test_update_without_a_readable_version_is_an_error(tmp_path: Path) -> None:
@@ -146,7 +157,7 @@ def test_gateway_wide_proposal_setting_is_accepted(tmp_path: Path) -> None:
 def test_custom_image_is_passed_on(tmp_path: Path) -> None:
     runner = FakeRunner()
     run_provision(runner, tmp_path, image="example/image:1")
-    create = next(args for args, _ in runner.calls if args[:2] == ["sandbox", "create"])
+    create = runner.call("sandbox", "create")
     assert create[create.index("--from") + 1] == "example/image:1"
 
 
@@ -159,7 +170,7 @@ def test_failed_command_raises_with_its_output(tmp_path: Path) -> None:
 
 def test_sandbox_that_never_becomes_ready_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runner = FakeRunner()
-    runner.sandboxes["job-a"] = "Error"
+    runner.sandboxes[TENANT_A.sandbox] = "Error"
     monkeypatch.setattr("countersign.provision.READY_TIMEOUT_SECONDS", 0)
     with pytest.raises(ProvisionError, match="did not become Ready"):
         run_provision(runner, tmp_path)
@@ -168,11 +179,11 @@ def test_sandbox_that_never_becomes_ready_is_reported(tmp_path: Path, monkeypatc
 def test_phase_lookup_and_teardown(tmp_path: Path) -> None:
     runner = FakeRunner()
     cli = OpenShell(binary="openshell", runner=runner)
-    assert sandbox_phase(cli, "job-a") is None
+    assert sandbox_phase(cli, TENANT_A.sandbox) is None
     run_provision(runner, tmp_path)
-    assert sandbox_phase(cli, "job-a") == "Ready"
+    assert sandbox_phase(cli, TENANT_A.sandbox) == "Ready"
     teardown(cli, TENANT_A)
-    assert sandbox_phase(cli, "job-a") is None
+    assert sandbox_phase(cli, TENANT_A.sandbox) is None
 
 
 def test_missing_binary_is_reported() -> None:

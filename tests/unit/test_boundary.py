@@ -15,113 +15,82 @@ from countersign.boundary import (
     BoundaryError,
     PolicyReader,
     Prover,
-    add_rule,
     boundary_for,
     boundary_hash,
     candidate_for,
-    rule_block,
+    load_boundary,
+    save_boundary,
 )
-from countersign.routes import RouteGrant
+from countersign.routes import RouteGrant, confirm_path
 
-from .factories import AGENT_BINARIES, TENANT_A
+from .factories import AGENT_BINARIES, PAYMENT_ID, TENANT_A, make_settings
+from .worlds import effective_policy
 
 pytestmark = pytest.mark.unit
 
-DIGEST = "ab" * 32
-EFFECTIVE = """version: 1
-filesystem_policy:
-  include_workdir: true
-  read_only:
-    - /usr
-  read_write:
-    - /tmp
-landlock:
-  compatibility: best_effort
-network_policies:
-  _provider_supplier_acct_a:
-    name: _provider_supplier_acct_a
-    endpoints:
-      - host: host.docker.internal
-        port: 18990
-        protocol: rest
-        enforcement: enforce
-        rules:
-          - allow:
-              method: GET
-              path: /catalogue/**
-    binaries:
-      - path: /usr/bin/bash
-      - path: /usr/bin/curl
-"""
-ORDER = RouteGrant("host.docker.internal", 18990, "POST", f"/accounts/acct-a/orders/{DIGEST}")
+SETTINGS = make_settings()
+EFFECTIVE = effective_policy(SETTINGS, TENANT_A)
+CHARGE = RouteGrant("api.stripe.com", 443, "POST", confirm_path(PAYMENT_ID))
+PROVER_INSTALLED = bool(shutil.which("openshell-prover")) or (Path.home() / ".local/bin/openshell-prover").exists()
 
 
-def test_boundary_is_the_current_policy_plus_orders_on_the_customers_account() -> None:
-    boundary = boundary_for(EFFECTIVE, TENANT_A, AGENT_BINARIES)
-    assert "path: /accounts/acct-a/orders/*" in boundary and "  customer_orders:" in boundary
-    assert boundary.replace(rule_block("customer_orders", RouteGrant(
-        "host.docker.internal", 18990, "POST", "/accounts/acct-a/orders/*"), AGENT_BINARIES), "") == EFFECTIVE
-    assert len(boundary_hash(boundary)) == 64 and boundary_hash(boundary) != boundary_hash(EFFECTIVE)
+def test_the_boundary_is_todays_policy_plus_charging_a_draft() -> None:
+    boundary = boundary_for(EFFECTIVE, SETTINGS)
+    added = boundary["network_policies"].pop("card_charges")
+    assert boundary == EFFECTIVE
+    assert added["endpoints"][0]["rules"] == [{"allow": {"method": "POST", "path": "/v1/payment_intents/*/confirm"}}]
+    assert added["binaries"] == [{"path": path} for path in AGENT_BINARIES]
 
 
-def test_candidate_adds_exactly_the_proposed_rule() -> None:
-    candidate = candidate_for(EFFECTIVE, "order_abab", ORDER, ("/usr/bin/curl",))
-    assert f"path: /accounts/acct-a/orders/{DIGEST}" in candidate
-    assert candidate.index("network_policies:") < candidate.index("  order_abab:")
-    assert candidate.count("network_policies:") == 1 and candidate.endswith("- path: /usr/bin/curl\n")
+def test_the_candidate_adds_exactly_the_proposed_route() -> None:
+    candidate = candidate_for(EFFECTIVE, "charge_1", CHARGE, SETTINGS)
+    added = candidate["network_policies"].pop("charge_1")
+    assert candidate == EFFECTIVE and added["endpoints"][0]["rules"][0]["allow"]["path"] == CHARGE.path
 
 
 def test_a_policy_without_network_rules_gets_the_section() -> None:
-    bare = "version: 1\nfilesystem_policy:\n  include_workdir: true\n"
-    candidate = candidate_for(bare, "order_abab", ORDER, ("/usr/bin/curl",))
-    assert candidate.startswith(bare + "network_policies:\n  order_abab:\n")
+    assert list(candidate_for({"version": 1}, "charge_1", CHARGE, SETTINGS)["network_policies"]) == ["charge_1"]
 
 
-def test_a_rule_may_not_take_the_name_of_an_existing_rule() -> None:
+@pytest.mark.parametrize("name", ["_provider_stripe", ""])
+def test_a_rule_may_not_take_the_name_of_an_existing_rule(name: str) -> None:
     with pytest.raises(BoundaryError, match="already has a rule"):
-        candidate_for(EFFECTIVE, "_provider_supplier_acct_a", ORDER, ("/usr/bin/curl",))
+        candidate_for(EFFECTIVE, name, CHARGE, SETTINGS)
 
 
-@pytest.mark.parametrize("name", ["order: x", "a b", "", "x\n  evil:", "-rf"])
-def test_rule_names_are_plain_identifiers(name: str) -> None:
-    with pytest.raises(BoundaryError):
-        rule_block(name, ORDER, ("/usr/bin/curl",))
+def test_a_stored_boundary_comes_back_only_as_it_was_signed(tmp_path: Path) -> None:
+    boundary = boundary_for(EFFECTIVE, SETTINGS)
+    sha256 = save_boundary(tmp_path, boundary)
+    assert sha256 == boundary_hash(boundary) and load_boundary(tmp_path, sha256) == boundary
+    path = tmp_path / "boundaries" / f"{sha256}.json"
+    path.write_text(json.dumps({**boundary, "version": 2}))
+    with pytest.raises(BoundaryError, match="not the one the customer signed"):
+        load_boundary(tmp_path, sha256)
+    path.write_text("{broken")
+    with pytest.raises(BoundaryError, match="unreadable"):
+        load_boundary(tmp_path, sha256)
+    for unknown in ("cd" * 32, "../../etc/passwd"):
+        with pytest.raises(BoundaryError):
+            load_boundary(tmp_path, unknown)
 
 
-@pytest.mark.parametrize(
-    "route",
-    [
-        RouteGrant("host: evil", 18990, "POST", "/x"),
-        RouteGrant("host.docker.internal", 18990, "POST", "/x\n  y: z"),
-        RouteGrant("host.docker.internal", 18990, "POST #", "/x"),
-    ],
-)
-def test_values_that_could_change_the_yaml_are_refused(route: RouteGrant) -> None:
-    with pytest.raises(BoundaryError):
-        rule_block("order_x", route, ("/usr/bin/curl",))
-    with pytest.raises(BoundaryError):
-        rule_block("order_x", ORDER, ("/usr/bin/curl # x",))
-    with pytest.raises(BoundaryError):
-        rule_block("order_x", ORDER, ())
-
-
-def test_two_network_sections_are_refused() -> None:
-    with pytest.raises(BoundaryError):
-        add_rule(EFFECTIVE + "network_policies:\n", "x", "  x:\n")
+def test_a_policy_with_a_second_reading_cannot_be_signed() -> None:
+    with pytest.raises(BoundaryError, match="cannot be signed"):
+        boundary_hash({"version": 1.5})
 
 
 class FakeRun:
     def __init__(self, stdout: str = "", returncode: int = 0, error: Exception | None = None) -> None:
         self.stdout, self.returncode, self.error = stdout, returncode, error
         self.commands: list[list[str]] = []
-        self.candidate = ""
+        self.files: list[Any] = []
 
     def __call__(self, command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         self.commands.append(command)
         if self.error:
             raise self.error
         if command[1] == "check":
-            self.candidate = Path(command[4]).read_text()
+            self.files = [json.loads(Path(command[index]).read_text()) for index in (3, 4)]
         return subprocess.CompletedProcess(command, self.returncode, self.stdout, "")
 
 
@@ -129,18 +98,21 @@ def answer(result: str, **extra: Any) -> str:
     return json.dumps({"result": result, "counterexample": None, "reason": None, **extra})
 
 
-def test_within_is_a_proof(tmp_path: Path) -> None:
+def test_the_prover_gets_both_policies_without_the_guard_section() -> None:
     run = FakeRun(answer("within_boundary"))
-    proof = Prover("prover", run).check(tmp_path / "b.yaml", "candidate text")
-    assert proof.within and run.candidate == "candidate text"
-    assert run.commands[0][:4] == ["prover", "check", "--boundary", str(tmp_path / "b.yaml")]
+    boundary = boundary_for(EFFECTIVE, SETTINGS)
+    candidate = candidate_for(EFFECTIVE, "charge_1", CHARGE, SETTINGS)
+    assert Prover("prover", run).check(boundary, candidate).within
+    assert run.commands[0][:3] == ["prover", "check", "--boundary"]
+    for sent, original in zip(run.files, (boundary, candidate), strict=True):
+        assert sent == {key: value for key, value in original.items() if key != "network_middlewares"}
 
 
-def test_exceeds_comes_with_the_counterexample(tmp_path: Path) -> None:
-    example = {"domain": "network", "method": "DELETE", "host": "h", "port": 18990, "path": "/accounts/x", "binary": None}
-    proof = Prover("prover", FakeRun(answer("exceeds_boundary", counterexample=example), 1)).check(tmp_path / "b", "c")
+def test_exceeds_comes_with_the_counterexample() -> None:
+    example = {"domain": "network", "method": "GET", "host": "pypi.org", "port": 443, "path": "/x", "binary": None}
+    proof = Prover("prover", FakeRun(answer("exceeds_boundary", counterexample=example), 1)).check({}, {})
     assert not proof.within
-    assert proof.detail == "it would also allow (network) method=DELETE host=h port=18990 path=/accounts/x"
+    assert proof.detail == "it would also allow (network) method=GET host=pypi.org port=443 path=/x"
 
 
 @pytest.mark.parametrize(
@@ -148,65 +120,64 @@ def test_exceeds_comes_with_the_counterexample(tmp_path: Path) -> None:
     [
         FakeRun(answer("error", reason="invalid candidate policy"), 2),
         FakeRun("not json", 0),
+        FakeRun("[]", 0),
         FakeRun(answer("within_boundary"), 1),
         FakeRun(error=subprocess.TimeoutExpired("prover", 30)),
         FakeRun(error=OSError("no such file")),
         FakeRun(answer("something_new"), 0),
     ],
 )
-def test_anything_else_is_not_a_proof(tmp_path: Path, run: FakeRun) -> None:
-    assert not Prover("prover", run).check(tmp_path / "b", "c").within
+def test_anything_else_is_not_a_proof(run: FakeRun) -> None:
+    assert not Prover("prover", run).check({}, {}).within
 
 
-def test_policy_reader_returns_the_yaml_after_the_header() -> None:
-    run = FakeRun("Version:      3\nStatus:       Effective\n---\n" + EFFECTIVE)
+def report(**overrides: Any) -> str:
+    return json.dumps({"sandbox": "oc-abc123", "status": "effective", "policy": EFFECTIVE, **overrides})
+
+
+def test_the_policy_reader_returns_the_effective_policy() -> None:
+    run = FakeRun(report())
     assert PolicyReader("openshell", run).effective_policy("oc-abc123") == EFFECTIVE
-    assert run.commands[0] == ["openshell", "policy", "get", "oc-abc123", "--full"]
+    assert run.commands[0] == ["openshell", "policy", "get", "oc-abc123", "--full", "-o", "json"]
 
 
 @pytest.mark.parametrize(
     "run",
     [
         FakeRun("Error: no such sandbox", 1),
-        FakeRun("Status: Effective\nno separator", 0),
-        FakeRun("Status: Pending\n---\n" + EFFECTIVE, 0),
+        FakeRun(report(), 1),
+        FakeRun(report(status="pending")),
+        FakeRun(report(sandbox="another-one")),
+        FakeRun(report(policy=None)),
+        FakeRun("[]"),
         FakeRun(error=OSError("missing")),
+        FakeRun(error=subprocess.TimeoutExpired("openshell", 3)),
     ],
 )
-def test_policy_reader_refuses_what_it_cannot_read(run: FakeRun) -> None:
+def test_the_policy_reader_refuses_what_it_cannot_read(run: FakeRun) -> None:
     with pytest.raises(BoundaryError):
-        PolicyReader("openshell", run).effective_policy("job-a")
+        PolicyReader("openshell", run).effective_policy("oc-abc123")
 
 
-def test_policy_reader_refuses_odd_sandbox_names() -> None:
+def test_the_policy_reader_refuses_odd_sandbox_names() -> None:
     with pytest.raises(BoundaryError):
         PolicyReader("openshell", FakeRun()).effective_policy("--global")
 
 
-@pytest.mark.skipif(not (shutil.which("openshell-prover") or (Path.home() / ".local/bin/openshell-prover").exists()),
-                    reason="openshell-prover is not installed")
-def test_the_real_prover_agrees(tmp_path: Path) -> None:
-    boundary = tmp_path / "boundary.yaml"
-    boundary.write_text(boundary_for(EFFECTIVE, TENANT_A, AGENT_BINARIES))
-    prover = Prover()
+@pytest.mark.skipif(not PROVER_INSTALLED, reason="openshell-prover is not installed")
+def test_the_real_prover_agrees() -> None:
+    boundary, prover = boundary_for(EFFECTIVE, SETTINGS), Prover()
     started = time.monotonic()
-    assert prover.check(boundary, candidate_for(EFFECTIVE, "order_ok", ORDER, AGENT_BINARIES)).within
-    other_account = RouteGrant("host.docker.internal", 18990, "POST", f"/accounts/acct-b/orders/{DIGEST}")
-    refused = prover.check(boundary, candidate_for(EFFECTIVE, "order_b", other_account, AGENT_BINARIES))
-    assert not refused.within and "/accounts/acct-b/orders/" in refused.detail
-    other_binary = prover.check(boundary, candidate_for(EFFECTIVE, "order_nc", ORDER, ("/usr/bin/nc",)))
-    assert not other_binary.within and "/usr/bin/nc" in other_binary.detail
-    wider_files = EFFECTIVE.replace("    - /tmp\n", "    - /tmp\n    - /etc\n")
-    assert not prover.check(boundary, candidate_for(wider_files, "order_ok", ORDER, AGENT_BINARIES)).within
-    # All four answers together must fit well inside the gateway's five seconds.
+    assert prover.check(boundary, candidate_for(EFFECTIVE, "charge_1", CHARGE, SETTINGS)).within
+    refund = RouteGrant("api.stripe.com", 443, "POST", "/v1/refunds")
+    refused = prover.check(boundary, candidate_for(EFFECTIVE, "refund", refund, SETTINGS))
+    assert not refused.within and "/v1/refunds" in refused.detail
+    elsewhere = RouteGrant("pypi.org", 443, "GET", "/simple/**")
+    wider = candidate_for(EFFECTIVE, "python", elsewhere, SETTINGS)
+    more_access = prover.check(boundary, candidate_for(wider, "charge_1", CHARGE, SETTINGS))
+    assert not more_access.within and "pypi.org" in more_access.detail
+    files = {**EFFECTIVE["filesystem_policy"], "read_write": ["/tmp", "/etc"]}
+    more_files = candidate_for({**EFFECTIVE, "filesystem_policy": files}, "charge_1", CHARGE, SETTINGS)
+    assert not prover.check(boundary, more_files).within
+    # All answers together must fit well inside the gateway's five seconds.
     assert time.monotonic() - started < 2.0
-
-
-@pytest.mark.skipif(not (shutil.which("openshell-prover") or (Path.home() / ".local/bin/openshell-prover").exists()),
-                    reason="openshell-prover is not installed")
-def test_a_proof_the_prover_cannot_finish_in_time_is_not_a_proof(tmp_path: Path) -> None:
-    """With a strict subset of the boundary's binaries the prover needs seconds; that must refuse."""
-    boundary = tmp_path / "boundary.yaml"
-    boundary.write_text(boundary_for(EFFECTIVE, TENANT_A, AGENT_BINARIES))
-    slow = Prover().check(boundary, candidate_for(EFFECTIVE, "order_ok", ORDER, ("/usr/bin/curl",)))
-    assert not slow.within and "could not decide" in slow.detail

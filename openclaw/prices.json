@@ -1,0 +1,14 @@
+{
+  "currency": "usd",
+  "prices": [
+    { "code": "CART-75", "text": "Filter cartridge, 75 sq ft", "price": "48.00" },
+    { "code": "CART-100", "text": "Filter cartridge, 100 sq ft", "price": "62.00" },
+    { "code": "ORING", "text": "O-ring kit, filter housing", "price": "16.00" },
+    { "code": "VALVE-2W", "text": "Two-way valve, 1.5 in", "price": "74.00" },
+    { "code": "BASKET", "text": "Skimmer basket", "price": "22.00" },
+    { "code": "IGN-KIT", "text": "Heater igniter kit", "price": "185.00" },
+    { "code": "MOTOR-15", "text": "Pump motor 1.5 hp, installed", "price": "1485.00" },
+    { "code": "TABS", "text": "Chlorine tablets, per kg", "price": "14.00" },
+    { "code": "LABOR", "text": "Repair labor", "price": "100.00", "per": "hour" }
+  ]
+}

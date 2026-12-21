@@ -1,6 +1,6 @@
 """Create and remove a customer's OpenShell sandbox, provider and profile.
 
-Wraps the ``openshell`` CLI. The supplier key travels in the child process
+Wraps the ``openshell`` CLI. The Stripe key travels in the child process
 environment, never on a command line, and ends up in an OpenShell credential
 provider: the sandbox only ever sees a placeholder for it.
 """
@@ -12,12 +12,18 @@ import re
 import shutil
 import subprocess
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from countersign.config import Tenant
+from countersign.attachment import attachment_section
+from countersign.config import Settings, Tenant
+from countersign.files import FileError, write_json
+from countersign.profiles import CREDENTIAL_ENV, render_profile
 
-CREDENTIAL_ENV = "SUPPLIER_API_KEY"
+# Has the python3 that the agent's helper needs; OpenShell matches the resolved path.
+DEFAULT_IMAGE = "docker.io/library/python:3.13-slim-bookworm"
 PROPOSALS_SETTING = "agent_policy_proposals_enabled"
 READY_PHASE = "Ready"
 READY_TIMEOUT_SECONDS = 180
@@ -26,6 +32,8 @@ COMMAND_TIMEOUT_SECONDS = 240
 FALLBACK_BINARY = Path.home() / ".local" / "bin" / "openshell"
 BOX_DRAWING = re.compile(r"[\u2500-\u257f\u00d7]")
 RESOURCE_VERSION = re.compile(r"^resource_version:\s*(\d+)\s*$", re.MULTILINE)
+READ_ONLY = ("/bin", "/usr", "/lib", "/proc", "/dev/urandom", "/etc", "/var/log")
+READ_WRITE = ("/tmp", "/dev/null")
 
 
 class ProvisionError(Exception):
@@ -50,6 +58,7 @@ class OpenShell:
                 [self._binary, *args],
                 capture_output=True,
                 text=True,
+                stdin=subprocess.DEVNULL,
                 timeout=COMMAND_TIMEOUT_SECONDS,
                 env={**os.environ, **(extra_env or {})},
                 check=False,
@@ -64,37 +73,41 @@ class OpenShell:
         return output
 
 
-def render_profile(
-    tenant: Tenant, binaries: Sequence[str], resource_version: int | None = None
-) -> str:
-    """Provider profile: the key plus the baseline routes (reads and quotes).
+@dataclass(frozen=True)
+class Files:
+    """What the CLI reads. JSON is also valid YAML, so nothing has to be escaped by hand."""
 
-    Tenant names are validated by the settings loader, so they are safe to
-    place in YAML here. An update must name the version it replaces.
+    profile: Path
+    policy: Path
+
+
+def render_policy(settings: Settings, tenant: Tenant) -> dict[str, Any]:
+    """The policy a customer's sandbox starts with: no network of its own, and the guard attached.
+
+    What the agent may do at Stripe comes from the customer's provider profile.
     """
-    supplier, account = tenant.supplier, tenant.account
-    binary_list = ", ".join(binaries)
-    version = "" if resource_version is None else f"resource_version: {resource_version}\n"
-    return f"""id: {tenant.profile}
-{version}display_name: Parts supplier ({account})
-category: other
-credentials:
-  - name: api_key
-    env_vars: [{CREDENTIAL_ENV}]
-    required: true
-    auth_style: bearer
-    header_name: authorization
-endpoints:
-  - host: {supplier.host}
-    port: {supplier.port}
-    protocol: rest
-    enforcement: enforce
-    rules:
-      - allow: {{ method: GET, path: "/catalogue/**" }}
-      - allow: {{ method: GET, path: "/accounts/{account}/quotes/*" }}
-      - allow: {{ method: POST, path: "/accounts/{account}/quotes" }}
-binaries: [{binary_list}]
-"""
+    return {
+        "version": 1,
+        "filesystem_policy": {
+            "include_workdir": True,
+            "read_only": list(READ_ONLY),
+            "read_write": list(READ_WRITE),
+        },
+        "landlock": {"compatibility": "best_effort"},
+        "network_middlewares": attachment_section(settings, tenant),
+    }
+
+
+def write_files(settings: Settings, tenant: Tenant, resource_version: int | None = None) -> Files:
+    folder = settings.state_dir.absolute() / "openshell" / tenant.name
+    files = Files(folder / "profile.yaml", folder / "policy.yaml")
+    version = {} if resource_version is None else {"resource_version": resource_version}
+    try:
+        write_json(files.profile, {**render_profile(settings, tenant), **version})
+        write_json(files.policy, render_policy(settings, tenant))
+    except FileError as exc:
+        raise ProvisionError(str(exc)) from exc
+    return files
 
 
 def _listed(output: str, name: str) -> bool:
@@ -120,29 +133,34 @@ def _wait_ready(cli: OpenShell, name: str, sleep: Callable[[float], None]) -> No
 
 def provision(
     cli: OpenShell,
+    settings: Settings,
     tenant: Tenant,
     key: str,
-    binaries: Sequence[str],
-    profile_dir: Path,
     *,
-    image: str | None = None,
+    image: str = DEFAULT_IMAGE,
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Profile, provider and sandbox for one customer; safe to run again."""
-    _apply_profile(cli, tenant, binaries, profile_dir)
+    files = register_customer(cli, settings, tenant, key)
+    if sandbox_phase(cli, tenant.sandbox) is None:
+        cli.run(
+            "sandbox", "create", "--name", tenant.sandbox, "--detach", "--no-tty",
+            "--no-auto-providers", "--provider", tenant.provider,
+            "--policy", str(files.policy), "--from", image,
+        )  # fmt: skip
+    _wait_ready(cli, tenant.sandbox, sleep)
+    enable_proposals(cli, tenant.sandbox)
+
+
+def register_customer(cli: OpenShell, settings: Settings, tenant: Tenant, key: str) -> Files:
+    """What every sandbox for this customer needs: the profile, and a provider with the key."""
+    files = _apply_profile(cli, settings, tenant)
     if not _listed(cli.run("provider", "list", check=False), tenant.provider):
         cli.run(
             "provider", "create", "--name", tenant.provider, "--type", tenant.profile,
             "--credential", CREDENTIAL_ENV, extra_env={CREDENTIAL_ENV: key},
         )  # fmt: skip
-    if sandbox_phase(cli, tenant.sandbox) is None:
-        source = ["--from", image] if image else []
-        cli.run(
-            "sandbox", "create", "--name", tenant.sandbox, "--detach", "--no-tty",
-            "--no-auto-providers", "--provider", tenant.provider, *source,
-        )  # fmt: skip
-    _wait_ready(cli, tenant.sandbox, sleep)
-    enable_proposals(cli, tenant.sandbox)
+    return files
 
 
 def enable_proposals(cli: OpenShell, sandbox: str) -> None:
@@ -158,24 +176,20 @@ def enable_proposals(cli: OpenShell, sandbox: str) -> None:
         raise ProvisionError(f"could not enable proposals on {sandbox}: {words}")
 
 
-def _apply_profile(
-    cli: OpenShell, tenant: Tenant, binaries: Sequence[str], profile_dir: Path
-) -> None:
+def _apply_profile(cli: OpenShell, settings: Settings, tenant: Tenant) -> Files:
     """Import the customer's profile, or update it in place when it exists."""
-    profile_dir.mkdir(parents=True, exist_ok=True)
-    profile_file = profile_dir / f"{tenant.profile}.yaml"
     if not _listed(cli.run("profile", "list", check=False), tenant.profile):
-        profile_file.write_text(render_profile(tenant, binaries), encoding="utf-8")
-        cli.run("profile", "lint", "--file", str(profile_file))
-        cli.run("profile", "import", "--file", str(profile_file))
-        return
+        files = write_files(settings, tenant)
+        cli.run("profile", "lint", "--file", str(files.profile))
+        cli.run("profile", "import", "--file", str(files.profile))
+        return files
     # The gateway only accepts an update that names the version it replaces.
     current = RESOURCE_VERSION.search(cli.run("profile", "export", tenant.profile))
     if current is None:
         raise ProvisionError(f"cannot read the current version of profile {tenant.profile}")
-    text = render_profile(tenant, binaries, int(current.group(1)))
-    profile_file.write_text(text, encoding="utf-8")
-    cli.run("profile", "update", "--file", str(profile_file), tenant.profile)
+    files = write_files(settings, tenant, int(current.group(1)))
+    cli.run("profile", "update", "--file", str(files.profile), tenant.profile)
+    return files
 
 
 def teardown(cli: OpenShell, tenant: Tenant) -> None:

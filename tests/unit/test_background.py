@@ -1,0 +1,102 @@
+"""What the customer page does on its own: close routes, use standing permissions, clean up."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from countersign.approvals import ApprovalError, Approved
+from countersign.boundary import RULES, BoundaryError
+from countersign.payer.background import Clerk, RouteCloser, leftover_routes
+
+from .factories import FILTER, PAYMENT_ID, TENANT_A, TENANT_B, charge_rule, make_charge
+from .test_mandate_office import Office
+
+pytestmark = pytest.mark.unit
+
+APPROVED = Approved(TENANT_A.sandbox, "chunk", "charge_f8hxJH", 7, "hash7", PAYMENT_ID)
+
+
+class Routes:
+    """Stands in for the approval service; ``problem`` makes closing fail."""
+
+    def __init__(self, problem: str = "") -> None:
+        self.problem = problem
+        self.closed: list[tuple[str, str]] = []
+
+    def close_route(self, tenant: Any, approved: Approved) -> str:
+        if self.problem:
+            raise ApprovalError(self.problem)
+        self.closed.append((tenant.name, approved.payment_id))
+        return "used"
+
+
+def test_a_route_is_closed_in_the_background_and_reported() -> None:
+    routes, said = Routes(), []
+    RouteCloser(routes, said.append)(TENANT_A, APPROVED).join(5)
+    assert routes.closed == [(TENANT_A.name, PAYMENT_ID)] and said == [f"route for {PAYMENT_ID} closed (used)"]
+
+
+def test_a_route_that_stays_open_is_reported_loudly() -> None:
+    said: list[str] = []
+    RouteCloser(Routes("gateway down"), said.append)(TENANT_A, APPROVED).join(5)
+    assert said == [f"route for {PAYMENT_ID} is STILL OPEN: gateway down"]
+
+
+def test_the_clerk_uses_the_permission_and_closes_each_route(tmp_path: Path) -> None:
+    desk = Office(tmp_path)
+    desk.in_force()
+    desk.propose(make_charge(FILTER))
+    closed: list[tuple[str, str]] = []
+    said: list[str] = []
+    clerk = Clerk(desk.office, desk.settings.tenants, lambda t, a: closed.append((t.name, a.payment_id)), said.append)
+    clerk.round()
+    clerk.round()
+    assert closed == [(TENANT_A.name, PAYMENT_ID)]
+    assert said == [f"{PAYMENT_ID} approved inside the standing permission of 14 Dock Street"]
+
+
+def test_the_clerk_survives_one_customers_trouble() -> None:
+    class Troubled:
+        def approve_inside(self, tenant: Any) -> tuple[Approved, ...]:
+            if tenant == TENANT_A:
+                raise RuntimeError("no luck")
+            return (APPROVED,)
+
+    closed, said = [], []
+    Clerk(Troubled(), (TENANT_A, TENANT_B), lambda t, a: closed.append(t.name), said.append).round()
+    assert closed == [TENANT_B.name] and said[0] == "clerk: dock-street-14: no luck"
+
+
+def test_the_clerk_works_until_it_is_told_to_stop() -> None:
+    rounds: list[int] = []
+    stop = threading.Event()
+
+    class Idle:
+        def approve_inside(self, _: Any) -> tuple[Approved, ...]:
+            rounds.append(1)
+            if len(rounds) == 3:
+                stop.set()
+            return ()
+
+    Clerk(Idle(), (TENANT_A,), lambda *_: None, print).run(stop, seconds=0.001)
+    assert len(rounds) == 3
+
+
+def test_a_route_left_open_by_a_stopped_page_is_found_again(tmp_path: Path) -> None:
+    desk = Office(tmp_path)
+    assert leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,)) == ()
+    rules = {**desk.policies.policy[RULES], "charge_f8hxJH": charge_rule()}
+    desk.policies.policy = {**desk.policies.policy, RULES: rules}
+    (found,) = leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,))
+    assert (found.sandbox, found.rule_name, found.payment_id) == (TENANT_A.sandbox, "charge_f8hxJH", PAYMENT_ID)
+
+
+def test_a_policy_that_cannot_be_read_is_not_mistaken_for_no_routes(tmp_path: Path) -> None:
+    desk = Office(tmp_path)
+    desk.policies.error = BoundaryError("the gateway did not answer")
+    with pytest.raises(BoundaryError):
+        leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,))

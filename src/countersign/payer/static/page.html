@@ -9,34 +9,36 @@
   <link rel="stylesheet" href="/static/page.css">
 </head>
 <body>
-  <main class="sheet">
+  <main class="sheet" id="sheet">
     <header class="masthead">
-      <p class="masthead__shop" id="shop">&nbsp;</p>
+      <p class="masthead__company" id="company">&nbsp;</p>
       <h1 class="masthead__customer" id="customer">&nbsp;</h1>
-      <p class="masthead__rule">Nothing is bought on your account without your signature from this device.</p>
+      <p class="masthead__rule" id="rule">&nbsp;</p>
     </header>
-
-    <section class="device" id="device" aria-live="polite"></section>
 
     <p class="notice" id="notice" role="status" hidden></p>
 
-    <section id="mandate" aria-label="Standing permission"></section>
-
-    <section id="orders" aria-label="Orders waiting for your signature"></section>
+    <section id="waiting" aria-label="Charges waiting for your yes"></section>
 
     <section id="blocked" aria-label="Requests that were blocked"></section>
 
-    <section class="log" id="log" aria-label="What you decided" hidden>
-      <h2 class="log__title">Your decisions</h2>
-      <ol class="log__list" id="log-list"></ol>
+    <section id="mandate" aria-label="Standing permission"></section>
+
+    <section class="history" id="history" aria-label="Charges on your card" hidden>
+      <h2 class="history__title">On your card</h2>
+      <p class="notice notice--bad" id="history-alarm" hidden></p>
+      <ol class="history__list" id="history-list"></ol>
     </section>
 
-    <footer class="colophon">
-      <p>Your signature is checked by the gateway that controls the shop's AI agent, not by the agent and not by the shop's staff.</p>
+    <section class="device" id="device" aria-live="polite"></section>
+
+    <footer class="colophon" id="colophon">
+      <p>Your approval is checked by the gateway that holds the key, not by the AI agent and not by the office.</p>
     </footer>
   </main>
   <script src="/static/passkey.js"></script>
   <script src="/static/mandate.js"></script>
+  <script src="/static/history.js"></script>
   <script src="/static/page.js"></script>
 </body>
 </html>

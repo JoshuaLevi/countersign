@@ -1,4 +1,4 @@
-"""The shape gate: the only rule a payer can sign is one order route."""
+"""The shape gate: the only rule a customer can sign confirms one payment."""
 
 from __future__ import annotations
 
@@ -7,15 +7,15 @@ from typing import Any
 
 import pytest
 
-from countersign.routes import NotSignable, RouteGrant, order_route_from_rule
+from countersign.routes import NotSignable, RouteGrant, charge_route
 
-from .factories import AGENT_BINARIES, TENANT_A, make_order, order_rule
+from .factories import AGENT_BINARIES, PAYMENT_ID, STRIPE, charge_rule
 
 pytestmark = pytest.mark.unit
 
 
-def gate(rule: dict[str, Any]) -> RouteGrant:
-    return order_route_from_rule(rule, TENANT_A, AGENT_BINARIES)
+def gate(rule: Any) -> RouteGrant:
+    return charge_route(rule, STRIPE, AGENT_BINARIES)
 
 
 def reasons(rule: dict[str, Any]) -> str:
@@ -24,29 +24,23 @@ def reasons(rule: dict[str, Any]) -> str:
     return "; ".join(info.value.reasons)
 
 
-def test_a_single_order_route_is_signable() -> None:
-    order = make_order()
-    grant = gate(order_rule(order))
+def test_a_single_charge_is_signable() -> None:
+    grant = gate(charge_rule())
     assert grant == RouteGrant(
-        host="host.docker.internal",
-        port=18990,
-        method="POST",
-        path=f"/accounts/acct-a/orders/{order.digest()}",
+        "api.stripe.com", 443, "POST", f"/v1/payment_intents/{PAYMENT_ID}/confirm"
     )
-    assert grant.order_digest == order.digest()
+    assert grant.payment_id == PAYMENT_ID
+    assert grant.summary() == f"POST api.stripe.com/v1/payment_intents/{PAYMENT_ID}/confirm"
 
 
 def test_gateway_interceptor_payload_shape_is_accepted() -> None:
     # Interceptor payloads arrive as protobuf Struct JSON: camelCase keys and
     # every number as a float.
-    rule = order_rule(make_order(), camel_case=True)
-    rule["endpoints"][0]["port"] = 18990.0
-    rule["endpoints"][0]["ports"] = [18990.0]
-    assert gate(rule).port == 18990
+    assert gate(charge_rule(camel_case=True, port=443.0, ports=[443.0])).port == 443
 
 
 def mutate(change: Any) -> dict[str, Any]:
-    rule = copy.deepcopy(order_rule(make_order()))
+    rule = copy.deepcopy(charge_rule())
     change(rule)
     return rule
 
@@ -55,13 +49,17 @@ def set_allow(rule: dict[str, Any], **fields: Any) -> None:
     rule["endpoints"][0]["rules"][0]["allow"].update(fields)
 
 
+INTENTS = "/v1/payment_intents"
+
+
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
         (lambda r: r["endpoints"][0].update(host="evil.example"), "host"),
-        (lambda r: r["endpoints"][0].update(host="*.docker.internal"), "host"),
-        (lambda r: r["endpoints"][0].update(port=443, ports=[443]), "port"),
-        (lambda r: r["endpoints"][0].update(ports=[18990, 443]), "port"),
+        (lambda r: r["endpoints"][0].update(host="*.stripe.com"), "host"),
+        (lambda r: r["endpoints"][0].update(host=""), "host"),
+        (lambda r: r["endpoints"][0].update(port=80, ports=[80]), "port"),
+        (lambda r: r["endpoints"][0].update(ports=[443, 80]), "port"),
         (lambda r: r["endpoints"][0].update(protocol="tcp"), "protocol"),
         (lambda r: r["endpoints"][0].pop("protocol"), "protocol"),
         (lambda r: r["endpoints"][0].update(enforcement="NETWORK_ENFORCEMENT_MODE_AUDIT"), "enforce"),
@@ -72,15 +70,16 @@ def set_allow(rule: dict[str, Any], **fields: Any) -> None:
         (lambda r: r["endpoints"].append(copy.deepcopy(r["endpoints"][0])), "exactly one endpoint"),
         (lambda r: r.update(endpoints=[]), "exactly one endpoint"),
         (lambda r: r["endpoints"][0].update(rules=[]), "exactly one allow rule"),
-        (lambda r: r["endpoints"][0]["rules"].append({"allow": {"method": "GET", "path": "/"}}), "exactly one allow rule"),
+        (lambda r: r["endpoints"][0]["rules"].append({"allow": {"method": "GET", "path": "/"}}), "one allow rule"),
         (lambda r: set_allow(r, method="*"), "method"),
         (lambda r: set_allow(r, method="GET"), "method"),
-        (lambda r: set_allow(r, path="/accounts/acct-a/orders/*"), "path"),
-        (lambda r: set_allow(r, path="/accounts/acct-a/orders/**"), "path"),
-        (lambda r: set_allow(r, path="/accounts/acct-b/orders/" + "a" * 64), "path"),
-        (lambda r: set_allow(r, path="/accounts/acct-a/payment-methods"), "path"),
-        (lambda r: set_allow(r, path="/accounts/acct-a/orders/" + "A" * 64), "path"),
-        (lambda r: set_allow(r, query={"force": "1"}), "allow rule"),
+        (lambda r: set_allow(r, path=f"{INTENTS}/*/confirm"), "path"),
+        (lambda r: set_allow(r, path=f"{INTENTS}/**"), "path"),
+        (lambda r: set_allow(r, path=f"{INTENTS}/{PAYMENT_ID}"), "path"),
+        (lambda r: set_allow(r, path=f"{INTENTS}/{PAYMENT_ID}/capture"), "path"),
+        (lambda r: set_allow(r, path=f"{INTENTS}/{PAYMENT_ID}/confirm/"), "path"),
+        (lambda r: set_allow(r, path="/v1/refunds"), "path"),
+        (lambda r: set_allow(r, query={"confirm": "true"}), "allow rule"),
         (lambda r: r["endpoints"][0]["rules"][0].update(deny={"method": "GET", "path": "/"}), "allow rule"),
         (lambda r: r.update(binaries=[]), "binaries"),
         (lambda r: r.update(binaries=[{"path": "/usr/bin/python3"}]), "binaries"),
@@ -101,13 +100,11 @@ def test_all_violations_are_reported_together() -> None:
     assert "host" in text and "tls" in text and "method" in text
 
 
-@pytest.mark.parametrize("rule", [None, "POST /orders", [], {"endpoints": "x"}, {"endpoints": [1]}])
+@pytest.mark.parametrize("rule", [None, "POST /x", [], {"endpoints": "x"}, {"endpoints": [1]}])
 def test_malformed_rules_are_not_signable(rule: Any) -> None:
     with pytest.raises(NotSignable):
-        order_route_from_rule(rule, TENANT_A, AGENT_BINARIES)
+        gate(rule)
 
 
-def test_summary_is_short_and_readable() -> None:
-    grant = gate(order_rule(make_order()))
-    assert grant.summary().startswith("POST host.docker.internal:18990/accounts/acct-a/orders/")
-    assert len(grant.summary()) < 90
+def test_only_a_confirm_route_names_a_payment() -> None:
+    assert RouteGrant("api.stripe.com", 443, "POST", f"{INTENTS}/*/confirm").payment_id == ""

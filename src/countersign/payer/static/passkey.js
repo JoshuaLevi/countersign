@@ -19,7 +19,7 @@ const PASSKEY_KEY_FORMAT = { name: "ECDSA", namedCurve: "P-256" };
 function passkeyProblem(error) {
   const plain = {
     NotAllowedError: "your device did not confirm it was you",
-    InvalidStateError: "this device already has a passkey for this account",
+    InvalidStateError: "this device already has a passkey for this card",
     SecurityError: "passkeys do not work at this address",
   }[error && error.name];
   return plain ? new Error(plain) : error;
@@ -29,9 +29,9 @@ function passkeysWorkHere(origins) {
   return Boolean(window.PublicKeyCredential && navigator.credentials && origins.includes(location.origin));
 }
 
-async function createPasskey(shopName, customer) {
+async function createPasskey(company, customer) {
   const request = {
-    rp: { name: shopName, id: location.hostname },
+    rp: { name: company, id: location.hostname },
     user: { id: crypto.getRandomValues(new Uint8Array(16)), name: customer.title, displayName: customer.title },
     challenge: crypto.getRandomValues(new Uint8Array(32)),
     pubKeyCredParams: [{ type: "public-key", alg: PASSKEY_ALGORITHM }],
@@ -44,9 +44,9 @@ async function createPasskey(shopName, customer) {
   });
   if (!credential) throw new Error("no passkey was created");
   if (credential.response.getPublicKeyAlgorithm() !== PASSKEY_ALGORITHM) {
-    throw new Error("this device made a key of a kind the shop cannot check");
+    throw new Error("this device made a key of a kind that cannot be checked");
   }
-  // The device hands out the public half only; turn it into the form the shop stores.
+  // The device hands out the public half only; turn it into the form that is kept on file.
   const key = await crypto.subtle.importKey("spki", credential.response.getPublicKey(), PASSKEY_KEY_FORMAT, true, ["verify"]);
   const jwk = await crypto.subtle.exportKey("jwk", key);
   return {
@@ -77,7 +77,7 @@ async function passkeySignature(credentialIds, statementBytes) {
 
 // What this device can sign with for this customer, or null.
 //   browserKey: the record page.js keeps in this browser (or null)
-//   enrolled:   the devices the shop has on file, from /state
+//   enrolled:   the devices on file for this customer, from /state
 function signingMeans(browserKey, enrolled) {
   if (browserKey && browserKey.privateKey && enrolled.some((item) => item.key_id === browserKey.keyId)) {
     return { kind: "browser key", label: browserKey.label };
@@ -92,7 +92,7 @@ function signingMeans(browserKey, enrolled) {
 // The body of a sign request for one statement (base64url of its exact bytes).
 async function signatureFor(encoded, browserKey, enrolled) {
   const means = signingMeans(browserKey, enrolled);
-  if (!means) throw new Error("this device is not set up to sign for this account");
+  if (!means) throw new Error("this device is not set up to approve charges on this card");
   const bytes = bytesFromBase64Url(encoded);
   if (means.kind === "browser key") {
     const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, browserKey.privateKey, bytes);
@@ -100,7 +100,7 @@ async function signatureFor(encoded, browserKey, enrolled) {
   }
   const signed = await passkeySignature(means.passkeys.map((item) => item.credential_id), bytes);
   const used = means.passkeys.find((item) => item.credential_id === signed.credentialId);
-  if (!used) throw new Error("that passkey is not set up for this account");
+  if (!used) throw new Error("that passkey is not set up for this card");
   return {
     key_id: used.key_id,
     statement: encoded,

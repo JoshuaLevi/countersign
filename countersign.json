@@ -1,33 +1,14 @@
 {
   "state_dir": "state",
-  "shop": "Harbor IT",
+  "company": "Blue Heron Pools",
   "payer_port": 18991,
-  "statement_ttl_seconds": 600,
-  "quote_ttl_seconds": 1800,
-  "route_ttl_seconds": 120,
-  "agent_binaries": [
-    "/usr/bin/bash",
-    "/usr/bin/curl",
-    "/usr/local/bin/python3",
-    "/usr/local/bin/python3.13"
-  ],
-  "supplier": {
-    "host": "host.docker.internal",
-    "port": 18990,
-    "local_url": "http://127.0.0.1:18990"
-  },
+  "statement_ttl_seconds": 86400,
+  "route_ttl_seconds": 86400,
+  "agent_binaries": ["/usr/bin/bash", "/usr/bin/curl", "/usr/local/bin/python3", "/usr/local/bin/python3.13"],
+  "processor": { "host": "api.stripe.com", "port": 443 },
+  "guard": { "name": "charge-guard", "port": 18995 },
   "tenants": [
-    {
-      "name": "customer-a",
-      "sandbox": "job-a",
-      "account": "acct-a",
-      "title": "Brightside Dental"
-    },
-    {
-      "name": "customer-b",
-      "sandbox": "job-b",
-      "account": "acct-b",
-      "title": "Ferry Lane Studio"
-    }
+    { "name": "dock-street-14", "sandbox": "home-a", "title": "14 Dock Street" },
+    { "name": "ferry-lane-3", "sandbox": "home-b", "title": "3 Ferry Lane" }
   ]
 }

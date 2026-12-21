@@ -1,0 +1,89 @@
+"""A running customer page with everything behind it, for the page's tests."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from countersign.enrolment import Devices
+from countersign.history import CardHistory
+from countersign.httpkit import make_server
+from countersign.ledger import Ledger
+from countersign.links import LinkStore
+from countersign.payer.app import CustomerPage
+from countersign.signing import Envelope, SoftwareSigner
+from tests.unit.factories import TENANT_A
+from tests.unit.test_mandate_office import Office
+
+from .serving import serving
+
+
+class Page(Office):
+    base = ""
+
+    def __init__(self, state: Path) -> None:
+        super().__init__(state)
+        self.links = LinkStore(state / "links.json")
+        self.token = self.links.page_token(TENANT_A.name)
+        self.closed: list[tuple[str, str]] = []
+        self.page = CustomerPage(
+            settings=self.settings,
+            links=self.links,
+            devices=Devices(self.keys, Ledger(self.ledger_path), self.clock),
+            approvals=self.service,
+            office=self.office,
+            history=CardHistory(self.payments, self.drafts, self.ledger_path, self.book),
+            close_route=lambda tenant, approved: self.closed.append((tenant.name, approved.payment_id)),
+        )
+
+    def call(
+        self, path: str, body: Any = None, token: str = "", origin: str = ""
+    ) -> tuple[int, Any, Any]:
+        url = self.base + (path if path.startswith("/static") else f"/c/{token or self.token}{path}")
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(url, data=data, method="POST" if data else "GET")
+        if data:
+            request.add_header("Content-Type", "application/json")
+        if origin:
+            request.add_header("Origin", origin)
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                raw, status, headers = response.read(), response.status, response.headers
+        except urllib.error.HTTPError as exc:
+            raw, status, headers = exc.read(), exc.code, exc.headers
+        is_json = headers.get("Content-Type", "").startswith("application/json")
+        return status, (json.loads(raw) if is_json else raw.decode()), headers
+
+    def state_doc(self) -> dict[str, Any]:
+        status, doc, _ = self.call("/state")
+        assert status == 200
+        return doc["data"]
+
+    def shown_statement(self) -> str:
+        """The bytes the page would have the device sign, as it received them."""
+        return self.state_doc()["waiting"][0]["statement"]
+
+    def enroll_phone(self) -> SoftwareSigner:
+        phone = SoftwareSigner.generate()
+        body = {"jwk": phone.public_jwk(), "label": "iPhone", "invite": self.links.new_invite(TENANT_A.name)}
+        status, doc, _ = self.call("/enroll", body)
+        assert status == 201 and doc["data"]["key_id"] == phone.key_id()
+        return phone
+
+
+def as_sent(envelope: Envelope) -> dict[str, str]:
+    """An envelope as the page posts it: without naming the scheme."""
+    return {name: value for name, value in envelope.to_dict().items() if name != "scheme"}
+
+
+@contextmanager
+def running(state: Path) -> Iterator[Page]:
+    page = Page(state)
+    with serving(make_server(("127.0.0.1", 0), page.page.router(), max_body_bytes=65536)) as url:
+        page.base = url
+        yield page

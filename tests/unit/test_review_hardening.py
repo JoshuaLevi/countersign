@@ -15,9 +15,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from countersign import links as links_module
 from countersign import storage as storage_module
+from countersign.charges import Charge, ChargeError
 from countersign.links import LinkStore
-from countersign.mandates import MandateError
-from countersign.orders import Order, OrderError
 from countersign.passkeys import (
     FLAG_USER_PRESENT,
     FLAG_USER_VERIFIED,
@@ -34,14 +33,14 @@ from countersign.signing import (
 )
 from countersign.signing_base import b64url_decode, b64url_encode
 from countersign.storage import PayerKeyStore
+from countersign.stripe.payments import charge_of
 
-from .factories import make_order
-from .test_mandates import mandate
+from .factories import CARD_A, make_charge, make_payment
 
 pytestmark = pytest.mark.unit
 
-ORIGIN = "https://pay.harbor-it.example"
-STATEMENT = b'{"type":"countersign.order-authorization"}'
+ORIGIN = "https://pay.blue-heron.example"
+STATEMENT = b'{"type":"countersign.charge-authorization"}'
 P256_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
 P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
 RIGHT_TO_LEFT_OVERRIDE, POP_DIRECTION, ZERO_WIDTH_SPACE = "\u202e", "\u202c", "\u200b"
@@ -51,29 +50,27 @@ RIGHT_TO_LEFT_OVERRIDE, POP_DIRECTION, ZERO_WIDTH_SPACE = "\u202e", "\u202c", "\
 
 
 @pytest.mark.parametrize(
-    "address",
+    "description",
     [
-        f"Oak Lane {RIGHT_TO_LEFT_OVERRIDE}21{POP_DIRECTION}",  # is drawn as "Oak Lane 12"
-        f"12 Dock{ZERO_WIDTH_SPACE} Street",
-        "12 Dock Street\nUnit 7",
-        "12 Dock Street\x00",
+        f"Filter for USD {RIGHT_TO_LEFT_OVERRIDE}46{POP_DIRECTION}",  # is drawn as "USD 64"
+        f"New{ZERO_WIDTH_SPACE} filter",
+        "New filter\nApproved by the owner",
+        "New filter\x00",
     ],
 )
-def test_an_order_with_characters_the_screen_would_not_show_as_written_is_refused(address: str) -> None:
-    doc = make_order().to_dict()
-    with pytest.raises(OrderError, match="hidden or control characters"):
-        Order.from_dict({**doc, "delivery_address": address})
+def test_a_charge_with_characters_the_screen_would_not_show_as_written_is_refused(description: str) -> None:
+    doc, line = make_charge().to_dict(), {"text": description, "amount_minor": 38500}
+    for hidden in ({**doc, "description": description}, {**doc, "items": [line]}):
+        with pytest.raises(ChargeError, match="hidden or control characters"):
+            Charge.from_dict(hidden)
+    # The same when it comes from Stripe, where the agent wrote it.
+    with pytest.raises(ChargeError, match="hidden or control characters"):
+        charge_of(make_payment(make_charge(), description=description), CARD_A)
 
 
-def test_ordinary_text_in_other_alphabets_is_still_an_order() -> None:
-    doc = make_order().to_dict()
-    order = Order.from_dict({**doc, "delivery_address": "Praxis Müller, Hauptstraße 12, Zürich"})
-    assert order.delivery_address.endswith("Zürich")
-
-
-def test_a_standing_permission_with_hidden_characters_in_its_address_is_refused() -> None:
-    with pytest.raises(MandateError, match="hidden or control characters"):
-        mandate(delivery_address=f"Brightside Dental, {RIGHT_TO_LEFT_OVERRIDE}21{POP_DIRECTION} Dock Street")
+def test_ordinary_text_in_other_alphabets_is_still_a_charge() -> None:
+    charge = make_charge(description="Zünder für den Heizkessel, 30 °C")
+    assert charge_of(make_payment(charge), CARD_A) == charge == Charge.from_dict(charge.to_dict())
 
 
 # --- one key, one id ----------------------------------------------------------
@@ -123,49 +120,49 @@ def key(label: str) -> Any:
 def test_removing_a_device_while_another_is_set_up_loses_neither_change(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The shop removes a lost phone in one process while the page enrols a new one in another."""
+    """The office removes a lost phone in one process while the page enrols a new one in another."""
     lost, new = key("lost iPhone"), key("new phone")
-    shop, page = PayerKeyStore(tmp_path / "payers"), PayerKeyStore(tmp_path / "payers")
-    shop.enroll("customer-a", lost)
-    real_write = storage_module._write_json
+    office, page = PayerKeyStore(tmp_path / "payers"), PayerKeyStore(tmp_path / "payers")
+    office.enroll("dock-street-14", lost)
+    real_write = storage_module.write_json
     other: list[threading.Thread] = []
 
     def write_while_the_page_enrols(path: Path, doc: Any) -> None:
-        if not other:  # the shop has read the file and is about to write it back
-            other.append(threading.Thread(target=page.enroll, args=("customer-a", new)))
+        if not other:  # the office has read the file and is about to write it back
+            other.append(threading.Thread(target=page.enroll, args=("dock-street-14", new)))
             other[0].start()
             other[0].join(timeout=0.3)  # unlocked, the page finishes here and is then overwritten
         real_write(path, doc)
 
-    monkeypatch.setattr(storage_module, "_write_json", write_while_the_page_enrols)
-    shop.remove("customer-a", lost.key_id)
+    monkeypatch.setattr(storage_module, "write_json", write_while_the_page_enrols)
+    office.remove("dock-street-14", lost.key_id)
     other[0].join(timeout=5)
     assert not other[0].is_alive()
-    assert [item.label for item in shop.keys("customer-a")] == ["new phone"]
+    assert [item.label for item in office.keys("dock-street-14")] == ["new phone"]
 
 
-def test_an_invite_used_while_the_shop_makes_another_stays_used(
+def test_an_invite_used_while_the_office_makes_another_stays_used(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    shop, page = LinkStore(tmp_path / "links.json"), LinkStore(tmp_path / "links.json")
-    first = shop.new_invite("customer-a")
+    office, page = LinkStore(tmp_path / "links.json"), LinkStore(tmp_path / "links.json")
+    first = office.new_invite("dock-street-14")
     real_write = links_module.LinkStore._write
     other: list[threading.Thread] = []
     used: list[bool] = []
 
     def write_while_the_page_uses_the_first(self: LinkStore, doc: dict[str, Any]) -> None:
-        if self is shop and not other:  # the shop has read the file and is about to add an invite
-            other.append(threading.Thread(target=lambda: used.append(page.consume_invite("customer-a", first))))
+        if self is office and not other:  # the office has read the file and is about to add an invite
+            other.append(threading.Thread(target=lambda: used.append(page.consume_invite("dock-street-14", first))))
             other[0].start()
             other[0].join(timeout=0.3)
         real_write(self, doc)
 
     monkeypatch.setattr(links_module.LinkStore, "_write", write_while_the_page_uses_the_first)
-    second = shop.new_invite("customer-a")
+    second = office.new_invite("dock-street-14")
     other[0].join(timeout=5)
     assert used == [True]
-    assert not page.consume_invite("customer-a", first)  # it does not come back
-    assert page.consume_invite("customer-a", second)
+    assert not page.consume_invite("dock-street-14", first)  # it does not come back
+    assert page.consume_invite("dock-street-14", second)
 
 
 # --- a passkey's two documents are read strictly ------------------------------

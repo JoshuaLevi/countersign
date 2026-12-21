@@ -1,0 +1,156 @@
+"""One-time set-up: Stripe's test mode, the guard, the sandboxes and the gateway's own file."""
+
+from __future__ import annotations
+
+import argparse
+import shlex
+import sys
+from pathlib import Path
+
+from countersign import wiring
+from countersign.cards import CardStore
+from countersign.cli_common import CliError, tenant_named
+from countersign.config import Settings
+from countersign.gateway import GatewayAddress
+from countersign.guard.certs import own_address
+from countersign.guard.setup import current, set_up
+from countersign.guard.trust import fetch_trust
+from countersign.moments import now_utc
+from countersign.provision import DEFAULT_IMAGE, OpenShell, provision, teardown
+from countersign.registration import GuardEndpoint, is_registered, render_block, strip_block
+from countersign.stripe.keys import (
+    OFFLINE_PREFIX,
+    KeyFileError,
+    load_key,
+    new_offline_key,
+    read_key_file,
+    save_key,
+)
+from countersign.stripe.setup import DEFAULT_CURRENCY, make_offline_cards, put_cards_on_file
+
+DEFAULT_SOCKET = "run/interceptor.sock"
+
+
+def _offline_key(settings: Settings) -> str:
+    """Keep the stand-in's key when there is one: running sandboxes already hold it."""
+    try:
+        key = load_key(settings.state_dir)
+    except KeyFileError:
+        return new_offline_key()
+    return key if key.startswith(OFFLINE_PREFIX) else new_offline_key()
+
+
+def cmd_stripe_setup(settings: Settings, args: argparse.Namespace) -> int:
+    offline = bool(settings.processor.local_url)
+    if args.offline != offline:
+        raise CliError("--offline goes with settings that name a local stand-in, and the other way around")
+    if not offline and args.key_file is None:
+        raise CliError("give --key-file: a file with a line STRIPE_TEST_KEY=...")
+    save_key(settings.state_dir, _offline_key(settings) if offline else read_key_file(args.key_file))
+    store = CardStore(settings.state_dir)
+    if offline:
+        cards = make_offline_cards(settings, store, args.currency, fresh=args.fresh)
+    else:
+        stripe = wiring.stripe_client(settings)
+        cards = put_cards_on_file(stripe, settings, store, args.currency, fresh=args.fresh)
+    print(f"{'offline stand-in' if offline else 'Stripe test mode'}: key on file (not shown)")
+    for card in cards:
+        print(f"  {card.tenant}: {card.label}, {card.currency.upper()}")
+    return 0
+
+
+def cmd_guard_setup(settings: Settings, args: argparse.Namespace) -> int:
+    """Make the guard's certificate and remember which gateway it answers to."""
+    trust = fetch_trust(GatewayAddress.from_openshell_cli())
+    setup = set_up(settings, args.address or own_address(), trust, now_utc())
+    print(f"{settings.guard.name} will listen on {setup.address}:{settings.guard.port}")
+    print(f"it answers only to {trust.issuer}, key {trust.kid}")
+    return 0
+
+
+def cmd_provision(settings: Settings, args: argparse.Namespace) -> int:
+    tenant = tenant_named(settings, args.tenant)
+    CardStore(settings.state_dir).card(tenant.name)  # no card, no sandbox
+    provision(OpenShell(), settings, tenant, load_key(settings.state_dir), image=args.image)
+    print(f"sandbox {tenant.sandbox} ready for {tenant.title}, with {settings.guard.name} attached")
+    return 0
+
+
+def cmd_teardown(settings: Settings, args: argparse.Namespace) -> int:
+    tenant = tenant_named(settings, args.tenant)
+    teardown(OpenShell(), tenant)
+    print(f"removed sandbox, provider and profile of {tenant.name}")
+    return 0
+
+
+def cmd_show(settings: Settings, args: argparse.Namespace) -> int:
+    """Print a customer's settings as shell assignments, for the scripts. Nothing here is secret."""
+    tenant = tenant_named(settings, args.tenant)
+    card = CardStore(settings.state_dir).card(tenant.name)
+    folder = settings.state_dir.absolute() / "openshell" / tenant.name
+    values = {
+        "TITLE": tenant.title,
+        "SANDBOX": tenant.sandbox,
+        "PROFILE_ID": tenant.profile,
+        "PROVIDER": tenant.provider,
+        "PROFILE_FILE": str(folder / "profile.yaml"),
+        "POLICY_FILE": str(folder / "policy.yaml"),
+        "STRIPE_HOST": settings.processor.host,
+        "STRIPE_PORT": str(settings.processor.port),
+        "STRIPE_CUSTOMER": card.customer,
+        "STRIPE_CARD": card.payment_method,
+        "CURRENCY": card.currency,
+        "AGENT_BINARY": settings.agent_binaries[0],
+    }
+    for name, value in values.items():
+        print(f"{name}={shlex.quote(value)}")
+    return 0
+
+
+def guard_endpoint(settings: Settings) -> GuardEndpoint:
+    setup = current(settings)
+    return GuardEndpoint(settings.guard.name, setup.address, settings.guard.port, setup.tls.ca_cert)
+
+
+def cmd_gateway_block(settings: Settings, args: argparse.Namespace) -> int:
+    """Print the gateway's TOML with our block added or removed (stdin to stdout)."""
+    if args.action == "check":
+        return 0 if is_registered(sys.stdin.read()) else 1
+    if args.action == "remove":
+        sys.stdout.write(strip_block(sys.stdin.read()))
+        return 0
+    block = render_block(Path(args.socket).resolve(), guard_endpoint(settings))
+    if args.action == "only":
+        sys.stdout.write(block)
+        return 0
+    stripped = strip_block(sys.stdin.read())
+    separator = "" if stripped.endswith("\n\n") or not stripped else "\n"
+    sys.stdout.write(stripped + separator + block)
+    return 0
+
+
+def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    stripe = commands.add_parser("stripe-setup", help="put a test card on file for every customer")
+    stripe.add_argument("--key-file", type=Path, default=None, help="file with a line STRIPE_TEST_KEY=...")
+    stripe.add_argument("--offline", action="store_true", help="use the local stand-in instead of Stripe")
+    stripe.add_argument("--currency", default=DEFAULT_CURRENCY)
+    stripe.add_argument("--fresh", action="store_true", help="new test customers, with no charges yet")
+    stripe.set_defaults(handler=cmd_stripe_setup)
+    guard = commands.add_parser("guard-setup", help="certificate and gateway key for the guard")
+    guard.add_argument("--address", default="", help="address that this host and its containers can both reach")
+    guard.set_defaults(handler=cmd_guard_setup)
+    make = commands.add_parser("provision", help="create a customer's sandbox in OpenShell")
+    make.add_argument("tenant")
+    make.add_argument("--image", default=DEFAULT_IMAGE, help="sandbox image reference")
+    make.set_defaults(handler=cmd_provision)
+    for name, handler, words in (
+        ("teardown", cmd_teardown, "remove a customer's sandbox, provider and profile"),
+        ("show", cmd_show, "a customer's settings as shell assignments"),
+    ):
+        command = commands.add_parser(name, help=words)
+        command.add_argument("tenant")
+        command.set_defaults(handler=handler)
+    block = commands.add_parser("gateway-block", help="our part of the gateway's configuration file")
+    block.add_argument("action", choices=["add", "remove", "only", "check"])
+    block.add_argument("--socket", default=DEFAULT_SOCKET)
+    block.set_defaults(handler=cmd_gateway_block)

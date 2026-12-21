@@ -18,11 +18,13 @@ import grpc
 from google.protobuf import json_format
 
 from countersign import protos
-from countersign.decisions import Authority, Decision
+from countersign.decisions import Authority
 from countersign.interceptor.dispatch import BINDINGS, evaluate
 from countersign.ledger import Ledger
+from countersign.verdicts import Decision, deny
 
 INTERCEPTOR_NAME = "payer-signature"
+LEDGER_NAME = "ledger-gateway.jsonl"
 IMPLEMENTATION_NAME = "countersign/payer-signature"
 CONTRACT_CAPABILITY = "openshell.gateway-interceptor.contract"
 SUPPORTED_PROTOCOL_MAJOR = 1
@@ -33,7 +35,10 @@ _PHASES = {
     "validate": protos.interceptor.GATEWAY_INTERCEPTOR_PHASE_VALIDATE,
     "post_commit": protos.interceptor.GATEWAY_INTERCEPTOR_PHASE_POST_COMMIT,
 }
-_LEDGER_PAYLOAD_KEYS = ("sandbox", "name", "chunkId", "settingKey", "acceptedChunkIds", "global")
+# Names only. A payload can hold a whole policy, and nothing in it is needed as evidence.
+_LEDGER_PAYLOAD_KEYS = (
+    "sandbox", "name", "provider", "id", "chunkId", "settingKey", "acceptedChunkIds", "global",
+)  # fmt: skip
 
 
 def _manifest(version: str) -> Any:
@@ -58,6 +63,14 @@ def _manifest(version: str) -> Any:
             )
         )
     return manifest
+
+
+def _name_of(value: Any) -> Any:
+    """A provider record is logged by its name; it can carry settings nobody asked to log."""
+    if not isinstance(value, Mapping):
+        return value
+    metadata = value.get("metadata")
+    return metadata.get("name") if isinstance(metadata, Mapping) else None
 
 
 def _payload(request: Any, phase: str | None) -> dict[str, Any]:
@@ -107,7 +120,7 @@ class PayerSignatureInterceptor(protos.interceptor_grpc.GatewayInterceptorServic
         principal = dict(request.principal)
         if self._trace is not None:
             self._trace(request.method, phase or "", payload)
-        decision = self._decide(request.method, phase or "", payload, principal)
+        decision = self._decide(request.method, phase or "", payload)
         self._record(request.method, phase or "", payload, principal, decision)
         result = protos.interceptor.InterceptorResult(
             allowed=decision.allowed, reason=f"{INTERCEPTOR_NAME}: {decision.reason}"
@@ -117,14 +130,12 @@ class PayerSignatureInterceptor(protos.interceptor_grpc.GatewayInterceptorServic
         result.log_annotations["countersign_code"] = decision.code
         return result
 
-    def _decide(
-        self, method: str, phase: str, payload: Mapping[str, Any], principal: Mapping[str, Any]
-    ) -> Decision:
+    def _decide(self, method: str, phase: str, payload: Mapping[str, Any]) -> Decision:
         try:
-            return evaluate(self._authority, method, phase, payload, principal)
+            return evaluate(self._authority, method, phase, payload)
         except Exception as exc:  # noqa: BLE001 - a bug here must refuse, not allow
             print(f"decision error for {method}: {exc!r}", file=sys.stderr, flush=True)
-            return Decision(False, "internal_error", "internal error while deciding; refusing")
+            return deny("internal_error", "internal error while deciding; refusing")
 
     def _record(
         self,
@@ -134,7 +145,7 @@ class PayerSignatureInterceptor(protos.interceptor_grpc.GatewayInterceptorServic
         principal: Mapping[str, Any],
         decision: Decision,
     ) -> None:
-        summary = {key: payload[key] for key in _LEDGER_PAYLOAD_KEYS if key in payload}
+        summary = {key: _name_of(payload[key]) for key in _LEDGER_PAYLOAD_KEYS if key in payload}
         self._ledger.append(
             "decision",
             {

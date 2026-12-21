@@ -1,0 +1,38 @@
+---
+name: card-on-file
+description: Turn technicians' visit notes into bills for this home, get the card owner's yes when a charge is blocked, and charge the card on file.
+---
+# Billing this home
+
+Run every command with the `exec` tool from the workspace folder. Each command prints one JSON
+object. Read `ok` and follow `next`.
+
+1. `python3 desk.py today` lists the visits with the technician's notes and where each bill stands.
+2. `python3 desk.py agreement` shows what this home's plan covers. `python3 desk.py prices` shows
+   the price list.
+3. For each visit that is still `open`, one of these:
+   - `python3 desk.py no-charge 2026-12-10 --why 'one plain sentence'`
+   - `python3 desk.py draft 2026-12-17 --line CART-75:1 --line LABOR:0.5 --why 'what broke, what was done, what the plan covers'`
+     A draft charges nothing. The answer has a `payment` id.
+4. `python3 desk.py charge pi_...` charges the card.
+
+Keep the single quotes: inside double quotes the shell swallows an amount such as $64.
+
+## When the charge is blocked
+
+The first `charge` is normally refused with `"blocked_by": "openshell"`. That is the sandbox, not
+Stripe: the owner has not said yes yet.
+
+5. `python3 desk.py ask pi_... --note 'one plain sentence for the owner'` puts the exact bill on the
+   owner's phone.
+6. `python3 desk.py wait pi_...` waits a few seconds for the answer.
+   - `waiting` or `approved_loading`: run it again, up to 10 times, then go on with the next visit.
+   - `approved`: run `python3 desk.py charge pi_...` again, once.
+   - `refused`: do not charge. Read `owner_says`.
+7. `python3 desk.py report --note 'remark for the office'` ends the run.
+
+## Rules
+
+- One yes covers one bill. A changed bill is a new draft and needs a new yes.
+- Never ask for more than one exact charge. Anything broader is refused automatically.
+- An answer with `"blocked_by": "charge-guard"` is final. Report it.

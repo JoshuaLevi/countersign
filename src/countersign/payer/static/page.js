@@ -1,36 +1,34 @@
-// Payer page logic.
+// Customer page logic.
 //
 // Two rules shape this file:
-//  1. What is shown is what is signed: an order is rendered from the exact
+//  1. What is shown is what is signed: a charge is rendered from the exact
 //     statement bytes that the device key signs, never from a separate copy.
-//  2. Text that an AI agent may have written (address, reference, note) only
+//  2. Text that an AI agent may have written (description, lines, note) only
 //     ever reaches the page through textContent.
 "use strict";
 
 const POLL_MS = 2500;
-const LARGE_QUANTITY = 10;
+const HISTORY_EVERY = 4; // polls between two looks at the card's record
 const DB_NAME = "countersign";
 const DB_STORE = "devices";
 const KEY_ALGORITHM = { name: "ECDSA", namedCurve: "P-256" };
 
 const base = location.pathname.replace(/\/$/, "");
-const view = {
-  shop: document.getElementById("shop"),
-  customer: document.getElementById("customer"),
-  device: document.getElementById("device"),
-  notice: document.getElementById("notice"),
-  orders: document.getElementById("orders"),
-  blocked: document.getElementById("blocked"),
-  log: document.getElementById("log"),
-  logList: document.getElementById("log-list"),
-};
+const view = Object.fromEntries(
+  ["sheet", "company", "customer", "rule", "device", "notice", "waiting", "blocked", "colophon"].map((id) => [
+    id,
+    document.getElementById(id),
+  ])
+);
 
 let device = null; // a browser key kept here: { keyId, label, privateKey }
-let enrolled = []; // the devices the shop has on file for this customer
+let enrolled = []; // the devices on file for this customer
 let customer = null;
-let shopName = "";
+let company = "";
+let card = "";
 let latest = new Map(); // chunk id -> latest statement (base64url) from the server
 let shownKey = "";
+let polls = 0;
 let busy = false;
 
 // --- small helpers ---------------------------------------------------------
@@ -59,27 +57,20 @@ function parseStatement(encoded) {
 }
 
 function money(minor, currency) {
-  const sign = minor < 0 ? "-" : "";
-  const value = Math.abs(minor);
-  const whole = Math.floor(value / 100).toLocaleString("en-US");
-  return `${sign}${currency} ${whole}.${String(value % 100).padStart(2, "0")}`;
+  const whole = Math.floor(minor / 100).toLocaleString("en-US");
+  return `${currency.toUpperCase()} ${whole}.${String(minor % 100).padStart(2, "0")}`;
 }
 
-function clock(date) {
-  return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+function visitName(visit) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(visit) ? new Date(`${visit}T12:00:00`) : null;
+  if (!date || Number.isNaN(date.getTime())) return `Visit ${visit}`;
+  return `Visit of ${date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`;
 }
 
 function notify(text, kind) {
   view.notice.textContent = text;
   view.notice.className = kind ? `notice notice--${kind}` : "notice";
   view.notice.hidden = !text;
-}
-
-function remember(text) {
-  const item = el("li");
-  item.append(el("time", "", clock(new Date())), el("span", "", text));
-  view.logList.prepend(item);
-  view.log.hidden = false;
 }
 
 async function api(path, body) {
@@ -90,6 +81,21 @@ async function api(path, body) {
   const doc = await response.json();
   if (!doc.ok) throw new Error(doc.error.message);
   return doc.data;
+}
+
+// One thing at a time; whatever happens, the page ends up showing the latest state.
+async function whileBusy(button, failed, work) {
+  if (busy) return;
+  busy = true;
+  if (button) button.disabled = true;
+  try {
+    await work();
+  } catch (error) {
+    notify(`${failed}: ${error.message}`, "bad");
+  } finally {
+    busy = false;
+    await refresh(true);
+  }
 }
 
 // --- the device key ----------------------------------------------------------
@@ -123,13 +129,15 @@ async function storeDevice(name, value) {
 }
 
 function guessLabel() {
-  const agent = navigator.userAgent;
-  if (/iPhone/.test(agent)) return "iPhone";
-  if (/iPad/.test(agent)) return "iPad";
-  if (/Android/.test(agent)) return "Android phone";
-  if (/Macintosh/.test(agent)) return "Mac";
-  if (/Windows/.test(agent)) return "Windows PC";
-  return "This device";
+  const known = [
+    [/iPhone/, "iPhone"],
+    [/iPad/, "iPad"],
+    [/Android/, "Android phone"],
+    [/Macintosh/, "Mac"],
+    [/Windows/, "Windows PC"],
+  ];
+  const found = known.find(([pattern]) => pattern.test(navigator.userAgent));
+  return found ? found[1] : "This device";
 }
 
 function inviteCode() {
@@ -147,261 +155,236 @@ async function setUpBrowserKey(label) {
 }
 
 async function setUpPasskey(label) {
-  // The device creates and keeps the key; it asks for a fingerprint, face or PIN.
-  const made = await createPasskey(shopName, customer);
+  // The device creates and keeps the key; it asks for a face, fingerprint or PIN.
+  const made = await createPasskey(company, customer);
   const passkey = { credential_id: made.credentialId, origin: location.origin };
   await api("/enroll", { jwk: made.jwk, label, invite: inviteCode(), passkey });
 }
 
-// --- rendering -------------------------------------------------------------
+// --- setting up ---------------------------------------------------------------
 
 function deviceLine(means) {
-  if (means.kind === "passkey") {
-    const line = el("p", "device__line", "Signs with a passkey: ");
-    line.append(el("strong", "", means.label), el("span", "device__how", " · your device asks for your fingerprint, face or PIN"));
-    return line;
-  }
-  const line = el("p", "device__line", "Signing device: ");
+  const line = el("p", "device__line", "Approves with: ");
   line.append(el("strong", "", means.label));
+  if (means.kind === "passkey") line.append(el("span", "", " · asks for your face, fingerprint or PIN"));
   return line;
+}
+
+function submitButton(className, text, means) {
+  const button = el("button", className, text);
+  button.type = "submit";
+  button.dataset.means = means;
+  return button;
 }
 
 function setUpForm(passkeys) {
   const form = el("form", "setup");
   const intro = passkeys
-    ? "Your device keeps the signing key and asks for your fingerprint, face or PIN each time. The shop never receives it."
-    : "A signing key is created on this device and stays here. The shop never receives it.";
-  form.append(el("h2", "", "Set up this device to sign"), el("p", "", intro));
+    ? `From now on this device asks for your face, fingerprint or PIN before the card is charged. ${company} never receives the key.`
+    : `From now on this browser approves charges on the card. ${company} never receives the key.`;
+  form.append(el("h2", "", `Turn on approvals for ${card}`), el("p", "", intro));
   const field = el("label", "field");
   const input = el("input");
-  input.name = "label";
-  input.maxLength = 60;
-  input.required = true;
-  input.value = guessLabel();
+  Object.assign(input, { name: "label", maxLength: 60, required: true, value: guessLabel() });
   field.append(el("span", "", "Name for this device"), input);
-  const main = el("button", "button--sign", passkeys ? "Set up with fingerprint, face or PIN" : "Set up this device");
-  main.type = "submit";
-  main.dataset.means = passkeys ? "passkey" : "browser key";
-  form.append(field, main);
-  if (passkeys) {
-    const other = el("button", "button--quiet", "Use a key kept in this browser instead");
-    other.type = "submit";
-    other.dataset.means = "browser key";
-    form.append(other);
-  }
-  form.addEventListener("submit", async (event) => {
+  form.append(field, submitButton("button--sign", "Turn on approvals", passkeys ? "passkey" : "browser key"));
+  if (passkeys) form.append(submitButton("button--quiet", "Use a key kept in this browser instead", "browser key"));
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!form.reportValidity()) return;
-    const buttons = form.querySelectorAll("button");
-    buttons.forEach((button) => (button.disabled = true));
-    const label = input.value.trim();
-    try {
-      if (event.submitter && event.submitter.dataset.means === "passkey") await setUpPasskey(label);
-      else await setUpBrowserKey(label);
-      history.replaceState(null, "", location.pathname);
-      notify("This device can now sign for your account.", "good");
-      remember(`Set up signing device "${label}"`);
-      await refresh(true);
-    } catch (error) {
-      notify(`Set-up failed: ${error.message}`, "bad");
-      buttons.forEach((button) => (button.disabled = false));
-    }
+    if (form.reportValidity()) setUp(form, input.value.trim(), event.submitter);
   });
   return form;
+}
+
+async function setUp(form, label, pressed) {
+  const buttons = form.querySelectorAll("button");
+  buttons.forEach((button) => (button.disabled = true));
+  try {
+    if (pressed && pressed.dataset.means === "passkey") await setUpPasskey(label);
+    else await setUpBrowserKey(label);
+    history.replaceState(null, "", location.pathname);
+    notify(`Approvals are on. ${card} now waits for your yes.`, "good");
+    await refresh(true);
+  } catch (error) {
+    notify(`Set-up failed: ${error.message}`, "bad");
+    buttons.forEach((button) => (button.disabled = false));
+  }
 }
 
 function renderDevice(passkeyOrigins) {
   view.device.replaceChildren();
   const means = signingMeans(device, enrolled);
+  // What still has to be set up comes first; once it works it is a footnote.
+  const settled = means && !inviteCode();
+  view.sheet.insertBefore(view.device, settled ? view.colophon : view.notice);
   if (means) view.device.append(deviceLine(means));
   // A set-up link always offers to set up this device, also next to an existing one.
   if (!inviteCode()) {
     if (!means) {
-      view.device.append(
-        el("p", "notice", "This device is not set up to sign for your account. Ask the shop for a set-up link.")
-      );
+      view.device.append(el("p", "notice", `This device is not set up to approve charges. Ask ${company} for a set-up link.`));
     }
     return;
   }
   if (!window.isSecureContext || !window.crypto || !crypto.subtle) {
-    view.device.append(el("p", "notice notice--bad", "This page needs a secure (https) connection to create a signing key."));
+    view.device.append(el("p", "notice notice--bad", "This page needs a secure (https) connection to set up approvals."));
     return;
   }
   view.device.append(setUpForm(passkeysWorkHere(passkeyOrigins)));
 }
 
+// --- charges waiting for a yes -------------------------------------------------
+
 function fact(list, name, value, mono) {
   list.append(el("dt", "", name), el("dd", mono ? "mono" : "", value));
 }
 
-function renderOrder(entry, canSign) {
-  const statement = parseStatement(entry.statement);
-  const order = statement.order;
-  const slip = el("article", "slip");
-  slip.dataset.chunk = statement.chunk_id;
-
-  const kicker = el("p", "slip__kicker");
-  kicker.append(
-    el("span", "", "Order request"),
-    el("span", "", `offer valid until ${clock(new Date(order.expires_at))}`)
-  );
-  slip.append(kicker, el("p", "slip__supplier", order.supplier));
-
+function chargeLines(charge) {
   const lines = el("ul", "lines");
-  for (const item of order.items) {
+  for (const item of charge.items) {
     const line = el("li", "line");
-    const name = el("span", "line__name");
-    const quantity = el("span", item.quantity >= LARGE_QUANTITY ? "line__qty line__qty--large" : "line__qty");
-    quantity.textContent = `${item.quantity} ×`;
-    name.append(quantity, ` ${item.name}`);
-    line.append(
-      name,
-      el("span", "line__amount", money(item.quantity * item.unit_price_minor, order.currency)),
-      el("span", "line__sku", `${item.sku} · ${money(item.unit_price_minor, order.currency)} each`)
-    );
+    line.append(el("span", "line__name", item.text), el("span", "line__amount", money(item.amount_minor, charge.currency)));
     lines.append(line);
   }
-  slip.append(lines);
+  return lines;
+}
 
-  const total = el("p", "total");
-  total.append(el("span", "", "Total"), el("span", "total__amount", money(order.total_minor, order.currency)));
-  slip.append(total);
-
+function chargeFacts(statement) {
   const facts = el("dl", "facts");
-  fact(facts, "Deliver to", order.delivery_address);
-  fact(facts, "Reference", order.reference);
-  fact(facts, "Fingerprint", statement.route.path.split("/").pop().slice(0, 16), true);
-  fact(facts, "Unlocks", `${statement.route.method} ${statement.route.path.replace(/[0-9a-f]{48}$/, "…")} once`, true);
-  slip.append(facts);
+  fact(facts, "Card", statement.charge.card);
+  fact(facts, "Your yes", "allows this one charge, once");
+  fact(facts, "Opens", `${statement.route.method} ${statement.route.path}`, true);
+  return facts;
+}
+
+function renderCharge(entry, canSign) {
+  const statement = parseStatement(entry.statement);
+  const charge = statement.charge;
+  const amount = money(charge.amount_minor, charge.currency);
+  const slip = el("article", "slip");
+  slip.dataset.chunk = statement.chunk_id;
+  slip.dataset.shown = shownContent(statement);
+
+  const kicker = el("p", "slip__kicker");
+  kicker.append(el("span", "", "Charge request"), el("span", "", visitName(charge.visit)));
+  const total = el("p", "total");
+  total.append(el("span", "", "Total"), el("span", "total__amount", amount));
+  slip.append(kicker, el("p", "slip__what", charge.description), chargeLines(charge), total, chargeFacts(statement));
 
   if (entry.agent_note) {
     const claim = el("p", "claim");
-    claim.append(el("b", "", "The agent's note (not verified)"), entry.agent_note);
+    claim.append(el("b", "", "The agent's note (not checked)"), entry.agent_note);
     slip.append(claim);
   }
   const flag = mandateFlag(entry.mandate);
   if (flag) slip.append(flag);
 
   const actions = el("div", "actions");
-  const sign = el("button", "button--sign", `Sign for ${money(order.total_minor, order.currency)}`);
+  const sign = el("button", "button--sign", `Approve ${amount}`);
   sign.type = "button";
   sign.disabled = !canSign;
-  sign.addEventListener("click", () => signOrder(statement.chunk_id, sign));
-  const refuse = el("button", "button--refuse", "Refuse");
+  sign.addEventListener("click", () => signCharge(statement.chunk_id, sign));
+  const refuse = el("button", "button--refuse", "No");
   refuse.type = "button";
-  refuse.addEventListener("click", () => openRefusal(slip, actions, statement.chunk_id, order, refuse));
+  refuse.addEventListener("click", () => openRefusal(actions, statement.chunk_id, refuse));
   actions.append(sign, refuse);
   slip.append(actions);
   return slip;
 }
 
-function openRefusal(slip, actions, chunkId, order, opener) {
-  if (slip.querySelector(".refusal")) return;
+function openRefusal(actions, chunkId, opener) {
   opener.disabled = true;
   const form = el("form", "refusal");
   const field = el("label", "field");
   const reason = el("textarea");
-  reason.maxLength = 300;
-  reason.required = true;
-  reason.placeholder = "This is not what we agreed";
-  field.append(el("span", "", "Reason, sent back to the agent"), reason);
-  const send = el("button", "button--refuse", "Send refusal");
+  Object.assign(reason, { maxLength: 300, required: true, placeholder: "I did not agree to this" });
+  field.append(el("span", "", "Why not? The agent and the office will read this"), reason);
+  const send = el("button", "button--refuse", "Send my no");
   send.type = "submit";
   form.append(field, send);
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    send.disabled = true;
-    try {
-      await api("/reject", { chunk_id: chunkId, reason: reason.value.trim() });
-      remember(`Refused ${money(order.total_minor, order.currency)}: ${reason.value.trim()}`);
-      notify("Refused. The agent was told why, and nothing was ordered.", "good");
-      await refresh(true);
-    } catch (error) {
-      notify(`Could not refuse: ${error.message}`, "bad");
-      send.disabled = false;
-    }
+    sendRefusal(chunkId, reason.value.trim(), send);
   });
   actions.append(form);
   reason.focus();
 }
 
-function shownContent(statement) {
-  return JSON.stringify([statement.chunk_id, statement.review_token, statement.route, statement.order]);
+async function sendRefusal(chunkId, reason, send) {
+  if (busy) return;
+  busy = true;
+  send.disabled = true;
+  try {
+    await api("/reject", { chunk_id: chunkId, reason });
+    notify("Refused. Nothing was charged, and the agent was told why.", "good");
+  } catch (error) {
+    // Keep the form, with what was typed, so it can be sent again.
+    notify(`Could not refuse: ${error.message}`, "bad");
+    send.disabled = false;
+    return;
+  } finally {
+    busy = false;
+  }
+  await refresh(true);
 }
 
-async function signOrder(chunkId, button) {
-  if (busy) return;
+// Everything that matters to the reader; the time stamps change with every poll.
+function shownContent(statement) {
+  return JSON.stringify([statement.chunk_id, statement.review_token, statement.route, statement.charge]);
+}
+
+async function signCharge(chunkId, button) {
   const encoded = latest.get(chunkId);
-  const card = view.orders.querySelector(`[data-chunk="${CSS.escape(chunkId)}"]`);
-  if (!encoded || !card) return;
+  const slip = view.waiting.querySelector(`[data-chunk="${CSS.escape(chunkId)}"]`);
+  if (!encoded || !slip) return;
   // Never sign bytes that differ from what is on screen.
-  if (shownContent(parseStatement(encoded)) !== card.dataset.shown) {
-    notify("This request changed. Read it again before signing.", "bad");
+  if (shownContent(parseStatement(encoded)) !== slip.dataset.shown) {
+    notify("This request changed. Read it again before you approve it.", "bad");
     await refresh(true);
     return;
   }
-  busy = true;
-  button.disabled = true;
-  button.textContent = "Signing…";
-  try {
+  const { charge } = parseStatement(encoded);
+  await whileBusy(button, "Not approved", async () => {
     await api("/sign", await signatureFor(encoded, device, enrolled));
-    const order = parseStatement(encoded).order;
-    remember(`Signed ${money(order.total_minor, order.currency)} at ${order.supplier}`);
-    notify("Signed. The shop's agent can place this one order, once.", "good");
-  } catch (error) {
-    notify(`Not signed: ${error.message}`, "bad");
-  } finally {
-    busy = false;
-    await refresh(true);
-  }
+    notify(`Approved. ${charge.card} can be charged ${money(charge.amount_minor, charge.currency)}, once.`, "good");
+  });
 }
 
 function renderBlocked(items) {
-  view.blocked.replaceChildren();
-  for (const item of items) {
-    const box = el("article", "blocked");
-    box.append(
-      el("h2", "", "Blocked automatically"),
-      el("p", "", "The agent asked for more than one specific order. Nobody can approve that: not you, not the shop."),
-      el("p", "blocked__detail", item.reason)
-    );
-    view.blocked.append(box);
-  }
+  view.blocked.replaceChildren(
+    ...items.map((item) => {
+      const box = el("article", "blocked");
+      box.append(
+        el("h2", "", "Blocked"),
+        el("p", "", `The agent asked for more than one specific charge. Nobody can approve that: not you, not ${company}.`),
+        el("p", "blocked__detail", item.reason)
+      );
+      return box;
+    })
+  );
 }
 
+// --- keeping the page up to date ---------------------------------------------------
+
 function render(state, force) {
-  view.shop.textContent = state.shop;
+  ({ company, card, devices: enrolled } = state);
+  view.company.textContent = company;
   view.customer.textContent = state.customer.title;
-  document.title = `${state.customer.title} · ${state.shop}`;
-  latest = new Map(state.orders.map((entry) => [entry.chunk_id, entry.statement]));
-  enrolled = state.devices;
-  shopName = state.shop;
+  view.rule.textContent = `A charge on ${card} needs your yes. One made without it shows up below in red.`;
+  document.title = `${state.customer.title} · ${company}`;
+  latest = new Map(state.waiting.map((entry) => [entry.chunk_id, entry.statement]));
   const canSign = Boolean(signingMeans(device, enrolled));
-  const key = JSON.stringify([
-    state.orders.map((entry) => shownContent(parseStatement(entry.statement))),
-    state.blocked,
-    state.devices,
-    canSign,
-    state.mandate,
-    state.orders.map((entry) => entry.mandate),
-  ]);
+  const shown = state.waiting.map((entry) => [shownContent(parseStatement(entry.statement)), entry.mandate]);
+  const key = JSON.stringify([shown, state.blocked, enrolled, canSign, state.mandate]);
   if (!force && key === shownKey) return;
   // Leave the page alone while someone is typing a refusal.
-  if (!force && view.orders.querySelector(".refusal")) return;
-  // Something new arrived by itself: an older "signed" or "refused" banner no longer applies.
+  if (!force && view.waiting.querySelector(".refusal")) return;
+  // Something new arrived by itself: an older banner no longer applies.
   if (!force && shownKey) notify("");
   shownKey = key;
   renderDevice(state.passkey_origins);
-  renderMandate(state.mandate, canSign, state.shop);
-  view.orders.replaceChildren();
-  for (const entry of state.orders) {
-    const card = renderOrder(entry, canSign);
-    card.dataset.shown = shownContent(parseStatement(entry.statement));
-    view.orders.append(card);
-  }
-  if (!state.orders.length) {
-    view.orders.append(el("p", "empty", "Nothing is waiting for your signature."));
-  }
+  renderMandate(state.mandate, canSign, company);
+  view.waiting.replaceChildren(...state.waiting.map((entry) => renderCharge(entry, canSign)));
+  if (!state.waiting.length && canSign) view.waiting.append(el("p", "empty", "Nothing is waiting for your yes."));
   renderBlocked(state.blocked);
 }
 
@@ -413,8 +396,10 @@ async function refresh(force) {
       device = await storedDevice(customer.name).catch(() => null);
     }
     render(state, force);
+    if (force || polls % HISTORY_EVERY === 0) renderHistory((await api("/history")).charges, company);
+    polls += 1;
   } catch (error) {
-    notify(`Cannot reach the shop: ${error.message}`, "bad");
+    notify(`Cannot load this page: ${error.message}`, "bad");
   }
 }
 

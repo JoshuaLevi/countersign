@@ -1,10 +1,10 @@
 """A standing permission: what a customer signs once, in advance.
 
-Signing every order is the safe default. A customer who does not want to be
-asked for each routine part can sign a mandate instead: a budget, a maximum
-number of any one part, the one delivery address, an end date, and the hash of
-the boundary policy the agent's sandbox must stay inside. Orders inside it are
-approved without a fresh signature; everything else still needs one.
+Signing every charge is the safe default. A customer who does not want to be
+asked about every filter signs a mandate instead: the most one visit may cost,
+the most a month may cost, their card, an end date, and the hash of the
+boundary policy the agent's sandbox must stay inside. Charges inside it pass
+without a fresh signature; everything else still needs one.
 
 This module is pure: the mandate document and the rules for "inside".
 """
@@ -12,27 +12,38 @@ This module is pure: the mandate document and the rules for "inside".
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from countersign.canonical import NonCanonicalError, canonical_json, parse_canonical
-from countersign.config import NAME_PATTERN, Tenant
-from countersign.orders import Order, format_money
+from countersign.cards import CardOnFile
+from countersign.charges import (
+    CURRENCIES,
+    CUSTOMER_ID,
+    MAX_CARD_LABEL,
+    METHOD_ID,
+    Charge,
+    format_money,
+)
+from countersign.config import NAME_PATTERN
+from countersign.moments import MomentError, format_time, parse_time
 from countersign.plain_text import hidden_characters
-from countersign.statements import StatementError, format_time, parse_time
 
-MANDATE_TYPE = "countersign.spending-mandate"
+MANDATE_TYPE = "countersign.standing-permission"
 MANDATE_VERSION = 1
-MAX_DAYS = 90
-MAX_ADDRESS_CHARS = 200
+MAX_DAYS = 366
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
-CURRENCY = re.compile(r"^[A-Z]{3}$")
-_TEXT_FIELDS = (
-    "tenant", "mandate_id", "account", "boundary_sha256", "currency", "delivery_address",
-    "issued_at", "expires_at",
-)  # fmt: skip
-_NUMBER_FIELDS = ("budget_minor", "max_line_quantity")
+_PATTERNS = {
+    "tenant": NAME_PATTERN,
+    "mandate_id": NAME_PATTERN,
+    "customer": CUSTOMER_ID,
+    "payment_method": METHOD_ID,
+    "boundary_sha256": SHA256_HEX,
+}
+_TEXT_FIELDS = (*_PATTERNS, "card", "currency", "issued_at", "expires_at")
+_NUMBER_FIELDS = ("max_charge_minor", "monthly_minor")
 _FIELDS = ("type", "version", *_TEXT_FIELDS, *_NUMBER_FIELDS)
 
 
@@ -40,46 +51,40 @@ class MandateError(ValueError):
     """The mandate is malformed."""
 
 
-def _same_address(left: str, right: str) -> bool:
-    return " ".join(left.split()) == " ".join(right.split())
-
-
 @dataclass(frozen=True)
 class Mandate:
     tenant: str
     mandate_id: str
-    account: str
+    customer: str
+    payment_method: str
+    card: str
     boundary_sha256: str
     currency: str
-    budget_minor: int
-    max_line_quantity: int
-    delivery_address: str
+    max_charge_minor: int
+    monthly_minor: int
     issued_at: str
     expires_at: str
 
     def __post_init__(self) -> None:
         for name in _TEXT_FIELDS:
-            if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
-                raise MandateError(f"{name} must be a non-empty string")
-            if hidden_characters(getattr(self, name)):
-                raise MandateError(f"{name} has hidden or control characters")
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip() or len(value) > MAX_CARD_LABEL + 40:
+                raise MandateError(f"{name} must be a short, non-empty text")
+        for name, pattern in _PATTERNS.items():
+            if not pattern.fullmatch(getattr(self, name)):
+                raise MandateError(f"{name} is not valid")
         for name in _NUMBER_FIELDS:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise MandateError(f"{name} must be a whole number of at least 1")
-        for name in ("tenant", "mandate_id", "account"):
-            if not NAME_PATTERN.match(getattr(self, name)):
-                raise MandateError(f"{name} has characters that are not allowed")
-        if not SHA256_HEX.match(self.boundary_sha256):
-            raise MandateError("boundary_sha256 must be a SHA-256 in hex")
-        if not CURRENCY.match(self.currency):
-            raise MandateError("currency must be a three-letter code")
-        if len(self.delivery_address) > MAX_ADDRESS_CHARS:
-            raise MandateError("delivery_address is too long")
+        if self.max_charge_minor > self.monthly_minor:
+            raise MandateError("one charge may not be more than the monthly limit")
+        if self.currency not in CURRENCIES or hidden_characters(self.card):
+            raise MandateError("unsupported currency or unreadable card label")
         try:
             parse_time(self.issued_at)
             parse_time(self.expires_at)
-        except StatementError as exc:
+        except MomentError as exc:
             raise MandateError(str(exc)) from exc
 
     def to_dict(self) -> dict[str, Any]:
@@ -111,13 +116,11 @@ class Mandate:
 
 def new_mandate(
     *,
-    tenant: Tenant,
+    card: CardOnFile,
     mandate_id: str,
     boundary_sha256: str,
-    currency: str,
-    budget_minor: int,
-    max_line_quantity: int,
-    delivery_address: str,
+    max_charge_minor: int,
+    monthly_minor: int,
     now: datetime,
     days: int,
 ) -> Mandate:
@@ -125,41 +128,59 @@ def new_mandate(
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
         raise MandateError(f"a mandate runs for 1 to {MAX_DAYS} days")
     return Mandate(
-        tenant=tenant.name,
+        tenant=card.tenant,
         mandate_id=mandate_id,
-        account=tenant.account,
+        customer=card.customer,
+        payment_method=card.payment_method,
+        card=card.label,
         boundary_sha256=boundary_sha256,
-        currency=currency,
-        budget_minor=budget_minor,
-        max_line_quantity=max_line_quantity,
-        delivery_address=" ".join(delivery_address.split()),
+        currency=card.currency,
+        max_charge_minor=max_charge_minor,
+        monthly_minor=monthly_minor,
         issued_at=format_time(now),
         expires_at=format_time(now + timedelta(days=days)),
     )
 
 
-def breaches(mandate: Mandate, order: Order, spent_minor: int, now: datetime) -> tuple[str, ...]:
-    """Every reason this order is outside the mandate; empty means inside."""
+@dataclass(frozen=True)
+class Passed:
+    """A charge that already went through under a mandate, and when."""
+
+    at: str
+    charge: Charge
+
+
+def spent_in_month(passed: Sequence[Passed], now: datetime) -> int:
+    month = format_time(now)[:7]
+    return sum(item.charge.amount_minor for item in passed if item.at[:7] == month)
+
+
+def breaches(
+    mandate: Mandate, charge: Charge, passed: Sequence[Passed], now: datetime
+) -> tuple[str, ...]:
+    """Every reason this charge is outside the mandate; empty means inside.
+
+    ``passed`` holds the other charges that went through under this mandate.
+    """
     found: list[str] = []
+    amount = format_money(charge.amount_minor, charge.currency)
     if mandate.expired(now):
         found.append(f"the standing permission expired at {mandate.expires_at}")
-    if order.account != mandate.account:
-        found.append("the order is on another account")
-    if order.currency != mandate.currency:
-        found.append(f"the order is in {order.currency}, the permission in {mandate.currency}")
-    for item in order.items:
-        if item.quantity > mandate.max_line_quantity:
-            found.append(
-                f"{item.quantity} x {item.name} ({item.sku}) is more than the "
-                f"{mandate.max_line_quantity} per part allowed"
-            )
-    if not _same_address(order.delivery_address, mandate.delivery_address):
-        found.append(f"delivery to {order.delivery_address!r} is not the agreed address")
-    left = max(0, mandate.budget_minor - spent_minor)
-    if order.currency == mandate.currency and order.total_minor > left:
+    if (charge.customer, charge.payment_method) != (mandate.customer, mandate.payment_method):
+        found.append("the charge is on another card")
+    if charge.currency != mandate.currency:
+        return (*found, f"the charge is in {charge.currency}, the permission in {mandate.currency}")
+    if charge.amount_minor > mandate.max_charge_minor:
+        most = format_money(mandate.max_charge_minor, mandate.currency)
+        found.append(f"{amount} is more than the {most} allowed for one visit")
+    left = max(0, mandate.monthly_minor - spent_in_month(passed, now))
+    if charge.amount_minor > left:
+        monthly = format_money(mandate.monthly_minor, mandate.currency)
         found.append(
-            f"{format_money(order.total_minor, order.currency)} is more than what is left of the "
-            f"budget ({format_money(left, mandate.currency)} of "
-            f"{format_money(mandate.budget_minor, mandate.currency)})"
+            f"{amount} is more than what is left this month "
+            f"({format_money(left, mandate.currency)} of {monthly})"
         )
+    if any(item.charge.visit == charge.visit for item in passed):
+        # Without this, an agent that runs its day twice bills the same visit twice.
+        found.append(f"visit {charge.visit} was already charged under this permission")
     return tuple(found)

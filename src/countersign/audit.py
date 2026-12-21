@@ -2,17 +2,18 @@
 
 The log records a device's public key when it is enrolled and the signed bytes
 with each signature, so anyone given the file can repeat the check the gateway
-made, without the shop's key store and without trusting the shop's word.
+made, without the company's key store and without trusting its word.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from countersign.enrolment import KIND_PASSKEY
 from countersign.mandates import Mandate, MandateError
 from countersign.passkeys import binding_for_origin
 from countersign.signing import (
@@ -23,7 +24,7 @@ from countersign.signing import (
     payer_key_from_jwk,
     verify_envelope,
 )
-from countersign.statements import OrderStatement, StatementError
+from countersign.statements import ChargeStatement, StatementError
 
 VERIFIED = "verified"
 UNKNOWN_KEY = "unknown_key"
@@ -31,9 +32,8 @@ FAILED = "failed"
 
 ENROLLMENT = "enrollment"
 DEVICE_REMOVED = "device_removed"
-ORDER_SIGNATURE = "signature"
+CHARGE_SIGNATURE = "signature"
 MANDATE_SIGNATURE = "mandate_signed"
-KIND_PASSKEY = "passkey"
 
 FROM_LOG = "public key from the log"
 ON_FILE = "key on file"
@@ -53,9 +53,11 @@ class SignatureCheck:
     seq: int
     kind: str
     tenant: str
-    subject: str  # the order's fingerprint, or the standing permission's id
+    subject: str  # the payment's id, or the standing permission's
     outcome: str
     detail: str
+    device: str = ""
+    signed: ChargeStatement | Mandate | None = None  # only what verified
 
 
 def read_entries(path: Path) -> tuple[dict[str, Any], ...]:
@@ -90,37 +92,32 @@ def _device(record: Mapping[str, Any]) -> Device:
 
 
 def _subject(kind: str, record: Mapping[str, Any]) -> str:
-    field = "order_digest" if kind == ORDER_SIGNATURE else "mandate_id"
+    field = "payment_id" if kind == CHARGE_SIGNATURE else "mandate_id"
     return str(record.get(field, ""))
 
 
-def _matches_record(kind: str, record: Mapping[str, Any], statement: bytes) -> str | None:
-    """Why the signed bytes are not what the entry says they are, if so."""
-    tenant = record.get("tenant")
-    if kind == ORDER_SIGNATURE:
-        order = OrderStatement.from_bytes(statement)
-        if order.tenant != tenant:
-            return "the signed statement belongs to another customer"
-        if order.route.order_digest != record.get("order_digest") or order.chunk_id != record.get("chunk_id"):
-            return "the signed statement is for another order than this entry names"
-        return None
-    mandate = Mandate.from_bytes(statement)
-    if mandate.tenant != tenant:
-        return "the signed statement belongs to another customer"
-    if mandate.mandate_id != record.get("mandate_id"):
-        return "the signed statement is another standing permission than this entry names"
-    return None
+def _read_statement(kind: str, record: Mapping[str, Any], data: bytes) -> ChargeStatement | Mandate:
+    """What was signed, provided it is what the entry says it is."""
+    signed = ChargeStatement.from_bytes(data) if kind == CHARGE_SIGNATURE else Mandate.from_bytes(data)
+    if signed.tenant != record.get("tenant"):
+        raise AuditError("the signed statement belongs to another customer")
+    if isinstance(signed, Mandate):
+        if signed.mandate_id != record.get("mandate_id"):
+            raise AuditError("the signed statement is another standing permission than this entry names")
+    elif (signed.charge.payment_id, signed.chunk_id) != (record.get("payment_id"), record.get("chunk_id")):
+        raise AuditError("the signed statement is for another charge than this entry names")
+    return signed
 
 
-def _verdict(kind: str, record: Mapping[str, Any], key: PayerKey) -> str | None:
-    """Why this logged signature does not hold up, or None when it does."""
+def _verified(kind: str, record: Mapping[str, Any], key: PayerKey) -> ChargeStatement | Mandate:
+    """The signed statement; raises ``AuditError`` with the reason when it does not hold up."""
     try:
         # Entries written before passkeys existed name no scheme; there was only one.
         envelope = Envelope.from_dict({"scheme": SCHEME_P256, **record})
         verify_envelope(envelope, key)
-        return _matches_record(kind, record, envelope.statement)
+        return _read_statement(kind, record, envelope.statement)
     except (SignatureError, StatementError, MandateError, ValueError, KeyError, TypeError) as exc:
-        return str(exc) or type(exc).__name__
+        raise AuditError(str(exc) or type(exc).__name__) from exc
 
 
 @dataclass(frozen=True)
@@ -145,20 +142,22 @@ class _Known:
 def _check(entry: Mapping[str, Any], known: _Known) -> SignatureCheck:
     kind, record = str(entry["kind"]), entry["record"]
     device = _device(record)
-    tenant = device[0]
-
-    def found(outcome: str, detail: str) -> SignatureCheck:
-        return SignatureCheck(int(entry.get("seq", 0)), kind, tenant, _subject(kind, record), outcome, detail)
-
+    found = SignatureCheck(
+        int(entry.get("seq", 0)), kind, device[0], _subject(kind, record), FAILED, ""
+    )
     if device in known.removed:
-        return found(FAILED, "signed after this device was removed")
+        return replace(found, detail="signed after this device was removed")
     if device not in known.enrolled and device in known.ever_enrolled:
-        return found(FAILED, "signed before this device was enrolled")
+        return replace(found, detail="signed before this device was enrolled")
     key, source = known.key_for(device)
     if key is None:
-        return found(UNKNOWN_KEY, "no public key for this device in the log or on file")
-    problem = _verdict(kind, record, key)
-    return found(FAILED, problem) if problem else found(VERIFIED, source)
+        detail = "no public key for this device in the log or on file"
+        return replace(found, outcome=UNKNOWN_KEY, detail=detail)
+    try:
+        signed = _verified(kind, record, key)
+    except AuditError as exc:
+        return replace(found, detail=str(exc), device=key.label)
+    return replace(found, outcome=VERIFIED, detail=source, device=key.label, signed=signed)
 
 
 def recheck(
@@ -167,7 +166,7 @@ def recheck(
 ) -> tuple[SignatureCheck, ...]:
     """Verify each logged signature against the key its customer had enrolled at that point.
 
-    ``on_file`` (customer -> keys the shop holds now) is a fallback for devices
+    ``on_file`` (customer -> keys the company holds now) is a fallback for devices
     whose enrolment entry carries no public key, or is not in this log at all.
     """
     log = tuple(entry for entry in entries if isinstance(entry.get("record"), Mapping))
@@ -184,6 +183,6 @@ def recheck(
         elif kind == DEVICE_REMOVED:
             removed = removed | {device}
             enrolled = {known: key for known, key in enrolled.items() if known != device}
-        elif kind in (ORDER_SIGNATURE, MANDATE_SIGNATURE):
+        elif kind in (CHARGE_SIGNATURE, MANDATE_SIGNATURE):
             checks.append(_check(entry, _Known(enrolled, removed, ever_enrolled, on_file or {})))
     return tuple(checks)

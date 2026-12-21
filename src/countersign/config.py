@@ -1,10 +1,10 @@
-"""Project settings: the paying customers and the supplier they buy from.
+"""Project settings: the customers, Stripe, and the guard in front of it.
 
-A tenant is one paying customer: one supplier account, one OpenShell credential
-provider holding that account's key, one set of enrolled payer keys. Which
-sandbox belongs to which customer is not configured here: a sandbox belongs to
-the customer whose credential provider is attached to it. Nothing in this file
-is secret.
+A tenant is one customer with a card on file: one OpenShell credential
+provider, one set of enrolled devices, one agent. Which sandbox belongs to
+which customer is not configured here: a sandbox belongs to the customer whose
+credential provider is attached to it. Nothing in this file is secret, and
+Stripe's own ids for a customer and a card are kept apart (see ``cards``).
 """
 
 from __future__ import annotations
@@ -18,13 +18,17 @@ from typing import Any
 from countersign.passkeys import site_of
 from countersign.signing_base import SignatureError
 
-NAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# These names end up in OpenShell provider and profile names.
+NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
+HOST_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
 DEFAULT_STATEMENT_TTL_SECONDS = 600
-DEFAULT_QUOTE_TTL_SECONDS = 1800
 DEFAULT_ROUTE_TTL_SECONDS = 120
 DEFAULT_PAYER_PORT = 18991
-DEFAULT_SHOP_NAME = "The shop"
-MAX_SHOP_NAME = 60
+DEFAULT_GUARD_NAME = "charge-guard"
+DEFAULT_GUARD_PORT = 18995
+DEFAULT_COMPANY_NAME = "The company"
+MAX_COMPANY_NAME = 60
+HTTPS_PORT = 443
 
 
 class ConfigError(ValueError):
@@ -32,20 +36,30 @@ class ConfigError(ValueError):
 
 
 @dataclass(frozen=True)
-class SupplierEndpoint:
-    """The supplier as the sandbox sees it, plus where this host reaches it."""
+class Processor:
+    """Stripe as a sandbox sees it, plus where this host reaches it."""
 
     host: str
     port: int
     local_url: str = ""
 
     def host_side_url(self) -> str:
-        return self.local_url or f"http://127.0.0.1:{self.port}"
+        if self.local_url:
+            return self.local_url
+        return f"https://{self.host}" + ("" if self.port == HTTPS_PORT else f":{self.port}")
+
+
+@dataclass(frozen=True)
+class Guard:
+    """The service every request to Stripe passes; the gateway knows it by this name."""
+
+    name: str = DEFAULT_GUARD_NAME
+    port: int = DEFAULT_GUARD_PORT
 
 
 @dataclass(frozen=True)
 class Tenant:
-    """One paying customer.
+    """One customer with a card on file.
 
     ``sandbox`` is only the name the scripted demo gives the sandbox it
     creates; enforcement follows the credential provider, not this name.
@@ -53,30 +67,29 @@ class Tenant:
 
     name: str
     sandbox: str
-    account: str
     title: str
-    supplier: SupplierEndpoint
 
     @property
     def profile(self) -> str:
-        """Id of the OpenShell provider profile for this customer's account."""
-        return f"parts-supplier-{self.account}"
+        """Id of the OpenShell provider profile for this customer."""
+        return f"card-on-file-{self.name}"
 
     @property
     def provider(self) -> str:
-        """Name of the OpenShell provider that holds this customer's supplier key."""
-        return f"supplier-{self.account}"
+        """Name of the OpenShell provider that holds the key used for this customer."""
+        return f"stripe-{self.name}"
 
 
 @dataclass(frozen=True)
 class Settings:
     tenants: tuple[Tenant, ...]
+    processor: Processor
     agent_binaries: tuple[str, ...]
-    statement_ttl_seconds: int
     state_dir: Path
-    quote_ttl_seconds: int = DEFAULT_QUOTE_TTL_SECONDS
+    guard: Guard = Guard()
+    statement_ttl_seconds: int = DEFAULT_STATEMENT_TTL_SECONDS
     route_ttl_seconds: int = DEFAULT_ROUTE_TTL_SECONDS
-    shop: str = DEFAULT_SHOP_NAME
+    company: str = DEFAULT_COMPANY_NAME
     payer_port: int = DEFAULT_PAYER_PORT
     payer_origins: tuple[str, ...] = ()
 
@@ -91,39 +104,20 @@ class Settings:
     def tenant_for_profile(self, profile: str) -> Tenant | None:
         return next((t for t in self.tenants if t.profile == profile), None)
 
-    @property
-    def supplier(self) -> SupplierEndpoint:
-        return self.tenants[0].supplier
-
     @staticmethod
     def from_dict(doc: Any, base_dir: Path) -> Settings:
         if not isinstance(doc, dict):
             raise ConfigError("settings must be a JSON object")
-        default_supplier = doc.get("supplier")
-        raw_tenants = doc.get("tenants")
-        if not isinstance(raw_tenants, list) or not raw_tenants:
-            raise ConfigError("settings need at least one tenant")
-        tenants = tuple(_tenant(item, default_supplier) for item in raw_tenants)
-        for attribute in ("name", "sandbox", "account"):
-            values = [getattr(t, attribute) for t in tenants]
-            if len(set(values)) != len(values):
-                raise ConfigError(f"tenants must have distinct {attribute} values")
-        binaries = doc.get("agent_binaries")
-        if not isinstance(binaries, list) or not binaries:
-            raise ConfigError("settings need a non-empty agent_binaries list")
-        if not all(isinstance(b, str) and b.startswith("/") and "*" not in b for b in binaries):
-            raise ConfigError("agent_binaries must be absolute paths without wildcards")
         state_dir = Path(str(doc.get("state_dir", "state")))
-        if not state_dir.is_absolute():
-            state_dir = base_dir / state_dir
         return Settings(
-            tenants=tenants,
-            agent_binaries=tuple(binaries),
+            tenants=_tenants(doc.get("tenants")),
+            processor=_processor(doc.get("processor")),
+            agent_binaries=_binaries(doc.get("agent_binaries")),
+            state_dir=state_dir if state_dir.is_absolute() else base_dir / state_dir,
+            guard=_guard(doc.get("guard", {})),
             statement_ttl_seconds=_seconds(doc, "statement_ttl_seconds", DEFAULT_STATEMENT_TTL_SECONDS),
-            state_dir=state_dir,
-            quote_ttl_seconds=_seconds(doc, "quote_ttl_seconds", DEFAULT_QUOTE_TTL_SECONDS),
             route_ttl_seconds=_seconds(doc, "route_ttl_seconds", DEFAULT_ROUTE_TTL_SECONDS),
-            shop=_shop(doc.get("shop", DEFAULT_SHOP_NAME)),
+            company=_company(doc.get("company", DEFAULT_COMPANY_NAME)),
             payer_port=_port(doc.get("payer_port", DEFAULT_PAYER_PORT), "payer_port"),
             payer_origins=_origins(doc.get("payer_origins", [])),
         )
@@ -137,9 +131,9 @@ class Settings:
         return Settings.from_dict(doc, path.resolve().parent)
 
 
-def _shop(value: Any) -> str:
-    if not isinstance(value, str) or not value.strip() or len(value) > MAX_SHOP_NAME:
-        raise ConfigError(f"shop must be a name of at most {MAX_SHOP_NAME} characters")
+def _company(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_COMPANY_NAME:
+        raise ConfigError(f"company must be a name of at most {MAX_COMPANY_NAME} characters")
     return value.strip()
 
 
@@ -167,29 +161,53 @@ def _seconds(doc: dict[str, Any], name: str, default: int) -> int:
     return value
 
 
-def _supplier(doc: Any) -> SupplierEndpoint:
+def _binaries(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, list) or not value:
+        raise ConfigError("settings need a non-empty agent_binaries list")
+    if not all(isinstance(b, str) and b.startswith("/") and "*" not in b for b in value):
+        raise ConfigError("agent_binaries must be absolute paths without wildcards")
+    return tuple(value)
+
+
+def _processor(doc: Any) -> Processor:
     if not isinstance(doc, dict):
-        raise ConfigError("supplier must be an object with host and port")
-    host, port = doc.get("host"), doc.get("port")
-    if not isinstance(host, str) or not host or "*" in host:
-        raise ConfigError("supplier.host must be an exact host name")
-    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
-        raise ConfigError("supplier.port must be a port number")
-    local_url = doc.get("local_url", "")
+        raise ConfigError("processor must be an object with host and port")
+    host, local_url = doc.get("host"), doc.get("local_url", "")
+    if not isinstance(host, str) or not HOST_PATTERN.fullmatch(host):
+        raise ConfigError("processor.host must be an exact host name in lower case")
     if not isinstance(local_url, str) or (local_url and not local_url.startswith("http")):
-        raise ConfigError("supplier.local_url must be an http(s) URL")
-    return SupplierEndpoint(host, port, local_url.rstrip("/"))
+        raise ConfigError("processor.local_url must be an http(s) URL")
+    return Processor(host, _port(doc.get("port"), "processor.port"), local_url.rstrip("/"))
 
 
-def _tenant(doc: Any, default_supplier: Any) -> Tenant:
+def _guard(doc: Any) -> Guard:
+    if not isinstance(doc, dict):
+        raise ConfigError("guard must be an object")
+    name = doc.get("name", DEFAULT_GUARD_NAME)
+    if not isinstance(name, str) or not NAME_PATTERN.fullmatch(name):
+        raise ConfigError(f"guard.name must match {NAME_PATTERN.pattern}")
+    return Guard(name, _port(doc.get("port", DEFAULT_GUARD_PORT), "guard.port"))
+
+
+def _tenant(doc: Any) -> Tenant:
     if not isinstance(doc, dict):
         raise ConfigError("each tenant must be an object")
-    for name in ("name", "sandbox", "account"):
+    for name in ("name", "sandbox"):
         value = doc.get(name)
-        if not isinstance(value, str) or not NAME_PATTERN.match(value):
+        if not isinstance(value, str) or not NAME_PATTERN.fullmatch(value):
             raise ConfigError(f"tenant.{name} must match {NAME_PATTERN.pattern}")
     title = doc.get("title", doc["name"])
-    if not isinstance(title, str) or not title:
+    if not isinstance(title, str) or not title.strip():
         raise ConfigError("tenant.title must be a non-empty string")
-    supplier = _supplier(doc.get("supplier", default_supplier))
-    return Tenant(doc["name"], doc["sandbox"], doc["account"], title, supplier)
+    return Tenant(doc["name"], doc["sandbox"], title.strip())
+
+
+def _tenants(raw: Any) -> tuple[Tenant, ...]:
+    if not isinstance(raw, list) or not raw:
+        raise ConfigError("settings need at least one tenant")
+    tenants = tuple(_tenant(item) for item in raw)
+    for attribute in ("name", "sandbox"):
+        values = [getattr(t, attribute) for t in tenants]
+        if len(set(values)) != len(values):
+            raise ConfigError(f"tenants must have distinct {attribute} values")
+    return tenants
