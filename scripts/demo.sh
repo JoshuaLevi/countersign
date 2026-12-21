@@ -149,6 +149,10 @@ wait_for() { # wait_for SECONDS COMMAND...: until the command succeeds
   done
 }
 
+proposal() { # proposal CHUNK: that draft rule's block from 'openshell rule get', without the lines that add nothing here
+  awk -v id="$1" '$1 == "Chunk:" { on = ($2 == id) } on && NF' | grep -vE '^ *(Binary|Confidence|Candidate):' | sed 's/^ *//'
+}
+
 nothing_pending() { ! field "$T" chunk >/dev/null 2>&1; }
 signed_at_gateway() { log_since | grep -qF '[payer_signed]'; }
 note() { cs openclaw-note "$T" "$@" ${NOTES_ROOT[@]+"${NOTES_ROOT[@]}"}; }
@@ -210,7 +214,7 @@ sign_permission() {
 
 refuse_order() {
   if [ "$AUTO" = 1 ]; then
-    para "$GREEN" "$(said refuse-order "$(customer wait-order=30 shot=demo-5-outside "refuse-order=$PLANTED_REFUSAL")")"
+    para "$GREEN" "$(said refuse-order "$(customer wait-order=30 shot=demo-5-outside "refuse-order=$PLANTED_REFUSAL" shot=demo-6-refused)")"
   else
     told "Waiting for the customer to refuse it on their own device ..."
     wait_for "$HUMAN_WAIT" nothing_pending || stop "the order was not refused"
@@ -237,7 +241,9 @@ ORDER_PATH="$(field "$T" path)"
 DIGEST="${ORDER_PATH##*/}"
 shown "openshell logs $SANDBOX --source sandbox --since 3m | grep 'HTTP:POST.*DENIED' | tail -1"
 lines "$RED" "$(openshell logs "$SANDBOX" --source sandbox --since 3m -n 400 2>&1 | grep 'HTTP:POST.*DENIED' | tail -1 | sed -E 's/^\[[0-9.]+\] //; s/ \[http_event_kind.*//')"
-shown "countersign pending $T"
+shown "openshell rule get $SANDBOX --status pending   # the rule the agent proposed, as OpenShell holds it"
+lines "" "$(openshell rule get "$SANDBOX" --status pending 2>&1 | proposal "$CHUNK")"
+shown "countersign pending $T   # what the customer will be asked to sign"
 lines "" "$(cs pending "$T")"
 if [ -n "$OTHER_ACCOUNT" ]; then
   told "The same sandbox asks for a quote on another customer's account ($OTHER_TITLE):"
@@ -277,7 +283,7 @@ mark_log
 shown "scripts/agent-turn.sh run $T $MODEL   # the same request again"
 told "(the agent is working ...)"
 report "$(turn run "$T" "$MODEL" 2>/dev/null)"
-told "Nobody was asked. The gateway allowed it on the signed limits, after a proof:"
+told "Nobody was asked. The gateway allowed it on the signed limits, after openshell-prover's proof:"
 lines "$GREEN" "$(log_since | grep -F '[within_mandate]' | tail -1)"
 
 scene "7. A stranger emails the help desk. The email lands in the ticket."
