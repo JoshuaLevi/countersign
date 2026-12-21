@@ -1,0 +1,17 @@
+# secrets and local state
+.env
+.env.*
+!.env.example
+state/
+run/
+runs/
+logs/
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
