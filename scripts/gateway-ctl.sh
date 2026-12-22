@@ -1,7 +1,9 @@
 #!/bin/sh
 # Put our two services into the local OpenShell gateway's configuration, and restart it.
 #
-#   gateway-ctl.sh register|unregister|restart|wait-healthy [seconds]|status
+#   gateway-ctl.sh register|unregister|restart|reload|wait-healthy [seconds]|status
+#
+# "reload" restarts the gateway only when it does not run with this configuration yet.
 #
 # The block sits between marker lines, so unregister removes exactly what
 # register added. A backup of the configuration is taken before the first
@@ -12,6 +14,7 @@ set -eu
 . "$(dirname "$0")/common.sh"
 
 BACKUP="$GATEWAY_TOML.bak-countersign"
+LOADED="$RUN_DIR/gateway-loaded"
 
 is_registered() { cs gateway-block check <"$GATEWAY_TOML"; }
 
@@ -52,6 +55,28 @@ unregister() {
   fi
 }
 
+fingerprint() { # of what the gateway reads once, when it starts: its configuration and the guard's authority
+  {
+    cat "$GATEWAY_TOML"
+    sed -n 's/^tls_ca_cert_path = "\(.*\)"$/\1/p' "$GATEWAY_TOML" | while read -r ca; do cat "$ca"; done
+  } | shasum
+}
+
+restart() {
+  log "restarting $GATEWAY_LABEL"
+  launchctl kickstart -k "$GATEWAY_LABEL"
+  fingerprint >"$LOADED"
+  sleep 1 # the old process can still answer for a moment
+}
+
+reload() {
+  if [ "$(fingerprint)" = "$(cat "$LOADED" 2>/dev/null)" ] && openshell sandbox list >/dev/null 2>&1 </dev/null; then
+    log "the gateway already runs with this configuration"
+  else
+    restart
+  fi
+}
+
 wait_healthy() {
   limit="${1:-90}"
   start=$(date +%s)
@@ -68,14 +93,12 @@ wait_healthy() {
 case "${1:-status}" in
   register) register ;;
   unregister) unregister ;;
-  restart)
-    log "restarting $GATEWAY_LABEL"
-    launchctl kickstart -k "$GATEWAY_LABEL"
-    ;;
+  restart) restart ;;
+  reload) reload ;;
   wait-healthy) wait_healthy "${2:-90}" ;;
   status) if is_registered; then echo registered; else echo not-registered; fi ;;
   *)
-    echo "usage: $0 register|unregister|restart|wait-healthy|status" >&2
+    echo "usage: $0 register|unregister|restart|reload|wait-healthy|status" >&2
     exit 2
     ;;
 esac

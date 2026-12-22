@@ -16,11 +16,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 VALID_DAYS = 90
+RENEW_BEFORE = timedelta(days=30)
 CLOCK_DRIFT = timedelta(minutes=5)
 HOST_NAME = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
 KEY_MODE = 0o600
@@ -114,6 +116,31 @@ def make_certificates(folder: Path, names: Sequence[str], now: datetime) -> Cert
     except OSError as exc:
         raise CertificateError(f"the certificate could not be written: {exc}") from exc
     return files
+
+
+def _fits(files: Certificates, names: Sequence[str], now: datetime) -> bool:
+    try:
+        ca = x509.load_pem_x509_certificate(files.ca_cert.read_bytes())
+        server = x509.load_pem_x509_certificate(files.server_cert.read_bytes())
+        key = serialization.load_pem_private_key(files.server_key.read_bytes(), None)
+        server.verify_directly_issued_by(ca)
+        made_for = server.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except (OSError, ValueError, TypeError, InvalidSignature, UnsupportedAlgorithm, x509.ExtensionNotFound):
+        return False
+    return (
+        list(made_for) == [_alternative(name) for name in names]
+        and key.public_key() == server.public_key()
+        and server.not_valid_after_utc - now > RENEW_BEFORE
+    )
+
+
+def ensure_certificates(folder: Path, names: Sequence[str], now: datetime) -> Certificates:
+    """The certificate that is there when it still fits, otherwise a new one.
+
+    OpenShell reads the authority once, when it starts, so a new certificate costs a restart.
+    """
+    files = _files(folder)
+    return files if _fits(files, names, now) else make_certificates(folder, names, now)
 
 
 def read_certificates(folder: Path) -> Certificates:

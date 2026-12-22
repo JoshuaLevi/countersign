@@ -11,7 +11,7 @@ from countersign.files import FileError, read_json, write_json
 from countersign.guard.certs import (
     CertificateError,
     Certificates,
-    make_certificates,
+    ensure_certificates,
     read_certificates,
 )
 from countersign.guard.trust import GatewayTrust, save_trust
@@ -39,7 +39,7 @@ def set_up(settings: Settings, address: str, trust: GatewayTrust, now: datetime)
     """Safe to run again: a new address or a new gateway key replaces the old one."""
     folder = _folder(settings)
     try:
-        tls = make_certificates(folder / TLS_DIR, (address,), now)
+        tls = ensure_certificates(folder / TLS_DIR, (address,), now)
         write_json(folder / ADDRESS_FILE, {"address": address})
         save_trust(settings.state_dir, trust)
     except (CertificateError, FileError) as exc:
