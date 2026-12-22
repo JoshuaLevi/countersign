@@ -62,7 +62,7 @@ function renderDraft(draft, canSign, company) {
   const decline = el("button", "button--quiet", "No, ask me every time");
   decline.type = "button";
   decline.addEventListener("click", () => mandateAction("/mandate/decline", "Declined. You will be asked about every charge."));
-  actions.append(sign, decline);
+  actions.append(sign, ...whatItAsks(), decline);
   paper.append(actions);
   return paper;
 }

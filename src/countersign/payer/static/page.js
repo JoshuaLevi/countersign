@@ -175,8 +175,13 @@ async function setUpPasskey(label) {
 function deviceLine(means) {
   const line = el("p", "device__line", "Approves with: ");
   line.append(el("strong", "", means.label));
-  if (means.kind === "passkey") line.append(el("span", "", " · asks for your face, fingerprint or PIN"));
   return line;
+}
+
+// Under a green button: what the device does when it is pressed.
+function whatItAsks() {
+  const asks = signingMeans(device, enrolled)?.kind === "passkey";
+  return asks ? [el("p", "actions__asks", "Asks for your face, fingerprint or PIN")] : [];
 }
 
 function submitButton(className, text, means) {
@@ -325,7 +330,7 @@ function chargeActions(charge, amount, canSign, mayAsk) {
   sign.disabled = !canSign;
   sign.addEventListener("click", () => signCharge(chunkFor(charge.payment_id), sign));
   const refuse = answerButton("button--refuse", "No", () => openForm(actions, charge.payment_id, REFUSAL));
-  actions.append(sign, refuse);
+  actions.append(sign, ...whatItAsks(), refuse);
   if (mayAsk) {
     actions.append(answerButton("button--ask", "Ask a question", () => openForm(actions, charge.payment_id, QUESTION)));
   }

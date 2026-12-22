@@ -286,6 +286,7 @@ ol {
 }
 
 .actions > .button--sign,
+.actions > .actions__asks,
 .actions > .button--quiet,
 .actions > .button--refuse:not(:has(+ .button--ask)),
 .actions > .writing {
@@ -379,6 +380,13 @@ button[disabled] {
 .field textarea {
   min-height: 4.75rem;
   resize: vertical;
+}
+
+.actions__asks {
+  margin: 0.1rem 0 0.35rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  text-align: center;
 }
 
 .device {

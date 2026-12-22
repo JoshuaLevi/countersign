@@ -44,6 +44,7 @@ SCRIPTED = "scripted"
 VISIT_64, VISIT_385, WRONG_HOUSE = "2026-12-17", "2026-12-18", "2026-12-19"
 QUESTION = "Why do I pay for labor? I thought that was in my plan."
 NOT_MINE = "I never had a new motor, and nobody called me."
+HOW_IT_ASKS = "Asks for your face, fingerprint or PIN"
 MOTOR_TOTAL = "USD 1,685.00"  # what the stand-in makes of it; a hosted model may count the hours in another way
 WATCHER_EVERY = "30s"
 WATCHER_SECONDS, DONE_SECONDS = 240, 10  # until a watched agent is done; after a turn that already ended
@@ -170,7 +171,7 @@ class Day:
 
     def a_yes(self) -> None:
         self.report.section("both owners say yes on their own phone")
-        said = self.phone(self.home, "stranger", "approve-fails", "owner", "approve")
+        said = self.phone(self.home, f"wait-text={HOW_IT_ASKS}", "stranger", "approve-fails", "owner", "approve")
         self.check("somebody else who holds the phone cannot", said["approve-fails"], True)
         self.check(f"{self.home.title}: the owner can", said["approve"], True)
         said = self.phone(self.other, "approve")
