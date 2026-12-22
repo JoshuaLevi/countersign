@@ -13,7 +13,7 @@ from fnmatch import fnmatchcase
 from typing import Any
 
 from countersign.config import Settings
-from countersign.routes import normalise, snake_case
+from countersign.routes import normalize, snake_case
 
 RULE_SECTIONS = ("network_policies", "provider_credential_rules")
 HARMLESS_SECTIONS = ("version", "filesystem", "landlock", "process", "network_middlewares")
@@ -50,7 +50,7 @@ def _borrows_a_key(endpoint: Mapping[str, Any], settings: Settings) -> bool:
 def endpoint_reaches(endpoint: Any, settings: Settings) -> bool:
     if not isinstance(endpoint, Mapping):
         return True
-    doc = normalise(endpoint)
+    doc = normalize(endpoint)
     if _borrows_a_key(doc, settings):
         return True
     ports = doc.get("ports") or [doc.get("port")]

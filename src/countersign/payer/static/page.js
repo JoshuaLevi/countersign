@@ -445,7 +445,7 @@ function renderBlocked(items) {
 // --- keeping the page up to date ---------------------------------------------------
 
 // A 1 has more air on one side than a 4. How far to move a number so that it hangs in the middle.
-function offCentre(number) {
+function offCenter(number) {
   const pen = document.createElement("canvas").getContext("2d");
   pen.font = getComputedStyle(view.plate).font;
   const ink = pen.measureText(number);
@@ -458,7 +458,7 @@ function showName(title) {
   view.plate.textContent = number;
   view.plate.hidden = !number;
   view.plate.classList.toggle("plate--long", number.length > 3);
-  view.plate.style.textIndent = `${offCentre(number)}px`;
+  view.plate.style.textIndent = `${offCenter(number)}px`;
   view.customer.textContent = street;
   view.customer.setAttribute("aria-label", title);
 }

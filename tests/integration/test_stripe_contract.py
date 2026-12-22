@@ -3,7 +3,7 @@
     COUNTERSIGN_STRIPE_KEY_FILE=path/to/env-file pytest tests/integration/test_stripe_contract.py
 
 The file holds ``STRIPE_TEST_KEY=...``. Without it only the stand-in is tested. Both must pass
-the same tests, so the stand-in cannot drift away from the behaviour it stands in for.
+the same tests, so the stand-in cannot drift away from the behavior it stands in for.
 """
 
 from __future__ import annotations

@@ -47,7 +47,7 @@ def own_sandbox(settings: Settings) -> Iterator[str]:
 
 @contextmanager
 def own_phones(settings: Settings) -> Iterator[tuple[SoftwareSigner, ...]]:
-    """A phone on file for the homeowner and one for the neighbour, as software instead of a secure chip."""
+    """A phone on file for the homeowner and one for the neighbor, as software instead of a secure chip."""
     devices, homes = wiring.devices(settings), settings.tenants[:2]
     phones = tuple(SoftwareSigner.generate() for _ in homes)
     keys = [devices.enroll(home, phone.public_jwk(), "attack list") for home, phone in zip(homes, phones, strict=True)]

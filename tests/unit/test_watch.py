@@ -184,18 +184,18 @@ def test_an_approval_that_openshell_reports_each_time_the_agent_looks_is_shown_o
 
 def test_a_small_window_gets_the_words_under_the_line_and_no_word_cut_in_two() -> None:
     asks = Event(AT, "agent", f"asks for one route: POST {SHORT}", None)
-    head, *words = printed(asks, colour=False, width=50).splitlines()
+    head, *words = printed(asks, color=False, width=50).splitlines()
     assert head.split()[1:] == ["agent"]
     assert words == ["  asks for one route: POST", f"  {SHORT}"]
-    refused = printed(Event(AT, "interceptor", "customer has not signed, " * 8, False), colour=True, width=50)
+    refused = printed(Event(AT, "interceptor", "customer has not signed, " * 8, False), color=True, width=50)
     assert all(len(line) <= 50 + len("\x1b[31m\x1b[0m") for line in refused.splitlines())
 
 
-def test_lines_are_short_and_colour_is_for_a_terminal() -> None:
+def test_lines_are_short_and_color_is_for_a_terminal() -> None:
     long = Event(AT, "interceptor", "customer has not signed, " * 8, False)
-    plain = printed(long, colour=False, width=80)
+    plain = printed(long, color=False, width=80)
     assert all(len(line) <= 80 for line in plain.splitlines()) and "\x1b" not in plain
     assert plain.splitlines()[1].startswith(" " * 23)  # the next line starts under the words
-    assert "\x1b[31m" in printed(long, colour=True, width=80)
-    assert "\x1b[32m" in printed(Event(AT, "owner", "signs", True), colour=True, width=80)
+    assert "\x1b[31m" in printed(long, color=True, width=80)
+    assert "\x1b[32m" in printed(Event(AT, "owner", "signs", True), color=True, width=80)
     assert io.StringIO(plain).readline().split()[1:3] == ["no", "interceptor"]

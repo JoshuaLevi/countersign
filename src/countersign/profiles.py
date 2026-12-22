@@ -12,7 +12,7 @@ from typing import Any
 
 from countersign.config import Settings, Tenant
 from countersign.reach import rule_reaches
-from countersign.routes import ENFORCE_VALUES, PAYMENTS_PATH, REST_PROTOCOL, normalise
+from countersign.routes import ENFORCE_VALUES, PAYMENTS_PATH, REST_PROTOCOL, normalize
 
 CREDENTIAL_ENV = "STRIPE_API_KEY"
 CATEGORY = "other"
@@ -57,7 +57,7 @@ def _endpoint(raw: Any) -> Any:
 
 def _comparable(profile: Mapping[str, Any]) -> dict[str, Any]:
     """One spelling for the CLI's file format and the gateway's own."""
-    doc = {key: value for key, value in normalise(profile).items() if key != "resource_version"}
+    doc = {key: value for key, value in normalize(profile).items() if key != "resource_version"}
     category = str(doc.get("category", "")).removeprefix(CATEGORY_PREFIX).lower()
     endpoints, binaries = doc.get("endpoints"), doc.get("binaries")
     return {

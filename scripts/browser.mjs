@@ -18,8 +18,8 @@
 //   ask=TEXT               ask the agent something about the first charge
 //   wait-answer[=SECONDS]  wait until the agent has answered, and print the answer
 //   allow-mandate | allow-mandate-fails | decline-mandate | withdraw-mandate
-//   stranger               the device stops recognising the person
-//   owner                  the device recognises the person again
+//   stranger               the device stops recognizing the person
+//   owner                  the device recognizes the person again
 //   wait-text=TEXT         wait until the page shows TEXT
 //   shot=NAME              save NAME.png under --shots
 //
@@ -252,7 +252,7 @@ async function saveAuthenticator(cdp, authenticatorId, storeFile) {
 
 async function perform(cdp, action, context) {
   const [name, value = ""] = action.split(/=(.*)/s);
-  const recognise = (isUserVerified) =>
+  const recognize = (isUserVerified) =>
     cdp.send("WebAuthn.setUserVerified", { authenticatorId: context.authenticatorId, isUserVerified });
   switch (name) {
     case "setup-passkey":
@@ -281,11 +281,11 @@ async function perform(cdp, action, context) {
     case "withdraw-mandate":
       return expectGood(cdp, "#mandate .permit--active .button--quiet", "withdrawing the standing permission");
     case "stranger":
-      await recognise(false);
-      return "the device no longer recognises the person";
+      await recognize(false);
+      return "the device no longer recognizes the person";
     case "owner":
-      await recognise(true);
-      return "the device recognises the person again";
+      await recognize(true);
+      return "the device recognizes the person again";
     case "wait-text":
       await waitFor(cdp, `document.body.innerText.includes(${quote(value)})`, `the text "${value}"`);
       return "shown";

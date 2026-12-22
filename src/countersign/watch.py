@@ -171,14 +171,14 @@ def in_order(
         sleep(LOOK_SECONDS)
 
 
-def printed(event: Event, *, colour: bool, width: int) -> str:
+def printed(event: Event, *, color: bool, width: int) -> str:
     """The event for a terminal: time, yes or no, who, and what. In a small window the words go underneath."""
     mark = {True: "yes", False: "no", None: ""}[event.allowed]
     head = f"{datetime.fromtimestamp(event.at):%H:%M:%S}  {mark:<3}  {event.who:<11}"
     small = width < SMALL_WINDOW
     indent = "  " if small else " " * (len(head) + 2)
     lines = textwrap.wrap(event.what, max(width - len(indent), 20), break_long_words=not small) or [""]
-    if colour and event.allowed is not None:
+    if color and event.allowed is not None:
         tint = GREEN if event.allowed else RED
         head = head.replace(f"{mark:<3}", f"{tint}{mark:<3}{PLAIN}", 1)
         lines = [f"{tint}{line}{PLAIN}" for line in lines]

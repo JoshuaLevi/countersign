@@ -30,7 +30,7 @@ _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
 class NotSignable(Exception):
-    """The rule is outside what any customer's signature can authorise."""
+    """The rule is outside what any customer's signature can authorize."""
 
     def __init__(self, reasons: Sequence[str]) -> None:
         super().__init__("; ".join(reasons))
@@ -67,7 +67,7 @@ def snake_case(key: Any) -> str:
     return _CAMEL_BOUNDARY.sub("_", str(key)).lower()
 
 
-def normalise(value: Any) -> Any:
+def normalize(value: Any) -> Any:
     """Snake-case keys and turn integral floats into ints.
 
     The gateway hands interceptors protobuf Struct JSON (camelCase, every
@@ -75,9 +75,9 @@ def normalise(value: Any) -> Any:
     for maps with free-text keys: two keys could fold into one.
     """
     if isinstance(value, Mapping):
-        return {snake_case(key): normalise(item) for key, item in value.items()}
+        return {snake_case(key): normalize(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [normalise(item) for item in value]
+        return [normalize(item) for item in value]
     if isinstance(value, float) and value.is_integer():
         return int(value)
     return value
@@ -126,7 +126,7 @@ def charge_route(rule: Any, processor: Processor, agent_binaries: Sequence[str])
     """The single charge a rule opens, or ``NotSignable``."""
     if not isinstance(rule, Mapping):
         raise NotSignable(["rule is not an object"])
-    doc = normalise(rule)
+    doc = normalize(rule)
     problems = [f"rule field '{key}' cannot be signed" for key in sorted(set(doc) - RULE_KEYS)]
     endpoints = doc.get("endpoints")
     if not isinstance(endpoints, list) or len(endpoints) != 1:

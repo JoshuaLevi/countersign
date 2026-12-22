@@ -103,7 +103,7 @@ def test_a_missing_or_damaged_key_file_says_what_to_do(tmp_path: Path) -> None:
         load_key(tmp_path)
 
 
-def test_the_offline_key_is_new_every_time_and_recognisable() -> None:
+def test_the_offline_key_is_new_every_time_and_recognizable() -> None:
     first, second = new_offline_key(), new_offline_key()
     assert first != second and first.startswith(OFFLINE_PREFIX)
 

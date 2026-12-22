@@ -77,16 +77,16 @@ def _logs(sandbox: str, since: int) -> tuple[str, ...]:
     return ("logs", sandbox, "--source", "sandbox", "--since", f"{max(since, 1)}s", "-n", MOST_LINES)
 
 
-def _show(events: Iterator[Event], colour: bool) -> None:
+def _show(events: Iterator[Event], color: bool) -> None:
     for event in events:
         width = shutil.get_terminal_size((DEFAULT_WIDTH, 24)).columns
-        print(printed(event, colour=colour, width=width), flush=True)
+        print(printed(event, color=color, width=width), flush=True)
 
 
 def cmd_watch(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
     sandboxes = wiring.roster(settings, gateway_client()).sandboxes_of(tenant)
-    start, colour, shell = time.time() - args.since, args.colour or sys.stdout.isatty(), OpenShell()
+    start, color, shell = time.time() - args.since, args.color or sys.stdout.isatty(), OpenShell()
 
     def ours(follower: Follower) -> Source:
         return lambda: [event for raw in follower.new() if (event := from_ledger(raw, tenant.name, sandboxes))]
@@ -94,11 +94,11 @@ def cmd_watch(settings: Settings, args: argparse.Namespace) -> int:
     ledgers = [ours(Follower(settings.state_dir / name)) for name in LEDGERS]
     if args.once:
         said = [line for name in sandboxes for line in shell.run(*_logs(name, args.since)).splitlines()]
-        _show(in_order([*ledgers, lambda: _events(said)], start, time.time, time.sleep, once=True), colour)
+        _show(in_order([*ledgers, lambda: _events(said)], start, time.time, time.sleep, once=True), color)
         return 0
     try:
         with _streams([(shell.binary, *_logs(name, args.since), "--tail") for name in sandboxes]) as openshell:
-            _show(in_order([*ledgers, openshell], start, time.time, time.sleep), colour)
+            _show(in_order([*ledgers, openshell], start, time.time, time.sleep), color)
     except KeyboardInterrupt:
         pass
     return 0
@@ -109,5 +109,5 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     watch.add_argument("tenant")
     watch.add_argument("--since", type=seconds, default=0, metavar="TIME", help="start this long ago, for example 10m")
     watch.add_argument("--once", action="store_true", help="only look back, then stop")
-    watch.add_argument("--colour", action="store_true", help="also when the output is not a terminal")
+    watch.add_argument("--color", action="store_true", help="also when the output is not a terminal")
     watch.set_defaults(handler=cmd_watch)
