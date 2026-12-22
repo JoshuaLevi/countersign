@@ -79,6 +79,15 @@ def test_removing_a_device_takes_it_off_file_and_into_the_record(
     assert verify(ledger).ok
 
 
+def test_a_device_whose_id_starts_with_a_dash_can_be_removed_too(config: Path) -> None:
+    """One key id in 64 does, and to a command line that looks like an option."""
+    signer = next(s for s in iter(SoftwareSigner.generate, None) if s.key_id().startswith("-"))
+    key = payer_key_from_jwk(signer.public_jwk(), label="Tablet", enrolled_at="2026-12-21T09:00:00Z")
+    store(config).enroll("dock-street-14", key)
+    assert run(config, "remove-device", "dock-street-14", key.key_id[:10]) == 0
+    assert not store(config).keys("dock-street-14")
+
+
 def test_an_unknown_device_is_an_error(config: Path, capsys: pytest.CaptureFixture[str]) -> None:
     enroll_two(config)
     assert run(config, "remove-device", "dock-street-14", "nope") == 1

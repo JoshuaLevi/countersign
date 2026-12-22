@@ -55,7 +55,8 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     devices = commands.add_parser("devices", help="list a customer's signing devices")
     devices.add_argument("tenant")
     devices.set_defaults(handler=cmd_devices)
-    remove = commands.add_parser("remove-device", help="take a signing device off file")
+    # Key ids are random and may start with a dash, so here a dash does not start an option.
+    remove = commands.add_parser("remove-device", help="take a signing device off file", prefix_chars="+")
     remove.add_argument("tenant")
     remove.add_argument("device", help="start of the key id, or the device's name")
     remove.set_defaults(handler=cmd_remove_device)
