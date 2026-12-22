@@ -7,6 +7,7 @@ and whatever cannot be read here counts as reaching it.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from fnmatch import fnmatchcase
 from typing import Any
@@ -17,6 +18,8 @@ from countersign.routes import normalise, snake_case
 RULE_SECTIONS = ("network_policies", "provider_credential_rules")
 HARMLESS_SECTIONS = ("version", "filesystem", "landlock", "process", "network_middlewares")
 KNOWN_SECTIONS = frozenset({*RULE_SECTIONS, *HARMLESS_SECTIONS, "endpoint_settings"})
+# A name, or a pattern with stars. Braces, brackets and letters that only look alike are not judged.
+HOST_PATTERN = re.compile(r"[a-z0-9._*-]+")
 
 
 def section(policy: Mapping[str, Any], name: str) -> list[Any]:
@@ -54,8 +57,8 @@ def endpoint_reaches(endpoint: Any, settings: Settings) -> bool:
     if ports != [None] and settings.processor.port not in ports:
         return False
     pattern = str(doc.get("host") or "").strip().rstrip(".").lower()
-    if not pattern or not pattern.isascii():
-        return True  # any host whose address is allowed, or a name that only looks different
+    if not HOST_PATTERN.fullmatch(pattern):
+        return True  # any host whose address is allowed, or a pattern this project does not know
     return fnmatchcase(settings.processor.host, pattern.replace("**", "*"))
 
 

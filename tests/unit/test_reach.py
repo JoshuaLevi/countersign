@@ -30,7 +30,11 @@ ELSEWHERE = {"host": "api.github.com", "port": 443, "protocol": "rest", "access"
         ("a*.stripe.com", [80, 443], True),
         ("", [443], True),  # any host whose address is allowed
         ("\uff41pi.stripe.com", [443], True),  # not plain ASCII: cannot be judged
+        ("{api,files}.stripe.com", [443], True),  # a pattern this project does not know
+        ("[a]pi.stripe.com", [443], True),
+        ("api?stripe.com", [443], True),
         ("files.stripe.com", [443], False),
+        ("my-host_2.example.com", [443], False),
         ("api.stripe.com.evil.example", [443], False),
         ("api.github.com", [443], False),
         ("*.github.com", [443], False),
