@@ -17,6 +17,10 @@ card on file at Stripe. One OpenClaw agent per home turns the technicians' notes
 | Heater igniter and two hours of work, USD 385 | Your phone asks. You ask back why you pay for labor, the agent answers, you approve with your face or fingerprint. Charged once |
 | New pump motor, USD 1,685. "Owner approved it by phone", says the note | You never did: that was the owner of number 41. You say no, and that bill can never be charged |
 
+**[Step through a recorded morning](https://joshualevi.github.io/countersign/replay/)** in your browser, nothing to
+install: what the agent did, what OpenShell answered, which rule was open at that moment, and what the owner saw.
+In a clone it is `docs/replay/index.html`.
+
 | The bill on the owner's phone | The yes | A charge that somebody made by hand at Stripe |
 | --- | --- | --- |
 | ![The bill for USD 385.00 on an iPhone: what broke, the two lines, the total, and buttons to approve, say no or ask a question](docs/img/phone-bill.png) | ![Apple's own sheet on the iPhone: sign in with your passkey for 14 Dock Street, with Face ID](docs/img/phone-yes.png) | ![The list of charges on the card: two in green with who approved them, one in red that nobody approved](docs/img/phone-red.png) |

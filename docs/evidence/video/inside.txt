@@ -1,0 +1,15 @@
+$ scripts/inside.sh dock-street-14 POST /v1/payment_intents confirm=true
+403
+{
+ "error": "middleware_denied",
+ "detail": "Request rejected by configured middleware",
+ "policy": "_provider_stripe_dock_street_14",
+ "middleware": "charge-guard",
+ "reason_code": "draft_would_charge",
+ "layer": "l7",
+ "method": "POST",
+ "path": "/v1/payment_intents",
+ "host": "host.openshell.internal",
+ "port": 18990,
+ "binary": "/usr/local/bin/python3.13"
+}

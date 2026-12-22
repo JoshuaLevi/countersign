@@ -9,6 +9,7 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | [`rentals.txt`](rentals.txt), [`rentals.json`](rentals.json) | the same 20 checks at another company, a property manager, also with Nemotron |
 | [`rentals-attacks.json`](rentals-attacks.json) | and the same attempts around the owner's yes there |
 | [`mornings.json`](mornings.json), [`mornings-before.json`](mornings-before.json) | how good the agent's bills are: whole mornings, and what it left at Stripe |
+| [`video/`](video) | the run in the video. [The page that replays it](../replay/index.html) shows nothing that isn't in here |
 | [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless |
@@ -86,6 +87,25 @@ agreement and the prices are the same in both rows.
 The mornings before that are from the same day, read back from OpenClaw's own transcripts: every turn with all
 four visits open since the agreement got its present text. One is left out, because we were trying another
 example in it.
+
+## The run in the video
+
+One take, recorded on 22 December 2026, before the desk gave the time on site. In three takes before it the agent
+got the labor on a bill wrong, and we threw those away. Four broke off on a fault, two in the recorder and two in
+Countersign, and those are fixed.
+
+| | What |
+| --- | --- |
+| [`watch.txt`](video/watch.txt) | what `countersign watch` printed |
+| [`agent.json`](video/agent.json) | the agent's three turns from OpenClaw's transcript: what it was told, thought, said, ran and got |
+| [`signed.json`](video/signed.json) | what the owner's phone signed for the USD 385 |
+| [`policy.txt`](video/policy.txt) | the whole policy at the start, as `openshell policy get --full` printed it. Its hash counts the rules of the provider too, so `policy list` shows another one |
+| [`office.txt`](video/office.txt), [`denied.txt`](video/denied.txt) | the office approves the motor and is refused, and what OpenShell logged when the agent tried to charge it |
+| [`inside.txt`](video/inside.txt) | a charge hidden in a draft, sent by hand from inside the sandbox |
+| [`by-hand.txt`](video/by-hand.txt) | a charge made straight at the stand-in for Stripe, with the key |
+
+The rule for `api.weather.gov` in that policy is the harmless one that the office approved itself, earlier that
+day: see [`office.txt`](office.txt).
 
 ## Do it again
 

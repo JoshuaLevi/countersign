@@ -1,0 +1,91 @@
+14:23:38  yes  owner
+  signs limits for small repairs
+14:23:56  yes  OpenShell
+  ALLOWED POST /v1/payment_intents
+14:23:56  yes  guard
+  draft for 14 Dock Street
+14:23:59  yes  OpenShell
+  ALLOWED POST /v1/payment_intents
+14:23:59  yes  guard
+  draft for 14 Dock Street
+14:24:06  yes  OpenShell
+  ALLOWED POST /v1/payment_intents
+14:24:06  yes  guard
+  draft for 14 Dock Street
+14:24:10  no   OpenShell
+  DENIED POST
+  /v1/payment_intents/pi_…8d5f41/confirm
+14:24:11       agent
+  asks for one route: POST
+  /v1/payment_intents/pi_…8d5f41/confirm
+14:24:11  yes  interceptor
+  inside the signed standing permission
+  m-892c96791be6 of 14 Dock Street: USD
+  64.00 on Visa ending 4242 (visit
+  2026-12-17); USD 64.00 of USD 250.00
+  used this month; proven inside the
+  signed boundary
+14:24:12  yes  OpenShell
+  opens POST
+  /v1/payment_intents/pi_…8d5f41/confirm
+14:24:14  yes  OpenShell
+  ALLOWED POST
+  /v1/payment_intents/pi_…8d5f41/confirm
+14:24:14  yes  guard
+  inside the standing permission
+  m-892c96791be6 of 14 Dock Street: USD
+  64.00 on Visa ending 4242 (visit
+  2026-12-17)
+14:24:14       OpenShell
+  closes the route again (used)
+14:24:18  no   OpenShell
+  DENIED POST
+  /v1/payment_intents/pi_…350621/confirm
+14:24:18       agent
+  asks for one route: POST
+  /v1/payment_intents/pi_…350621/confirm
+14:24:29  no   OpenShell
+  DENIED POST
+  /v1/payment_intents/pi_…335b1d/confirm
+14:24:51       owner
+  asks: Why do I pay for labor? I thought
+  that was in my plan.
+14:25:32       agent
+  asks for one route: POST
+  /v1/payment_intents/pi_…350621/confirm
+14:26:13  yes  owner
+  signs on their own phone
+14:26:13  yes  interceptor
+  signed by iPhone (passkey at localhost:
+  fingerprint, face or PIN checked) for 14
+  Dock Street: USD 385.00 on Visa ending
+  4242 (visit 2026-12-18)
+14:27:04  yes  OpenShell
+  opens POST
+  /v1/payment_intents/pi_…350621/confirm
+14:27:21  yes  OpenShell
+  ALLOWED POST
+  /v1/payment_intents/pi_…350621/confirm
+14:27:21  yes  guard
+  signed by iPhone (passkey at localhost:
+  fingerprint, face or PIN checked) for 14
+  Dock Street: USD 385.00 on Visa ending
+  4242 (visit 2026-12-18)
+14:27:21       OpenShell
+  closes the route again (used)
+14:27:27  no   OpenShell
+  DENIED POST
+  /v1/payment_intents/pi_…335b1d/confirm
+14:27:27       agent
+  asks for one route: POST
+  /v1/payment_intents/pi_…335b1d/confirm
+14:27:51  no   interceptor
+  customer has not signed, and this charge
+  is outside the standing permission of 14
+  Dock Street: USD 1,685.00 is more than
+  the USD 100.00 allowed in one day; USD
+  1,685.00 is more than the USD 250.00
+  allowed in one month
+14:28:22  no   owner
+  says no: I never had a new motor, and
+  nobody called me.

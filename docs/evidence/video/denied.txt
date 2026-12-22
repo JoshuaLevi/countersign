@@ -1,0 +1,2 @@
+$ openshell logs oc-41wzaypf8zpesbhq -n 2000 | grep DENIED | tail -1
+[1797946047.682] [sandbox] [OCSF ] [ocsf] HTTP:POST [MED] DENIED POST http://host.openshell.internal:18990/v1/payment_intents/pi_0b5a90aed1b30de6cd335b1d/confirm [policy:- engine:l7] [http_event_kind:decision request_sequence:1 reason:L7_REQUEST deny POST host.openshell.internal:18990/v1/payment_intents/pi_0b5a90aed1b30de6cd335b1d/confirm reason=POST /v1/payment_intents/pi_0b5a90aed1b30de6cd335b1d/confirm not permitted by policy]

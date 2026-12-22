@@ -1,0 +1,799 @@
+/* The wall of the video: a house number, a sheet of paper, two slates and the owner's phone. */
+
+:root {
+  color-scheme: light;
+  --tile: #dfeaec;
+  --paper: #ffffff;
+  --note: #fffdf4;
+  --enamel: #143a80;
+  --enamel-edge: #0a2354;
+  --ink: #0f1a2b;
+  --soft: #44526a;
+  --slate: #14202f;
+  --slate-low: #070d16;
+  --chalk: #e9eff5;
+  --chalk-soft: #a9b8c9;
+  --yes: #6fd8a4;
+  --stop: #b0231c;
+  --sign: "DIN Alternate", Bahnschrift, "Roboto Condensed", sans-serif-condensed, system-ui, sans-serif;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --code: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --hand: "Bradley Hand", "Segoe Print", "Ink Free", "Comic Neue", cursive;
+  --hangs: 0 1px 2px rgb(12 30 48 / 26%), 0.35rem 1.1rem 1.6rem -0.5rem rgb(12 30 48 / 42%);
+  --side: clamp(1rem, 3.4vw, 3rem);
+  --ledge: 4.75rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--tile) url("wall.svg") 0 0 / 34.5rem 23rem;
+  color: var(--ink);
+  font: 400 1.0625rem/1.5 var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+pre,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+a {
+  color: var(--enamel);
+}
+
+:focus-visible {
+  outline: 3px solid var(--enamel);
+  outline-offset: 3px;
+}
+
+/* The house number and what this page is */
+
+.door {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: 1.125rem var(--side) 1rem;
+}
+
+.plate {
+  flex: none;
+  padding: 0 0.55rem;
+  border-radius: 0.45rem;
+  outline: 2px solid #fff;
+  outline-offset: -0.33rem;
+  background: var(--enamel);
+  box-shadow: 0 2px 0 var(--enamel-edge), 0.2rem 0.6rem 0.8rem -0.2rem rgb(12 30 48 / 50%);
+  color: #fff;
+  font: 700 2.25rem/3.25rem var(--sign);
+}
+
+.door h1 {
+  font: 700 1.5rem/1.15 var(--sign);
+}
+
+.door p {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.door > a {
+  flex: none;
+  margin-left: auto;
+  padding: 0.35rem 0;
+  font-size: 0.9375rem;
+}
+
+/* One step: words over two slates, and the phone beside them */
+
+.stepping main {
+  min-height: calc(100vh - 5.4rem - var(--ledge));
+}
+
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas: "words words phone" "who gate phone";
+  grid-template-rows: auto 1fr;
+  gap: 1.125rem 1.5rem;
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: 0.25rem var(--side) 2.5rem;
+}
+
+.stepping .step:not(.is-now) {
+  display: none;
+}
+
+.stepping body {
+  padding-bottom: var(--ledge);
+}
+
+.words {
+  grid-area: words;
+  padding: 1rem 1.5rem 1.15rem;
+  background: var(--paper);
+  box-shadow: var(--hangs);
+}
+
+.words time {
+  float: right;
+  margin-left: 1.5rem;
+  color: var(--soft);
+  font: 700 1.25rem/2.4rem var(--sign);
+}
+
+.words h2 {
+  font: 700 clamp(1.6rem, 2.5vw, 2.25rem) / 1.14 var(--sign);
+  text-wrap: balance;
+}
+
+.words p {
+  max-width: 46rem;
+  margin-top: 0.4rem;
+  line-height: 1.48;
+}
+
+.who {
+  grid-area: who;
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.slate {
+  padding: 0.95rem 1.25rem 1.25rem;
+  border-radius: 0.9rem;
+  background: var(--slate);
+  box-shadow: 0 2px 0 #070c13, 0.4rem 1.2rem 1.7rem -0.5rem rgb(12 30 48 / 55%);
+  color: var(--chalk);
+}
+
+.who > .slate:only-child {
+  flex: 1;
+}
+
+.gate {
+  grid-area: gate;
+}
+
+.slate--without {
+  border: 0.3rem solid var(--stop);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-bottom: 0.7rem;
+}
+
+.bar h3 {
+  font: 700 1.3125rem/1.3 var(--sign);
+}
+
+.bar small {
+  color: var(--chalk-soft);
+  font-size: 0.875rem;
+}
+
+.slate--without .bar small {
+  padding: 0.05rem 0.6rem;
+  background: var(--stop);
+  color: #fff;
+  font: 700 1.0625rem/1.5 var(--sign);
+}
+
+.slate h4 {
+  margin: 0.2rem 0 0.4rem;
+  color: var(--chalk-soft);
+  font: 400 0.875rem/1.4 var(--text);
+}
+
+code,
+pre {
+  font: 500 0.8125rem/1.5 var(--code);
+  overflow-wrap: anywhere;
+}
+
+/* What somebody said, ran and got */
+
+.said {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.said li {
+  display: grid;
+  grid-template-columns: 3.1rem minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.said .file {
+  display: block;
+}
+
+.said small {
+  color: var(--chalk-soft);
+  font-size: 0.8125rem;
+}
+
+.said p {
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+.said .gets code {
+  color: var(--chalk);
+  font-size: 0.875rem;
+}
+
+.said .runs code {
+  display: block;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.4rem;
+  background: var(--slate-low);
+  color: #fff;
+}
+
+.said pre {
+  white-space: normal;
+}
+
+.keep {
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.said pre > span {
+  display: block;
+  padding-left: calc(var(--in) + 2ch);
+  text-indent: -2ch;
+}
+
+.note div {
+  padding: 0.9rem 1.1rem 1rem;
+  background: var(--note);
+  box-shadow: 0.2rem 0.7rem 1rem -0.4rem rgb(0 0 0 / 70%);
+  color: #1d2b4d;
+  transform: rotate(-0.7deg);
+}
+
+.note div p {
+  font: 700 1.1875rem/1.42 var(--hand);
+}
+
+.note div p + p {
+  margin-top: 0.5rem;
+}
+
+/* What is open */
+
+.rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  padding: 0.34rem 0.6rem 0.4rem;
+  border-top: 1px solid rgb(233 239 245 / 14%);
+}
+
+.rule:last-child {
+  border-bottom: 1px solid rgb(233 239 245 / 14%);
+}
+
+.rule b,
+.rule code {
+  font: 600 0.8125rem/1.5 var(--code);
+}
+
+.rule b {
+  flex: none;
+  width: 2.4rem;
+}
+
+.rule code {
+  flex: 1 1 auto;
+}
+
+.rule--added span,
+.rule--missing span,
+.rule--gone span {
+  flex-basis: 100%;
+  padding-left: 3.15rem;
+}
+
+.rule span {
+  color: var(--chalk-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.rule--used b,
+.rule--used code {
+  color: var(--yes);
+}
+
+.rule--added {
+  background: var(--yes);
+  color: var(--slate-low);
+}
+
+.rule--added span {
+  color: var(--slate-low);
+  font-weight: 600;
+}
+
+.rule--gone code,
+.rule--gone b {
+  color: var(--chalk-soft);
+  text-decoration: line-through;
+}
+
+.rule--missing {
+  background: var(--chalk);
+  color: var(--slate);
+}
+
+.rule--missing span {
+  color: var(--slate);
+  font-weight: 600;
+}
+
+/* What was logged */
+
+.log {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.slate .rules + h4 {
+  margin-top: 1.2rem;
+}
+
+.log p {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.log li {
+  display: grid;
+  grid-template-columns: 4.6rem 2rem minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.log time {
+  color: var(--chalk-soft);
+  font: 500 0.8125rem/1.5 var(--code);
+}
+
+.log b {
+  font: 700 0.8125rem/1.5 var(--code);
+}
+
+.log .yes b {
+  color: var(--yes);
+}
+
+.log strong {
+  margin-right: 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.log code {
+  color: var(--chalk);
+}
+
+.log .quiet {
+  display: block;
+  color: var(--chalk-soft);
+}
+
+.ours {
+  padding: 0 0.4rem 0.05rem;
+  border-radius: 0.25rem;
+  background: #fbfdfd;
+  color: var(--enamel);
+  font: 700 0.9375rem/1.4 var(--sign);
+}
+
+/* Paper: who is who, and how it ended */
+
+.paper {
+  padding: 1rem 1.4rem 1.2rem;
+  background: var(--paper);
+  box-shadow: var(--hangs);
+}
+
+.paper h3 {
+  margin-bottom: 0.6rem;
+  font: 700 1.3125rem/1.3 var(--sign);
+}
+
+.paper dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.55rem 1rem;
+}
+
+.paper dt {
+  font: 700 1.0625rem/1.5 var(--sign);
+}
+
+.paper .ours {
+  margin-left: -0.4rem;
+  background: var(--enamel);
+  color: #fff;
+}
+
+.paper dd {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+/* The phone */
+
+.phone {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  grid-area: phone;
+  width: clamp(13rem, calc((100vh - 17.5rem) / 2.174), 18.5rem);
+}
+
+.iphone {
+  padding: 0.45rem;
+  border-radius: 2.75rem;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px #3a4a60, 0.5rem 1.4rem 2rem -0.5rem rgb(12 30 48 / 55%);
+}
+
+.iphone img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2.3rem;
+}
+
+.phone figcaption {
+  width: fit-content;
+  margin: 0.9rem auto 0;
+  padding: 0.3rem 0.6rem 0.35rem;
+  background: var(--paper);
+  box-shadow: var(--hangs);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The edge of the pool, with a tile for every step */
+
+.ledge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: var(--ledge);
+  padding: 0.6rem var(--side) max(0.6rem, env(safe-area-inset-bottom));
+  background: linear-gradient(#f7fafa, #e4ebec 70%, #d6dfe1);
+  box-shadow: 0 -2px 0 #fff, 0 -3px 0 #b7c6ca, 0 -0.8rem 1.4rem rgb(12 30 48 / 20%);
+}
+
+.stepping .ledge {
+  position: fixed;
+  inset: auto 0 0;
+}
+
+html:not(.stepping) .ledge button,
+html:not(.stepping) #count {
+  display: none;
+}
+
+.ledge ol {
+  position: relative;
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+  padding: 0.3rem;
+}
+
+.ledge ol a {
+  display: block;
+  min-width: 2.375rem;
+  padding: 0 0.3rem;
+  border-radius: 0.3rem;
+  background: #fbfdfd;
+  box-shadow: 0 1px 0 #a9bdc2, inset 0 0 0 1px #c4d3d7;
+  color: var(--ink);
+  font: 700 1.0625rem/2.375rem var(--sign);
+  text-align: center;
+  text-decoration: none;
+}
+
+.ledge ol a[aria-current] {
+  background: var(--enamel);
+  box-shadow: 0 2px 0 var(--enamel-edge);
+  color: #fff;
+}
+
+.ledge button {
+  flex: none;
+  min-width: 5.5rem;
+  min-height: 2.875rem;
+  padding: 0 1.25rem;
+  border: 2px solid var(--enamel);
+  border-radius: 0.5rem;
+  background: #fbfdfd;
+  color: var(--enamel);
+  font: 700 1.1875rem/1 var(--sign);
+  cursor: pointer;
+}
+
+.ledge #next {
+  min-width: 8rem;
+  background: var(--enamel);
+  box-shadow: 0 2px 0 var(--enamel-edge);
+  color: #fff;
+}
+
+.ledge button:disabled {
+  border-color: #9fb0ba;
+  color: #56657a;
+  cursor: default;
+}
+
+#count {
+  display: none;
+}
+
+.heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.after {
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: 0 var(--side) 2rem;
+}
+
+.after p {
+  width: fit-content;
+  max-width: 60rem;
+  padding: 0.7rem 1.1rem 0.8rem;
+  background: var(--paper);
+  box-shadow: var(--hangs);
+  font-size: 0.9375rem;
+}
+
+/* A rule opens or goes, and the log fills up. Nothing else moves. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .stepping .is-now .rule--added {
+    animation: opens 0.42s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+
+  .stepping .is-now .rule--missing {
+    animation: knocks 0.36s 0.12s ease-out backwards;
+  }
+
+  .stepping .is-now .log li {
+    animation: lands 0.24s 0.2s ease-out backwards;
+  }
+
+  .stepping .is-now .log li:nth-child(2) {
+    animation-delay: 0.34s;
+  }
+
+  .stepping .is-now .log li:nth-child(n + 3) {
+    animation-delay: 0.48s;
+  }
+}
+
+@keyframes opens {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes knocks {
+  0% {
+    transform: translateX(-0.6rem);
+  }
+
+  45% {
+    transform: translateX(0.25rem);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes lands {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Narrower: the phone goes under the slates, then everything in one column */
+
+@media (max-width: 68rem) {
+  .step {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "words words" "who phone" "gate phone";
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .phone {
+    width: 15rem;
+  }
+
+  .ledge ol a {
+    min-width: 2rem;
+  }
+}
+
+@media (max-width: 56rem) {
+  .stepping .ledge ol {
+    display: none;
+  }
+
+  .stepping #count {
+    display: block;
+    min-width: 5rem;
+    font: 700 1.125rem/1 var(--sign);
+    text-align: center;
+  }
+}
+
+@media (max-width: 42rem) {
+  .door {
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .door > a {
+    display: none;
+  }
+
+  .plate {
+    font-size: 1.75rem;
+    line-height: 2.5rem;
+  }
+
+  .door h1 {
+    font-size: 1.25rem;
+  }
+
+  .door p {
+    font-size: 0.875rem;
+  }
+
+  .step {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .words,
+  .slate,
+  .paper {
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+
+  .words time {
+    float: none;
+    margin: 0;
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+
+  .paper dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .paper dd {
+    margin-bottom: 0.6rem;
+  }
+
+  .phone {
+    position: static;
+    align-self: center;
+    width: min(17rem, 78vw);
+    margin-top: 0.5rem;
+  }
+
+  .ledge {
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .ledge button {
+    min-width: 4.75rem;
+    padding: 0 0.9rem;
+  }
+
+  .ledge #next {
+    min-width: 7.25rem;
+  }
+
+  .log li {
+    grid-template-columns: 4.4rem 1.9rem minmax(0, 1fr);
+  }
+
+  .rule {
+    display: grid;
+    grid-template-columns: 2.6rem minmax(0, 1fr);
+  }
+
+  .rule span {
+    grid-column: 2;
+    padding-left: 0;
+  }
+
+}
+
+/* Windows High Contrast draws its own colors: keep the frames that carry meaning. */
+
+@media (forced-colors: active) {
+  .slate,
+  .words,
+  .paper,
+  .rule--added,
+  .rule--missing,
+  .ledge ol a[aria-current] {
+    border: 2px solid CanvasText;
+  }
+
+  .slate--without {
+    border-color: Mark;
+  }
+
+  .ledge {
+    border-top: 2px solid CanvasText;
+    background: Canvas;
+  }
+}

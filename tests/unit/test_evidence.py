@@ -140,7 +140,9 @@ def test_every_mistake_before_was_the_same_one() -> None:
 
 
 def test_the_raw_results_name_no_person_and_no_place_on_disk() -> None:
+    """`/Users/Shared` is on every Mac, and 127.0.0.1 is this computer, whoever reads it."""
+    place = r"/Users/(?!Shared/agent-workspaces)|/home/|/private/|sk_test|rk_test|rkcs_|sk-or-"
+    address = r"\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b"
     for path in EVIDENCE.rglob("*"):
         if path.is_file():
-            text = path.read_text(encoding="utf-8")
-            assert re.findall(r"/Users/|/home/|/private/|sk_test|rk_test|rkcs_|sk-or-|\b(?:\d{1,3}\.){3}\d{1,3}\b", text) == [], path
+            assert re.findall(f"{place}|{address}", path.read_text(encoding="utf-8")) == [], path

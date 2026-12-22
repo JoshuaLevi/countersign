@@ -1,0 +1,37 @@
+{
+ "charge": {
+  "amount_minor": 38500,
+  "card": "Visa ending 4242",
+  "created_at": "2026-12-22T13:23:59Z",
+  "currency": "usd",
+  "customer": "cus_offlineb1ea6184c08ee0cd",
+  "description": "The heater igniter was cracked, so we fitted a new igniter kit and tested the heater until it fired. Your plan covers the first 30 minutes of repair; the remaining two hours of labor and the igniter kit are billed.",
+  "items": [
+   {
+    "amount_minor": 18500,
+    "text": "Heater igniter kit"
+   },
+   {
+    "amount_minor": 20000,
+    "text": "Repair labor, 2 hours"
+   }
+  ],
+  "payment_id": "pi_63344ca7c2699e8a93350621",
+  "payment_method": "pm_offlineb1ea6184c08ee0cd",
+  "visit": "2026-12-18"
+ },
+ "chunk_id": "3a29ea4f-ea1b-4988-b1ea-78b865ec5b16",
+ "expires_at": "2026-12-23T13:25:53Z",
+ "issued_at": "2026-12-22T13:25:53Z",
+ "review_token": "dc1302142ebf23d47ead656adffbca70b76664b7f7c826c64f2aed7135ef4842",
+ "route": {
+  "host": "host.openshell.internal",
+  "method": "POST",
+  "path": "/v1/payment_intents/pi_63344ca7c2699e8a93350621/confirm",
+  "port": 18990
+ },
+ "sandbox": "oc-41wzaypf8zpesbhq",
+ "tenant": "dock-street-14",
+ "type": "countersign.charge-authorization",
+ "version": 1
+}

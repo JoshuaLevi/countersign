@@ -1,0 +1,8 @@
+$ openshell rule approve oc-41wzaypf8zpesbhq --chunk-id 387116c9-6bf8-4698-9a70-d387c2cd01e7
+Error:   × code: 'The caller does not have permission to execute the specified
+  │ operation', message: "payer-signature: customer has not signed, and this
+  │ charge is outside the standing permission of 14 Dock Street: USD 1,685.00
+  │ is more than the USD 100.00 allowed in one day; USD 1,685.00 is more than
+  │ the USD 250.00 allowed in one month"
+
+$
