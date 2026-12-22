@@ -53,3 +53,13 @@ def test_a_key_that_is_on_file_or_unusable_is_refused(devices: Devices) -> None:
     for call in (lambda: devices.enroll(TENANT_A, {"kty": "RSA"}, "x"), lambda: devices.check(TENANT_A, {})):
         with pytest.raises(EnrolmentError, match="cannot be set up"):
             call()
+
+
+def test_a_lost_phone_goes_off_file_and_the_log_says_so(devices: Devices, tmp_path: Path) -> None:
+    phone = SoftwareSigner.generate()
+    key = devices.enroll(TENANT_A, phone.public_jwk(), "iPhone")
+    devices.remove(TENANT_A, key)
+    assert devices.keys.keys(TENANT_A.name) == ()
+    last = json.loads((tmp_path / "log.jsonl").read_text().splitlines()[-1])
+    assert last["kind"] == "device_removed"
+    assert (last["record"]["key_id"], last["record"]["label"]) == (phone.key_id(), "iPhone")

@@ -75,3 +75,9 @@ class Devices:
         record = {"tenant": tenant.name, "key_id": key.key_id, "label": key.label}
         self.ledger.append("enrollment", {**record, **device_kind(key), "public_key": public})
         return key
+
+    def remove(self, tenant: Tenant, key: PayerKey) -> None:
+        """From now on nothing this device signed counts, a standing permission included."""
+        self.keys.remove(tenant.name, key.key_id)
+        record = {"tenant": tenant.name, "key_id": key.key_id, "label": key.label}
+        self.ledger.append("device_removed", {**record, **device_kind(key)})

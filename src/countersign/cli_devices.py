@@ -44,12 +44,9 @@ def find_device(keys: tuple[PayerKey, ...], wanted: str) -> PayerKey:
 
 
 def cmd_remove_device(settings: Settings, args: argparse.Namespace) -> int:
-    tenant = tenant_named(settings, args.tenant).name
-    store = wiring.payer_keys(settings)
-    key = find_device(store.keys(tenant), args.device)
-    store.remove(tenant, key.key_id)
-    record = {"tenant": tenant, "key_id": key.key_id, "label": key.label, **device_kind(key)}
-    wiring.payer_ledger(settings).append("device_removed", record)
+    tenant, devices = tenant_named(settings, args.tenant), wiring.devices(settings)
+    key = find_device(devices.keys.keys(tenant.name), args.device)
+    devices.remove(tenant, key)
     print(f"removed: {describe(key)}")
     return 0
 
