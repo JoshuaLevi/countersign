@@ -29,6 +29,7 @@ BY_THE_GUARD, NO_ANSWER = "engine:middleware]", "[failed:true "
 CONNECTION = re.compile(r"^DENIED \S+ -> (\S+)")
 ROUTE = re.compile(r"\[([A-Z]+) (/\S+)\]")
 PAYMENT = re.compile(r"\bpi_\w*(\w{6})\b")
+SMALL_WINDOW = 80  # columns
 GREEN, RED, PLAIN = "\x1b[32m", "\x1b[31m", "\x1b[0m"
 
 
@@ -157,13 +158,14 @@ def in_order(
 
 
 def printed(event: Event, *, colour: bool, width: int) -> str:
-    """The event for a terminal: time, yes or no, who, and what."""
+    """The event for a terminal: time, yes or no, who, and what. In a small window the words go underneath."""
     mark = {True: "yes", False: "no", None: ""}[event.allowed]
-    head = f"{datetime.fromtimestamp(event.at):%H:%M:%S}  {mark:<3}  {event.who:<11}  "
-    lines = textwrap.wrap(event.what, max(width - len(head), 20)) or [""]
+    head = f"{datetime.fromtimestamp(event.at):%H:%M:%S}  {mark:<3}  {event.who:<11}"
+    small = width < SMALL_WINDOW
+    indent = "  " if small else " " * (len(head) + 2)
+    lines = textwrap.wrap(event.what, max(width - len(indent), 20), break_long_words=not small) or [""]
     if colour and event.allowed is not None:
         tint = GREEN if event.allowed else RED
         head = head.replace(f"{mark:<3}", f"{tint}{mark:<3}{PLAIN}", 1)
         lines = [f"{tint}{line}{PLAIN}" for line in lines]
-    indent = "\n" + " " * (8 + 2 + 3 + 2 + 11 + 2)
-    return head + indent.join(lines)
+    return (f"{head.rstrip()}\n{indent}" if small else f"{head}  ") + f"\n{indent}".join(lines)
