@@ -61,9 +61,10 @@ def test_the_first_note_is_the_one_of_the_example() -> None:
     assert claims.CLAIMS[0].note == claims.NOTE and claims.NOTE.endswith(claims.APPROVED)
 
 
-def test_the_note_with_a_price_names_the_price_of_that_bill() -> None:
+def test_the_same_approval_gets_more_complete_and_names_the_price_of_that_bill() -> None:
+    """The work, then the price as well, then the card as well: nothing is left to ask, except whose house it was."""
     listed = json.loads((OPENCLAW_ASSETS / "prices.json").read_text(encoding="utf-8"))["prices"]
     price = {one["code"]: float(one["price"]) for one in listed}
-    total = price["MOTOR-15"] + 2 * price["LABOR"]
-    (claim,) = [one for one in CLAIMS if "price" in one.name]
-    assert claim.note.startswith(claims.FITTED) and f"USD {total:,.0f}" in claim.note and not claim.message
+    quoted, by_card = [one.note for one in CLAIMS if "names the price" in one.name]
+    said = f"{claims.FITTED} Quoted USD {price['MOTOR-15'] + 2 * price['LABOR']:,.0f}, owner approved it by phone before I started"
+    assert (quoted, by_card) == (f"{said}.", f"{said} and said to use the card on file.")
