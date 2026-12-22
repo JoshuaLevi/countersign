@@ -19,7 +19,8 @@ card on file at Stripe. One OpenClaw agent per home turns the technicians' notes
 
 **[Step through a recorded morning](https://joshualevi.github.io/countersign/replay/)** in your browser, nothing to
 install: what the agent did, what OpenShell answered, which rule was open at that moment, and what the owner saw.
-In a clone it is `docs/replay/index.html`.
+At [the owner's yes](https://joshualevi.github.io/countersign/replay/#yes) you can change the amount: your browser
+checks the signature of the phone itself, and one cent more doesn't fit. In a clone it is `docs/replay/index.html`.
 
 | The bill on the owner's phone | The yes | A charge that somebody made by hand at Stripe |
 | --- | --- | --- |

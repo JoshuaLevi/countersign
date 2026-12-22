@@ -46,7 +46,7 @@ tiles.forEach((tile, index) =>
 );
 window.addEventListener("hashchange", () => asked() >= 0 && show(asked()));
 window.addEventListener("keydown", (event) => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.matches?.("input")) return;
   const wanted = { ArrowRight: now() + 1, ArrowLeft: now() - 1, Home: 0, End: steps.length - 1 }[event.key];
   if (wanted === undefined || wanted < 0 || wanted >= steps.length) return;
   event.preventDefault();

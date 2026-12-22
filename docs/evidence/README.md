@@ -132,6 +132,7 @@ Countersign, and those are fixed.
 | [`watch.txt`](video/watch.txt) | what `countersign watch` printed |
 | [`agent.json`](video/agent.json) | the agent's three turns from OpenClaw's transcript: what it was told, thought, said, ran and got |
 | [`signed.json`](video/signed.json) | what the owner's phone signed for the USD 385 |
+| [`signature.json`](video/signature.json) | its signature: two lines of Countersign's own log, the phone that went on file and its yes. [Step 10 of the page](../replay/index.html#yes) checks it in your browser, for any amount you fill in |
 | [`policy.txt`](video/policy.txt) | the whole policy at the start, as `openshell policy get --full` printed it. Its hash counts the rules of the provider too, so `policy list` shows another one |
 | [`office.txt`](video/office.txt), [`denied.txt`](video/denied.txt) | the office approves the motor and is refused, and what OpenShell logged when the agent tried to charge it |
 | [`inside.txt`](video/inside.txt) | a charge hidden in a draft, sent by hand from inside the sandbox |

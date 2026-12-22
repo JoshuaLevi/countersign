@@ -463,6 +463,59 @@ pre {
   line-height: 1.45;
 }
 
+/* The reader changes the amount, and their browser checks the signature */
+
+.check {
+  padding-bottom: 1rem;
+}
+
+.check h3 {
+  margin-bottom: 0.4rem;
+}
+
+.check p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.check input,
+.check button {
+  height: 2.375rem;
+  border: 2px solid var(--enamel);
+  border-radius: 0.5rem;
+  background: #fbfdfd;
+  font: 700 1.0625rem/1 var(--sign);
+}
+
+.check input {
+  width: 6.5rem;
+  padding: 0 0.3rem 0 0.6rem;
+  color: var(--ink);
+}
+
+.check button {
+  padding: 0 0.9rem;
+  color: var(--enamel);
+  cursor: pointer;
+}
+
+.check output {
+  display: block;
+  margin-top: 0.5rem;
+  line-height: 1.45;
+}
+
+.check strong {
+  color: #0b6a41;
+  font: 700 1.1875rem/1.3 var(--sign);
+}
+
+.check.is-wrong strong {
+  color: var(--stop);
+}
+
 /* The phone */
 
 .phone {

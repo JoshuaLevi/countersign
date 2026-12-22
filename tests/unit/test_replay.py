@@ -17,7 +17,7 @@ DOCS = Path(__file__).resolve().parents[2] / "docs"
 PAGE = DOCS / "replay"
 EVIDENCE = DOCS / "evidence"
 CUT = "…"
-EMPTY = frozenset({"br", "img", "link", "meta", "wbr"})
+EMPTY = frozenset({"br", "img", "input", "link", "meta", "wbr"})
 BLOCKS = frozenset({"br", "div", "li", "p"})
 STRIPE = "_provider_stripe_dock_street_14:"
 RULE = re.compile(r"method: (\w+)\s+path: (\S+)")
@@ -214,13 +214,26 @@ def test_every_step_shows_a_picture_that_exists_and_is_described() -> None:
         assert len(picture.attrs["alt"]) > 40
 
 
+def test_the_signature_that_the_reader_can_check_is_the_recorded_one() -> None:
+    [form] = [form for step in steps() for form in step.every("form")]
+    lines = json.loads((EVIDENCE / "video" / "signature.json").read_text(encoding="utf-8"))
+    signed = json.loads((EVIDENCE / "video" / "signed.json").read_text(encoding="utf-8"))
+
+    assert json.loads(form.one("script").raw()) == lines
+    assert form.one("input").attrs["value"] == f"{signed['charge']['amount_minor'] / 100:.2f}"
+    assert "hidden" in form.attrs  # until the browser can do it
+
+
 def test_the_page_loads_nothing_from_elsewhere() -> None:
-    style, script = ((PAGE / name).read_text(encoding="utf-8") for name in ("replay.css", "replay.js"))
     whole = page()
+    scripts = [node.attrs["src"] for node in whole.every("script", attr="src")]
+    style = (PAGE / "replay.css").read_text(encoding="utf-8")
+    script = "".join((PAGE / name).read_text(encoding="utf-8") for name in scripts)
     loaded = [node.attrs["src"] for node in whole.every(attr="src")]
     loaded += [node.attrs["href"] for node in whole.every("link") if not node.attrs["href"].startswith("data:")]
     loaded += re.findall(r'url\("([^"]+)"\)', style)
 
+    assert scripts == ["replay.js", "check.js"]
     assert all((PAGE / name).is_file() for name in loaded)
     assert "@import" not in style
     assert not re.search(r"https?:|fetch\(|XMLHttpRequest|import\(|console\.", script)

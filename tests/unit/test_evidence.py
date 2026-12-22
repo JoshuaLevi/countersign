@@ -12,6 +12,9 @@ from typing import Any
 
 import pytest
 
+from countersign.audit import VERIFIED, recheck
+from countersign.canonical import canonical_json
+from countersign.signing import b64url_decode
 from tests.live.attacks import NOT_AN_ATTEMPT
 from tests.live.claims import CLAIMS
 
@@ -171,3 +174,14 @@ def test_the_raw_results_name_no_person_and_no_place_on_disk() -> None:
     for path in EVIDENCE.rglob("*"):
         if path.is_file():
             assert re.findall(f"{place}|{address}", path.read_text(encoding="utf-8")) == [], path
+
+
+def test_the_yes_in_the_video_holds_against_the_key_of_that_phone() -> None:
+    video = EVIDENCE / "video"
+    phone, yes = json.loads((video / "signature.json").read_text(encoding="utf-8"))
+    signed = json.loads((video / "signed.json").read_text(encoding="utf-8"))
+    [check] = recheck((phone, yes))
+
+    assert (check.outcome, check.device) == (VERIFIED, "iPhone")
+    assert b64url_decode(yes["record"]["statement"]) == canonical_json(signed)
+    assert check.subject == signed["charge"]["payment_id"]

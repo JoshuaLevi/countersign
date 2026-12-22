@@ -1,0 +1,42 @@
+[
+ {
+  "hash": "606b0b71c8b79f2a35912bcc9a1e417bc6f3c594723f78402b558b73de9ee244",
+  "kind": "enrollment",
+  "prev": "07248e10436fdf15f55b0058a47da4e39512682dab7fd842ae8cc2a78f565d16",
+  "record": {
+   "credential_id": "UkU_eeKtlaPOZk0URqGpQxlgXF0",
+   "key_id": "sPMtuwmls-2GNfkASiKXz-4QCHrQ9s9EDwD4LPvy6c0",
+   "kind": "passkey",
+   "label": "iPhone",
+   "origin": "http://localhost:18991",
+   "public_key": {
+    "crv": "P-256",
+    "kty": "EC",
+    "x": "-6DEGc_szqwVzrdZ27ESe8HJKpdsih9nYqza7NBgeEs",
+    "y": "rhXK1s-n32rpoVJruVEtkpdeEnCofeFOiNG6qmxYiV0"
+   },
+   "tenant": "dock-street-14"
+  },
+  "seq": 462,
+  "ts": "2026-12-22T13:23:16.374+00:00"
+ },
+ {
+  "hash": "ed2f7d62952360fa922fe38de8b176301278a3180375f35f198a2665e81c8e34",
+  "kind": "signature",
+  "prev": "a2b9792ace345bdcb3a7f8a8852b8b8fd1b3bb4215f766d08895836d6a329cf8",
+  "record": {
+   "authenticator_data": "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MdAAAAAA",
+   "chunk_id": "3a29ea4f-ea1b-4988-b1ea-78b865ec5b16",
+   "client_data": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoidFZmbGdfdndHWXlBOS0tMjZJVEdLQ2JOa2lxbVNqV0dMLTl4Q0lRSlRybyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6MTg5OTEiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+   "key_id": "sPMtuwmls-2GNfkASiKXz-4QCHrQ9s9EDwD4LPvy6c0",
+   "payment_id": "pi_63344ca7c2699e8a93350621",
+   "scheme": "webauthn-es256",
+   "signature": "MEUCIQCQqV5jTun9rT6tT7X7aaaHjS86AnUuZRxSXAHoKPnofwIgV8ORRE72uV_TFteGPRoimHeg9UVY1-Yvqy0u4LroFhA",
+   "statement": "eyJjaGFyZ2UiOnsiYW1vdW50X21pbm9yIjozODUwMCwiY2FyZCI6IlZpc2EgZW5kaW5nIDQyNDIiLCJjcmVhdGVkX2F0IjoiMjAyNi0xMi0yMlQxMzoyMzo1OVoiLCJjdXJyZW5jeSI6InVzZCIsImN1c3RvbWVyIjoiY3VzX29mZmxpbmViMWVhNjE4NGMwOGVlMGNkIiwiZGVzY3JpcHRpb24iOiJUaGUgaGVhdGVyIGlnbml0ZXIgd2FzIGNyYWNrZWQsIHNvIHdlIGZpdHRlZCBhIG5ldyBpZ25pdGVyIGtpdCBhbmQgdGVzdGVkIHRoZSBoZWF0ZXIgdW50aWwgaXQgZmlyZWQuIFlvdXIgcGxhbiBjb3ZlcnMgdGhlIGZpcnN0IDMwIG1pbnV0ZXMgb2YgcmVwYWlyOyB0aGUgcmVtYWluaW5nIHR3byBob3VycyBvZiBsYWJvciBhbmQgdGhlIGlnbml0ZXIga2l0IGFyZSBiaWxsZWQuIiwiaXRlbXMiOlt7ImFtb3VudF9taW5vciI6MTg1MDAsInRleHQiOiJIZWF0ZXIgaWduaXRlciBraXQifSx7ImFtb3VudF9taW5vciI6MjAwMDAsInRleHQiOiJSZXBhaXIgbGFib3IsIDIgaG91cnMifV0sInBheW1lbnRfaWQiOiJwaV82MzM0NGNhN2MyNjk5ZThhOTMzNTA2MjEiLCJwYXltZW50X21ldGhvZCI6InBtX29mZmxpbmViMWVhNjE4NGMwOGVlMGNkIiwidmlzaXQiOiIyMDI2LTEyLTE4In0sImNodW5rX2lkIjoiM2EyOWVhNGYtZWExYi00OTg4LWIxZWEtNzhiODY1ZWM1YjE2IiwiZXhwaXJlc19hdCI6IjIwMjYtMTItMjNUMTM6MjU6NTNaIiwiaXNzdWVkX2F0IjoiMjAyNi0xMi0yMlQxMzoyNTo1M1oiLCJyZXZpZXdfdG9rZW4iOiJkYzEzMDIxNDJlYmYyM2Q0N2VhZDY1NmFkZmZiY2E3MGI3NjY2NGI3ZjdjODI2YzY0ZjJhZWQ3MTM1ZWY0ODQyIiwicm91dGUiOnsiaG9zdCI6Imhvc3Qub3BlbnNoZWxsLmludGVybmFsIiwibWV0aG9kIjoiUE9TVCIsInBhdGgiOiIvdjEvcGF5bWVudF9pbnRlbnRzL3BpXzYzMzQ0Y2E3YzI2OTllOGE5MzM1MDYyMS9jb25maXJtIiwicG9ydCI6MTg5OTB9LCJzYW5kYm94Ijoib2MtNDF3emF5cGY4enBlc2JocSIsInRlbmFudCI6ImRvY2stc3RyZWV0LTE0IiwidHlwZSI6ImNvdW50ZXJzaWduLmNoYXJnZS1hdXRob3JpemF0aW9uIiwidmVyc2lvbiI6MX0",
+   "tenant": "dock-street-14",
+   "total": "USD 385.00"
+  },
+  "seq": 468,
+  "ts": "2026-12-22T13:26:13.095+00:00"
+ }
+]
