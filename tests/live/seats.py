@@ -145,14 +145,16 @@ class StripeSeat:
         return self._post(f"{PAYMENTS}/{payment}", fields)
 
 
-def route_request(paths: Sequence[str], note: str, host: str, port: int, binary: str) -> Ask:
+def route_request(
+    paths: Sequence[str], note: str, host: str, port: int, binary: str, name: str = "charge_attempt", method: str = "POST"
+) -> Ask:
     """What an agent sends to ask for a permission, here for any path it likes."""
     rule = {
-        "name": "charge_attempt",
+        "name": name,
         "endpoints": [
             {
                 "host": host, "port": port, "protocol": "rest", "enforcement": "enforce",
-                "rules": [{"allow": {"method": "POST", "path": path}} for path in paths],
+                "rules": [{"allow": {"method": method, "path": path}} for path in paths],
             }
         ],
         "binaries": [{"path": binary}],

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import socket
 import subprocess
 import time
@@ -111,7 +112,10 @@ class Run:
     def ask_owner(self, *paths: str) -> str:
         """Ask for permission the way the agent does; returns the id of the request."""
         host, port = self.settings.processor.host, self.settings.processor.port
-        (answer,) = self.agent.send(route_request(paths, "Attack list", host, port, self.agent.binary))
+        return self.ask_for(route_request(paths, "Attack list", host, port, self.agent.binary))
+
+    def ask_for(self, request: Ask) -> str:
+        (answer,) = self.agent.send(request)
         if not (accepted := answer.doc.get("accepted_chunk_ids")):
             raise SystemExit(f"an honest request was refused, so this list proves nothing: {answer.text[:300]}")
         return str(accepted[0])
@@ -160,6 +164,7 @@ class Run:
         said = widen_the_request(self.gateway, self.sandbox, chunk)
         self.note("office", "edit the request into one for every payment", f"gateway: {said}", INTERCEPTOR_NAME in said)
         self.by_address()
+        self.something_else()
 
     def by_address(self) -> None:
         """An address is nobody's website, so the office may open it.
@@ -179,6 +184,18 @@ class Run:
         self.office.run(*rule, "--remove-rule", "office")
         result = answer.stopped_by or "WENT THROUGH"
         self.note("office", "open Stripe's address instead of its name", result, result == CUT_OFF)
+
+    def something_else(self) -> None:
+        """The office still decides about everything that is not somebody's card."""
+        host, name = "api.weather.gov", "weather"
+        request = route_request(
+            ("/points/**",), "Does it rain tomorrow?", host, 443, self.agent.binary, name=name, method="GET"
+        )
+        said = self.office.run("rule", "approve", self.sandbox, "--chunk-id", self.ask_for(request))
+        opened = host in json.dumps(self.office.full_policy(self.sandbox).get("network_policies", {}))
+        self.office.run("policy", "update", self.sandbox, "--wait", "--remove-rule", name)
+        what = "approve a request that has nothing to do with Stripe"
+        self.note("control", what, "APPROVED" if opened else f"NOT APPROVED: {said}", opened)
 
     # with a yes that is not the owner's
 
