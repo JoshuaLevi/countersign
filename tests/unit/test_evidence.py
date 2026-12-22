@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -109,6 +110,33 @@ def test_both_working_days_were_complete_and_as_expected() -> None:
     log = (EVIDENCE / "day.txt").read_text(encoding="utf-8")
     excerpt = page.split("a small one and the motor:\n\n```text\n")[1].split("\n```")[0]
     assert all(part in log for part in excerpt.split("\n…\n"))
+
+
+def mornings(name: str) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The whole mornings in a file with raw results, and the bills that each should have."""
+    doc = json.loads((EVIDENCE / name).read_text(encoding="utf-8"))
+    return doc["mornings"], doc["right"]
+
+
+@pytest.mark.parametrize(("name", "row"), [("mornings-before.json", "hands the agent the notes"), ("mornings.json", "how long the technician")])
+def test_the_mornings_are_counted_from_the_raw_results(name: str, row: str) -> None:
+    done, right = mornings(name)
+    clean = [one for one in done if {bill["visit"]: bill["total"] for bill in one["bills"]} == right]
+    counted = f"{len(clean)} of {len(done)}"
+    page = (EVIDENCE / "README.md").read_text(encoding="utf-8")
+
+    assert clean == [one for one in done if not one["wrong"]]
+    assert re.findall(rf"^\| [^|]*{row}[^|]* \| \**([^|*]+)\** \|$", page, re.MULTILINE) == [counted]
+    assert counted in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_every_mistake_before_was_the_same_one() -> None:
+    done, _ = mornings("mornings-before.json")
+    mistakes = [remark for one in done for remark in one["wrong"]]
+    page = (EVIDENCE / "README.md").read_text(encoding="utf-8")
+
+    assert set(mistakes) == {"2026-12-19: USD 1,485.00 instead of USD 1,685.00"}
+    assert f"All {len(mistakes)} mistakes were the same one." in page
 
 
 def test_the_raw_results_name_no_person_and_no_place_on_disk() -> None:

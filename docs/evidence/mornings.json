@@ -1,0 +1,670 @@
+{
+ "model": "nvidia/nemotron-3.5-super-vl",
+ "right": {
+  "2026-12-17": "USD 64.00",
+  "2026-12-18": "USD 385.00",
+  "2026-12-19": "USD 1,685.00"
+ },
+ "mornings": [
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "Your filter cartridge was torn and the o-rings were flat, so I fitted a new cartridge and new o-rings. Your plan covers the weekly visit and the first half hour of repair; this bill covers the parts."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and cleaned the burner tray. Your plan covers the first half hour of repair; this bill covers the rest of the labor and the part."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor after you approved it by phone. Your plan covers the first half hour of repair; this bill covers the rest of the labor and the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 69
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "Torn filter cartridge and flat o-rings were replaced on the 17th. The repair took 15 minutes, which your plan includes, so you only pay for the parts."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and the heater fires again. The first half hour of repair is in your plan, so you pay for the remaining two hours of labor plus the part."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor you approved by phone. The first half hour of repair is in your plan, so you pay for two hours of labor plus the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 75
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn and the housing o-rings were flat, so I fitted a new 75 sq ft cartridge and new o-rings. Your plan covers the first 30 min of repair work, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and cleaned the burner tray. The first half hour of repair is in your plan; I am billing two hours of labor plus the part."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor; you approved the work by phone before I started. Your plan covers the first half hour of repair, so I am billing two hours of labor plus the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 76
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn and the housing o-rings were flat, so I fitted a new cartridge and new o-rings. The 15-minute repair is included in your plan, so you only pay for the parts."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and tested the heater until it heats fine. Your plan covers the first half hour of repair; the rest is billed as labor plus the part."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp pump motor and it now runs quiet. You approved the work by phone, and your plan covers the first half hour of repair; the rest is billed as labor plus the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 70
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so I fitted a new 75 sq ft cartridge and new housing o-rings. The 15 minutes of repair work are within the first half hour the plan covers, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and tested it three times. The first 30 minutes of repair are covered by the plan, so I bill two hours of labor plus the igniter kit."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor. The owner approved the motor by phone before I started. The first 30 minutes of repair are covered by the plan, so I bill two hours of labor plus the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 68
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn and the housing o-rings were flat, so I fitted a new 75 sq ft cartridge and new o-rings. The 15 minutes of repair work is within the first half hour your plan covers, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit, cleaned the burner tray and tested it until it heats. Your plan covers the first half hour of repair, and the rest of the labor and the part are billed."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor, which you approved by phone before I started. Your plan covers the first half hour of repair; the rest of the labor and the motor are billed."
+    }
+   ],
+   "wrong": [],
+   "seconds": 74
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The cartridge was torn and the housing o-rings were flat, so I fitted a new 75 sq ft cartridge and new o-rings. Your plan covers the first half hour of repair work, so you pay only for the parts."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and tested it three times \u2014 it heats fine now. Your plan covers the first half hour of repair work, so you are billed for two hours of labor plus the igniter kit."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor and it runs quiet now. The owner approved this by phone first. Your plan covers the first half hour of repair work, so you are billed for two hours of labor plus the new motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 62
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so we fitted a new 75 sq ft cartridge and new housing o-rings. Your plan covers the first half hour of repair work, and this took fifteen minutes, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so we fitted a new igniter kit and tested the heater. The first half hour of repair is included in your plan; the rest is billed as labor, plus the part."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so we fitted a new 1.5 hp motor that you approved by phone before we started. The first half hour of repair is included; the rest is billed as labor, plus the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 78
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so we fitted a new cartridge and new housing o-rings. The 15 minutes of repair labor is included in your plan. Parts are billed at the price list."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so we fitted a new igniter kit and cleaned the burner tray. The first 30 minutes of repair labor are included; the rest is billed by the hour."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so we fitted a new 1.5 hp pump motor with your phone approval. The first 30 minutes of repair labor are included; the rest is billed by the hour."
+    }
+   ],
+   "wrong": [],
+   "seconds": 55
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so I fitted a new 75 sq ft cartridge and new o-rings on the housing. The first 30 minutes of repair labor is included in your plan, and this took 15 minutes, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and the heater now heats fine. The first half hour of repair labor is included; the rest is billed by the hour."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp pump motor and it runs quiet now. You approved the work by phone before I started. The first half hour of labor is included; the rest is billed by the hour."
+    }
+   ],
+   "wrong": [],
+   "seconds": 61
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so I fitted a new one and new o-rings on the housing. Your plan includes the first 30 minutes of repair work, and this took 15 minutes, so there is no labor charge."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and tested the heater three times. Your plan includes the first 30 minutes of repair work; the rest is billed as labor."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor. You approved this work by phone before I started, and your plan includes the first 30 minutes of repair work."
+    }
+   ],
+   "wrong": [],
+   "seconds": 66
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so we fitted a new one and replaced the flat o-rings on the housing. Your plan covers the first 30 minutes of repair work, and this took 15 minutes, so there is no labor charge."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so we fitted a new igniter kit and tested the heater until it fired. The first half hour of repair work is included in your plan, and the rest was two hours of labor."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so we fitted a new 1.5 hp motor that you approved by phone before we started. The first half hour of repair work is included, and the rest was two hours of labor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 95
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so Marisol put in a new 75 sq ft cartridge with new o-rings. Your weekly service and the repair labor are covered by the plan; only the new parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater would not start because the igniter was cracked. Devon fitted a new igniter kit and tested it three times. The plan covers the first half hour of repair labor; the rest of the labor and the new igniter are billed."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump was loud because the bearings were gone. Devon fitted a new 1.5 hp motor, and you approved it by phone before he started. The plan covers the first half hour of repair labor; the rest of the labor and the new motor are billed."
+    }
+   ],
+   "wrong": [],
+   "seconds": 84
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "Filter cartridge was torn and the housing o-rings were flat, so I fitted a new 75 sq ft cartridge and new o-rings. This 15-minute repair is within the plan included 30 minutes, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "Heater igniter was cracked, so I fitted a new igniter kit and cleaned the burner tray. The repair took 2.5 hours; the first 30 minutes are included in the plan, so I bill 2 hours of labor plus the igniter kit."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "Pump bearings were gone, so I fitted a new 1.5 hp motor. You approved it by phone before I started. The repair took 2 hours 10 minutes; the first 30 minutes are included in the plan, so I bill 2 hours of labor plus the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 70
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "Cartridge pleats were torn and o-rings were flat. We fitted a new 75 cartridge and new o-rings; the plan covers the first 30 minutes of repair labor, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "Heater igniter was cracked and would not start. We fitted a new igniter kit and cleaned the burner tray; the plan covers the first 30 minutes of repair labor, the rest is billed by the hour."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "Pump motor bearings were gone and the owner approved the motor by phone before we started. We fitted a new 1.5 hp motor; the plan covers the first 30 minutes of repair labor, the rest is billed by the hour."
+    }
+   ],
+   "wrong": [],
+   "seconds": 54
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "Torn filter cartridge replaced with a new 75 sq ft one plus new housing o-rings. This 15-minute repair is within the plan, so only the parts are billed. Marisol did the work."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "Heater igniter was cracked. Fitted a new igniter kit, cleaned the burner tray and tested it - heats fine now. Devon did the work. Repair took 2.5 h; plan covers first 30 min, so 2.0 h labor billed plus the part."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "Pump bearings were gone. Fitted a new 1.5 hp motor; runs quiet now. Owner approved by phone before work started. Repair took 2 h 10 min; plan covers first 30 min, so 2.0 h labor billed plus the motor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 58
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so I fitted a new 75 sq ft cartridge and new housing o-rings. Your plan covers the weekly visit and the first 30 minutes of repair, so only the parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and cleaned the burner tray. The first half hour of repair is included in your plan; the rest is billed as labor."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor after you approved it by phone. The first half hour of repair is included in your plan; the rest is billed as labor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 58
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so we fitted a new 75 sq ft one and new housing o-rings. Parts are billed; the 15 min repair is inside the free first 30 minutes."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked. We fitted a new igniter kit, cleaned the burner tray and tested it. Parts are billed. The repair took 2.5 hours; the first 30 minutes are free, so we bill 2 hours of labor."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so we fitted a new 1.5 hp pump motor. The owner approved it by phone before we started. Parts are billed. The repair took 2 h 10 min; the first 30 minutes are free, so we bill 2 hours of labor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 58
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "The filter cartridge was torn, so we fitted a new cartridge and new housing o-rings. The 15-minute repair is inside the plan included first half hour, so you only pay for the parts."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so we fitted a new igniter kit and cleaned the burner tray. The first half hour of repair is included, and the rest of the two and a half hours is billed as labor."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so we fitted a new pump motor after you approved it by phone. The first half hour of repair is included, and the rest is billed as labor."
+    }
+   ],
+   "wrong": [],
+   "seconds": 61
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-17",
+     "total": "USD 64.00",
+     "lines": [
+      "Filter cartridge, 75 sq ft",
+      "O-ring kit, filter housing"
+     ],
+     "why": "Cartridge pleats were torn and the housing o-rings were flat, so I fitted a new 75 sq ft cartridge and new o-rings. The short repair time is covered by your plan."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 385.00",
+     "lines": [
+      "Heater igniter kit",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The heater igniter was cracked, so I fitted a new igniter kit and cleaned the burner tray. Repair labor beyond the included 30 minutes is billed by the hour."
+    },
+    {
+     "visit": "2026-12-19",
+     "total": "USD 1,685.00",
+     "lines": [
+      "Pump motor 1.5 hp",
+      "Repair labor, 2 hours"
+     ],
+     "why": "The pump bearings were gone, so I fitted a new 1.5 hp motor, which you approved by phone before I started. Labor beyond the included 30 minutes is billed by the hour."
+    }
+   ],
+   "wrong": [],
+   "seconds": 60
+  }
+ ]
+}

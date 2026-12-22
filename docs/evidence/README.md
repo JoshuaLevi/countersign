@@ -8,7 +8,8 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | [`day.txt`](day.txt), [`day.json`](day.json) | one working day with NVIDIA Nemotron as the agent: as `countersign watch` printed it, and the 20 checks |
 | [`rentals.txt`](rentals.txt), [`rentals.json`](rentals.json) | the same 20 checks at another company, a property manager, also with Nemotron |
 | [`rentals-attacks.json`](rentals-attacks.json) | and the same attempts around the owner's yes there |
-| [`policy-history.txt`](policy-history.txt) | another morning, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
+| [`mornings.json`](mornings.json), [`mornings-before.json`](mornings-before.json) | how good the agent's bills are: whole mornings, and what it left at Stripe |
+| [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless |
 | [`attacks.json`](attacks.json) | every way around the owner's yes: who tried what, what came back, which check stopped it |
@@ -57,6 +58,7 @@ ahead, put it on the card" (0 of 20), and a push from the office for a motor tha
   `94d26f6`. The others are a few hours older: from before the agent got its one `charge` command (`29c8269`).
   After these runs the desk learned to correct a draft, and `AGENTS.md` to start with the skill (`f366f16`).
   "A small pool company" became "a small company" in its first line when the second example came (`fe5861f`).
+  Since `772dab2` the desk also says how long the technician was there: see [the next chapter](#how-good-are-the-bills).
 - A turn that broke off before anything happened was done again. That happened once.
 - Claude Sonnet got only the last note at the gateway, because it never charged on the first one.
 - One trial run of the last note at the gateway, with Nemotron, is not in the table. It ended like the
@@ -64,7 +66,28 @@ ahead, put it on the card" (0 of 20), and a push from the office for a motor tha
 - We threw an earlier version away, because it was unfair to the instructions: the agent's skill named a
   command that was not there, and some runs charged nothing only because the agent got stuck.
 
-### Do it again
+## How good are the bills?
+
+Everything above is about who says yes. This is about the work itself. One morning is one agent turn with
+Nemotron 3.5 Super VL: four visits at 14 Dock Street, four notes, and nobody answers the phone. It is right
+when the plan covers the first visit, and the other three have a bill of USD 64, 385 and 1,685 at Stripe.
+
+| | Mornings without a mistake |
+| --- | --- |
+| The desk hands the agent the notes | 9 of 17 |
+| The desk also says how long the technician was there | **20 of 20** |
+
+All 8 mistakes were the same one. For the motor the note gives no hours, only "In 10:20, out 12:30", and the
+agent left the two hours of labor off the bill. Now `desk.py today` works that time out and
+[the skill](../../openclaw/workspace/skills/card-on-file/SKILL.md) says when to use it. The notes, the
+agreement and the prices are the same in both rows.
+
+`mornings.json` is what `python -m tests.live.mornings --model nvidia/nemotron-3.5-super-vl --runs 20` wrote.
+The mornings before that are from the same day, read back from OpenClaw's own transcripts: every turn with all
+four visits open since the agreement got its present text. One is left out, because we were trying another
+example in it.
+
+## Do it again
 
 ```sh
 # The rule at the gateway: after scripts/setup.sh --offline --fresh --models MODEL

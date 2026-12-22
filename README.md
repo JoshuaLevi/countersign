@@ -119,7 +119,9 @@ machine when the owner puts the card on file, and the office has only OpenShell'
   at the desk every five minutes without using a model. The agent only wakes up for news: a new
   note, a message, a question or a yes.
 - **A skill** (`card-on-file`) and a small helper, `desk.py`, that prints one JSON object per
-  command. Bills are read back from Stripe and OpenShell, never from the agent's memory.
+  command. Bills are read back from Stripe and OpenShell, never from the agent's memory. With all four
+  visits on the desk, Nemotron 3.5 Super VL got [20 of 20 mornings right](docs/evidence/README.md#how-good-are-the-bills).
+  Before the desk worked out how long the technician was there, it was 9 of 17.
 - **The owner can ask.** A question from the phone arrives as a message on the visit. The agent looks
   it up in the notes and the agreement and answers above the same bill. A question opens nothing.
 
@@ -328,10 +330,10 @@ bindings         = ["http_request_pre_credentials"]
 | `openclaw` | the agent's workspace: instructions, skill, `desk.py`, the watcher |
 | `examples` | the papers of the two companies: the price list, and per home the agreement and the notes |
 | `scripts` | set-up, services, one agent turn, the live checks |
-| `tests` | over 1,300 tests, 93% coverage; `tests/live` holds the day, the attacks and the measurement |
+| `tests` | over 1,400 tests, 93% coverage; `tests/live` holds the day, the attacks and the measurement |
 
 ```sh
-.venv/bin/pytest          # over 1,300 tests, no OpenShell, OpenClaw or network needed
+.venv/bin/pytest          # over 1,400 tests, no OpenShell, OpenClaw or network needed
 ```
 
 Every decision of the interceptor, the guard, the page and the spending record goes into a
