@@ -18,7 +18,9 @@ function shortDate(text) {
 function historyLine(line) {
   const row = el("li", `charge charge--${line.yes}`);
   row.dataset.payment = line.payment_id;
-  const what = el("span", "charge__what", line.description || "Charge without a description");
+  // A bill has lines from the price list. A charge made by hand has at most a description.
+  const words = line.items.join(", ") || line.description || "Charge without a description";
+  const what = el("span", "charge__what", words);
   row.append(
     el("time", "charge__when", shortDate(line.at)),
     what,

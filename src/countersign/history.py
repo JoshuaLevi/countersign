@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from countersign.audit import VERIFIED, AuditError, SignatureCheck, read_entries, recheck
 from countersign.cards import CardOnFile
@@ -46,10 +46,11 @@ class Line:
     total: str
     visit: str
     description: str
+    items: tuple[str, ...]  # the lines of the bill; empty when it was not one the owner could be shown
     yes: str
     by: str  # the device that signed the charge or the permission
 
-    def to_view(self) -> dict[str, str]:
+    def to_view(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -86,15 +87,19 @@ class CardHistory:
 
     def _line(self, payment: Payment, card: CardOnFile, checks: Sequence[SignatureCheck]) -> Line:
         try:
-            yes, by = self._who(charge_of(payment, card), checks)
+            charge = charge_of(payment, card)
         except ChargeError:
-            yes, by = NOBODY, ""  # not a charge the owner could have been shown
+            yes, by, items = NOBODY, "", ()
+        else:
+            yes, by = self._who(charge, checks)
+            items = tuple(item.text for item in charge.items)
         return Line(
             payment_id=payment.payment_id,
             at=payment.created_at,
             total=format_money(payment.received_minor, payment.currency),
             visit=str(payment.metadata.get(VISIT_KEY, "")),
             description=payment.description,
+            items=items,
             yes=yes,
             by=by,
         )

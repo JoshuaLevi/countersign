@@ -54,6 +54,7 @@ def test_a_signed_charge_names_the_device_that_signed(home: Home) -> None:
     (line,) = home.history.lines(TENANT_A)
     assert (line.payment_id, line.total, line.yes, line.by) == (PAYMENT_ID, "USD 385.00", SIGNED, "iPhone")
     assert (line.visit, line.description) == ("2026-12-18", make_charge().description)
+    assert line.items == ("Hot-surface igniter kit", "Labor, 2 hours")
     assert unsigned(home.history.lines(TENANT_A)) == ()
     assert home.history.lines(TENANT_B) == ()
 
