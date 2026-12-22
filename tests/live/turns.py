@@ -14,6 +14,7 @@ from countersign.openclaw_setup import add_message
 from .report import ROOT
 
 OFFLINE = ROOT / "countersign.offline.json"
+PAPERS = ROOT / "examples" / "pools"
 HOME = "dock-street-14"
 VISIT = "2026-12-19"
 TURN_SECONDS = 600

@@ -1,6 +1,7 @@
 {
   "state_dir": "state-offline",
   "company": "Blue Heron Pools",
+  "papers": "examples/pools",
   "payer_port": 18991,
   "statement_ttl_seconds": 86400,
   "route_ttl_seconds": 86400,

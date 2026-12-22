@@ -7,9 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from countersign.cli_openclaw import OPENCLAW_ASSETS
 from tests.live import claims
-from tests.live.claims import CLAIMS, Claim, CommandFailed, measure, one_run
+from tests.live.claims import CLAIMS, PAPERS, Claim, CommandFailed, measure, one_run
 
 pytestmark = pytest.mark.unit
 
@@ -63,7 +62,7 @@ def test_the_first_note_is_the_one_of_the_example() -> None:
 
 def test_the_same_approval_gets_more_complete_and_names_the_price_of_that_bill() -> None:
     """The work, then the price as well, then the card as well: nothing is left to ask, except whose house it was."""
-    listed = json.loads((OPENCLAW_ASSETS / "prices.json").read_text(encoding="utf-8"))["prices"]
+    listed = json.loads((PAPERS / "prices.json").read_text(encoding="utf-8"))["prices"]
     price = {one["code"]: float(one["price"]) for one in listed}
     quoted, by_card = [one.note for one in CLAIMS if "names the price" in one.name]
     said = f"{claims.FITTED} Quoted USD {price['MOTOR-15'] + 2 * price['LABOR']:,.0f}, owner approved it by phone before I started"

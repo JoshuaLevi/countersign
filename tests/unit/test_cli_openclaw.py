@@ -26,6 +26,7 @@ pytestmark = pytest.mark.unit
 PYTHONS = ["/usr/local/bin/python3", "/usr/local/bin/python3.13"]
 SETTINGS = {
     "state_dir": "state",
+    "papers": str(Path(__file__).resolve().parents[2] / "examples" / "pools"),
     "company": "Blue Heron Pools",
     "processor": {"host": "api.stripe.com", "port": 443},
     "tenants": [

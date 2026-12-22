@@ -31,8 +31,8 @@ from countersign.config import HTTPS_PORT, Processor, Settings, Tenant
 from countersign.files import exclusive, write_json
 from countersign.provision import DEFAULT_IMAGE
 
-# Under the project's openclaw/ folder.
-TEMPLATE_DIR_NAME, HOMES_DIR_NAME, PRICES_FILE_NAME = "workspace", "homes", "prices.json"
+# In the folder with a company's papers.
+HOMES_DIR_NAME, PRICES_FILE_NAME = "homes", "prices.json"
 ANSWERS_FILE_NAME = "stand-in.json"  # what the scripted model does; no agent may read it
 # In a customer's workspace.
 HOME_FILE_NAME, MESSAGES_FILE_NAME = "home.json", "messages.json"
@@ -235,10 +235,13 @@ def _gateway_token(layout: Layout) -> str:
 
 
 def install(
-    tenant: Tenant, home: Mapping[str, str], layout: Layout, runtime: Runtime, assets: Path
+    tenant: Tenant, home: Mapping[str, str], layout: Layout, runtime: Runtime, template: Path, papers: Path
 ) -> None:
-    """Write the workspace and the OpenClaw profile for one customer; safe to run again."""
-    template, paperwork = assets / TEMPLATE_DIR_NAME, assets / HOMES_DIR_NAME / tenant.name
+    """Write the workspace and the OpenClaw profile for one customer; safe to run again.
+
+    ``template`` is the same for every company; ``papers`` holds what this one charges and agreed.
+    """
+    paperwork = papers / HOMES_DIR_NAME / tenant.name
     if not (template / "desk.py").is_file():
         raise SetupError(f"{template} is not the workspace template")
     if not (paperwork / "agreement.md").is_file():
@@ -252,7 +255,7 @@ def install(
     for source in (template, paperwork):
         shutil.copytree(source, layout.workspace, dirs_exist_ok=True, ignore=without_answers)
     os.chmod(layout.workspace, PRIVATE_DIR_MODE)  # copytree copies the template folder's mode
-    shutil.copy(assets / PRICES_FILE_NAME, layout.workspace / PRICES_FILE_NAME)
+    shutil.copy(papers / PRICES_FILE_NAME, layout.workspace / PRICES_FILE_NAME)
     _write_json(layout.workspace / HOME_FILE_NAME, dict(home))
     _write_private(layout.config_file, json.dumps(config, indent=2) + "\n")
 

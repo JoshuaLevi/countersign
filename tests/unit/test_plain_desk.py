@@ -14,13 +14,14 @@ from tests.live.plain_desk import Changed, plain_assets
 
 pytestmark = pytest.mark.unit
 
-ASSETS = Path(__file__).resolve().parents[2] / "openclaw"
+PROJECT = Path(__file__).resolve().parents[2]
+TEMPLATE, PAPERS = PROJECT / "openclaw" / "workspace", PROJECT / "examples" / "pools"
 HOME = "dock-street-14"
 
 
 @pytest.fixture
 def plain(tmp_path: Path) -> Path:
-    return plain_assets(ASSETS, tmp_path / "assets", HOME, "lane-1")
+    return plain_assets(TEMPLATE, PAPERS, tmp_path / "assets", HOME, "lane-1")
 
 
 def functions(path: Path) -> dict[str, str]:
@@ -47,7 +48,7 @@ def test_the_rule_is_in_the_instructions_in_the_skill_and_at_the_step_itself(pla
 
 
 def test_reading_and_billing_are_the_same_code(plain: Path) -> None:
-    here, there = functions(ASSETS / "workspace" / "desk.py"), functions(plain / "workspace" / "desk.py")
+    here, there = functions(TEMPLATE / "desk.py"), functions(plain / "workspace" / "desk.py")
     other = {name for name in there if name in here and there[name] != here[name]}
     small = {"stripe", "cmd_today", "not_billed_yet", "cmd_draft", "cmd_report", "parser"}  # a word or a line
     assert other == small | set(plain_desk.REWRITTEN)
@@ -57,18 +58,18 @@ def test_reading_and_billing_are_the_same_code(plain: Path) -> None:
 
 def test_the_papers_are_the_same_and_the_answers_stay_out(plain: Path) -> None:
     for file in ("agreement.md", "visits/2026-12-19.md"):
-        assert (plain / "homes" / "lane-1" / file).read_bytes() == (ASSETS / "homes" / HOME / file).read_bytes()
-    assert (plain / "prices.json").read_bytes() == (ASSETS / "prices.json").read_bytes()
+        assert (plain / "homes" / "lane-1" / file).read_bytes() == (PAPERS / "homes" / HOME / file).read_bytes()
+    assert (plain / "prices.json").read_bytes() == (PAPERS / "prices.json").read_bytes()
     assert [folder.name for folder in (plain / "homes").iterdir()] == ["lane-1"]
 
 
 @pytest.mark.parametrize("file", ["desk.py", "AGENTS.md", "skills/card-on-file/SKILL.md"])
 def test_a_desk_that_changed_is_noticed(tmp_path: Path, file: str) -> None:
-    source = tmp_path / "openclaw"
-    shutil.copytree(ASSETS, source)
-    path = source / "workspace" / file
+    template = tmp_path / "workspace"
+    shutil.copytree(TEMPLATE, template)
+    path = template / file
     changed = {"desk.py": ("def ask_owner(", "def ask_them("), "AGENTS.md": ("## Reporting", "## Report")}
     old, new = changed.get(file, ("## When the charge is blocked", "## Blocked"))
     path.write_text(path.read_text().replace(old, new))
     with pytest.raises(Changed, match=Path(file).name):
-        plain_assets(source, tmp_path / "assets", HOME, "lane-1")
+        plain_assets(template, PAPERS, tmp_path / "assets", HOME, "lane-1")

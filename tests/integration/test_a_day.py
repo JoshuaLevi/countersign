@@ -19,7 +19,7 @@ import pytest
 from countersign.scripted_model import build, load_plans
 
 from .serving import serving
-from .street import ASSETS, Street, open_street
+from .street import PAPERS, Street, open_street
 
 pytestmark = pytest.mark.integration
 
@@ -68,7 +68,7 @@ class Morning:
 
 @pytest.fixture
 def morning(tmp_path: Path) -> Iterator[Morning]:
-    with open_street(tmp_path) as street, serving(build(0, load_plans(ASSETS / "homes"))) as model:
+    with open_street(tmp_path) as street, serving(build(0, load_plans(PAPERS / "homes"))) as model:
         street.allow_in_advance(daily=10_000, monthly=25_000)
         yield Morning(street, model)
 

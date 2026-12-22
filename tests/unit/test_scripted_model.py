@@ -20,8 +20,6 @@ from countersign.scripted_model import (
     load_plans,
 )
 
-from .factories import TENANT_A, TENANT_B
-
 pytestmark = pytest.mark.unit
 
 PAY = "pi_3UpE56KC9wXdyd0W0wf8hxJH"
@@ -182,15 +180,6 @@ def test_text_with_shell_syntax_stays_text() -> None:
     plans = {HOME: Plan({"v1": Bill(no_charge="it's $(id); rm -rf /")})}
     command = decide(turn(today(opened("v1")), *READ), plans).command
     assert command == """python3 desk.py no-charge v1 --why 'it'"'"'s $(id); rm -rf /'"""
-
-
-def test_the_shipped_plans_match_the_shipped_visits() -> None:
-    homes = Path(__file__).resolve().parents[2] / "openclaw" / "homes"
-    plans = load_plans(homes)
-    assert set(plans) == {TENANT_A.title, TENANT_B.title}
-    for folder in homes.iterdir():
-        title = json.loads((folder / "stand-in.json").read_text())["home"]
-        assert set(plans[title].bills) == {path.stem for path in (folder / "visits").glob("*.md")}
 
 
 @pytest.mark.parametrize(

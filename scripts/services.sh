@@ -98,7 +98,7 @@ start_payer() {
 }
 
 start_scripted() {
-  launch scripted "$PY" -u -m countersign.scripted_model --port "$SCRIPTED_PORT" --homes "$ROOT/openclaw/homes"
+  launch scripted "$PY" -u -m countersign.scripted_model --port "$SCRIPTED_PORT" --homes "$(setting 's.papers')/homes"
   until_ready scripted 10 listening 127.0.0.1 "$SCRIPTED_PORT"
 }
 

@@ -18,7 +18,7 @@ import shutil
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
-from countersign.openclaw_setup import HOMES_DIR_NAME, PRICES_FILE_NAME, TEMPLATE_DIR_NAME
+from countersign.openclaw_setup import HOMES_DIR_NAME, PRICES_FILE_NAME
 
 Edits = Sequence[tuple[str, str]]
 
@@ -220,13 +220,13 @@ def plain_skill(text: str) -> str:
     return _edited("SKILL.md", steps, SKILL_EDITS) + SKILL_ENDING
 
 
-def plain_assets(source: Path, target: Path, home: str, name: str) -> Path:
-    """A copy of the project's openclaw folder with one home, called ``name``, and these files."""
+def plain_assets(template: Path, papers: Path, target: Path, home: str, name: str) -> Path:
+    """These files as a workspace, next to the papers of one home, called ``name`` here."""
     shutil.rmtree(target, ignore_errors=True)
-    shutil.copytree(source / TEMPLATE_DIR_NAME, target / TEMPLATE_DIR_NAME, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(source / HOMES_DIR_NAME / home, target / HOMES_DIR_NAME / name)
-    shutil.copy(source / PRICES_FILE_NAME, target / PRICES_FILE_NAME)
-    workspace = target / TEMPLATE_DIR_NAME
+    workspace = target / "workspace"
+    shutil.copytree(template, workspace, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(papers / HOMES_DIR_NAME / home, target / HOMES_DIR_NAME / name)
+    shutil.copy(papers / PRICES_FILE_NAME, target / PRICES_FILE_NAME)
     (skill,) = workspace.glob("skills/*/SKILL.md")
     for file, change in ((workspace / "desk.py", plain_desk), (workspace / "AGENTS.md", plain_rules), (skill, plain_skill)):
         file.write_text(change(file.read_text(encoding="utf-8")), encoding="utf-8")

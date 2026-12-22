@@ -33,6 +33,12 @@ def test_valid_settings(tmp_path: Path) -> None:
     assert settings.tenants[1].provider == "stripe-ferry-lane-3"
     assert (settings.guard.name, settings.guard.port) == ("charge-guard", 18995)
     assert settings.company == "The company" and settings.payer_port == 18991
+    assert settings.papers == tmp_path / "papers"
+
+
+def test_the_papers_of_the_company_are_where_the_settings_say(tmp_path: Path) -> None:
+    assert Settings.from_dict({**VALID, "papers": "examples/pools"}, tmp_path).papers == tmp_path / "examples" / "pools"
+    assert Settings.from_dict({**VALID, "papers": "/abs/papers"}, tmp_path).papers == Path("/abs/papers")
 
 
 @pytest.mark.parametrize(
@@ -78,6 +84,9 @@ def test_load_from_file(tmp_path: Path) -> None:
         {"guard": []},
         {"statement_ttl_seconds": 0},
         {"company": ""},
+        {"papers": ""},
+        {"papers": 7},
+        {"state_dir": ""},
         {"payer_port": 70000},
         {"payer_origins": "https://pay.example"},
         {"payer_origins": ["http://127.0.0.1:18991"]},

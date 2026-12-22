@@ -1,4 +1,4 @@
-"""Project settings: the customers, Stripe, and the guard in front of it.
+"""Project settings: the company, its customers, Stripe, and the guard in front of it.
 
 A tenant is one customer with a card on file: one OpenShell credential
 provider, one set of enrolled devices, one agent. Which sandbox belongs to
@@ -27,6 +27,7 @@ DEFAULT_PAYER_PORT = 18991
 DEFAULT_GUARD_NAME = "charge-guard"
 DEFAULT_GUARD_PORT = 18995
 DEFAULT_COMPANY_NAME = "The company"
+DEFAULT_PAPERS = Path("papers")
 MAX_COMPANY_NAME = 60
 HTTPS_PORT = 443
 
@@ -90,6 +91,7 @@ class Settings:
     statement_ttl_seconds: int = DEFAULT_STATEMENT_TTL_SECONDS
     route_ttl_seconds: int = DEFAULT_ROUTE_TTL_SECONDS
     company: str = DEFAULT_COMPANY_NAME
+    papers: Path = DEFAULT_PAPERS  # the company's price list, and per customer the agreement and the notes
     payer_port: int = DEFAULT_PAYER_PORT
     payer_origins: tuple[str, ...] = ()
 
@@ -108,16 +110,16 @@ class Settings:
     def from_dict(doc: Any, base_dir: Path) -> Settings:
         if not isinstance(doc, dict):
             raise ConfigError("settings must be a JSON object")
-        state_dir = Path(str(doc.get("state_dir", "state")))
         return Settings(
             tenants=_tenants(doc.get("tenants")),
             processor=_processor(doc.get("processor")),
             agent_binaries=_binaries(doc.get("agent_binaries")),
-            state_dir=state_dir if state_dir.is_absolute() else base_dir / state_dir,
+            state_dir=_folder(doc.get("state_dir", "state"), "state_dir", base_dir),
             guard=_guard(doc.get("guard", {})),
             statement_ttl_seconds=_seconds(doc, "statement_ttl_seconds", DEFAULT_STATEMENT_TTL_SECONDS),
             route_ttl_seconds=_seconds(doc, "route_ttl_seconds", DEFAULT_ROUTE_TTL_SECONDS),
             company=_company(doc.get("company", DEFAULT_COMPANY_NAME)),
+            papers=_folder(doc.get("papers", str(DEFAULT_PAPERS)), "papers", base_dir),
             payer_port=_port(doc.get("payer_port", DEFAULT_PAYER_PORT), "payer_port"),
             payer_origins=_origins(doc.get("payer_origins", [])),
         )
@@ -129,6 +131,13 @@ class Settings:
         except (OSError, ValueError) as exc:
             raise ConfigError(f"cannot read settings {path}: {exc}") from exc
         return Settings.from_dict(doc, path.resolve().parent)
+
+
+def _folder(value: Any, name: str, base_dir: Path) -> Path:
+    """A folder next to the settings file, or anywhere when the path is absolute."""
+    if not isinstance(value, str) or not value:
+        raise ConfigError(f"{name} must be the path of a folder")
+    return base_dir / value
 
 
 def _company(value: Any) -> str:

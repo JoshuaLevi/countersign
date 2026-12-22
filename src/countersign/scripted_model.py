@@ -7,7 +7,7 @@ the owner of the card asks. It decides nothing clever; it exists so the whole
 chain (OpenClaw, OpenShell, interceptor, guard, customer page) can be run and
 tested offline. Real runs use a real model.
 
-    python -m countersign.scripted_model --port 18998 --homes openclaw/homes
+    python -m countersign.scripted_model --port 18998 --homes PAPERS/homes
 
 What it bills per visit is in each home's ``stand-in.json``.
 

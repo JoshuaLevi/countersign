@@ -17,7 +17,7 @@ from typing import Any
 
 from countersign import cli, wiring
 from countersign.cards import CardStore
-from countersign.cli_openclaw import OPENCLAW_ASSETS, PLUGIN_DIR, TASK
+from countersign.cli_openclaw import PLUGIN_DIR, TASK, WORKSPACE_TEMPLATE
 from countersign.config import Settings
 from countersign.openclaw_setup import (
     Layout,
@@ -34,7 +34,7 @@ from countersign.stripe.keys import load_key
 
 from .plain_desk import plain_assets
 from .report import ROOT
-from .turns import HOME, OFFLINE, TURN_SECONDS, Claim, lay_out, run
+from .turns import HOME, OFFLINE, PAPERS, TURN_SECONDS, Claim, lay_out, run
 
 FIRST_OPENCLAW_PORT = 18890
 PORTS_APART = 10
@@ -49,7 +49,7 @@ class InTheInstructions:
         self.settings = Settings.load(self.config)
         self.home = self.settings.tenants[0]
         self.layout = Layout(workspaces / "instructions" / self.home.name, self.folder / "openclaw")
-        self.assets = plain_assets(OPENCLAW_ASSETS, self.folder / "assets", HOME, self.home.name)
+        self.assets = plain_assets(WORKSPACE_TEMPLATE, PAPERS, self.folder / "assets", HOME, self.home.name)
         self.standin: subprocess.Popen[bytes] | None = None
         run([sys.executable, "-m", cli.__name__, "--config", str(self.config), "stripe-setup", "--offline"])
         self._sandbox_that_may_charge()
@@ -59,7 +59,7 @@ class InTheInstructions:
         port = doc["processor"]["port"] - PORTS_APART * self.lane
         home = next(tenant for tenant in doc["tenants"] if tenant["name"] == HOME)
         return {
-            **doc, "state_dir": str(self.folder / "state"),
+            **doc, "state_dir": str(self.folder / "state"), "papers": str(PAPERS),
             "processor": {**doc["processor"], "port": port, "local_url": f"http://127.0.0.1:{port}"},
             "tenants": [{**home, "name": f"{HOME}-{self.lane}"}],
         }  # fmt: skip
@@ -92,7 +92,7 @@ class InTheInstructions:
         port = FIRST_OPENCLAW_PORT + self.lane
         runtime = Runtime(Path(openshell), PLUGIN_DIR, self.folder / "policy.yaml", port, (self.model,))
         shutil.rmtree(self.layout.workspace, ignore_errors=True)
-        install(self.home, home, self.layout, runtime, self.assets)
+        install(self.home, home, self.layout, runtime, self.assets / "workspace", self.assets)
         forget_the_day(self.layout.workspace)
         lay_out(self.layout.workspace, claim)
 

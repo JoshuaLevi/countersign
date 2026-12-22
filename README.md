@@ -298,7 +298,8 @@ bindings         = ["http_request_pre_credentials"]
 | `src/countersign/interceptor`, `decisions.py`, `policy_decisions.py` | what the gateway asks before it commits |
 | `src/countersign/guard` | what the supervisor asks before a request leaves |
 | `src/countersign/payer` | the owner's page: passkeys, questions, limits, history |
-| `openclaw` | the agent's workspace: instructions, skill, `desk.py`, the watcher, notes of two homes |
+| `openclaw` | the agent's workspace: instructions, skill, `desk.py`, the watcher |
+| `examples/pools` | the company's papers: the price list, and per home the agreement and the notes |
 | `scripts` | set-up, services, one agent turn, the live checks |
 | `tests` | over 1,300 tests, 93% coverage; `tests/live` holds the day, the attacks and the measurement |
 

@@ -41,7 +41,7 @@ from tests.unit.worlds import NOW
 from .serving import serving
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "openclaw"
+TEMPLATE, PAPERS = ROOT / "openclaw" / "workspace", ROOT / "examples" / "pools"
 KEY = "sk_test_offline_street"
 PLACEHOLDER = "openshell:resolve:env:STRIPE_API_KEY"
 SANDBOX = TENANT_A.sandbox
@@ -183,7 +183,8 @@ def furnish(folder: Path, stripe_url: str) -> Path:
     """The workspace as `openclaw-setup` writes it."""
     layout = Layout(folder / "workspace", folder / "profile")
     runtime = Runtime(Path("openshell"), folder, folder / "policy.yaml", 18801)
-    install(TENANT_A, render_home(TENANT_A, CARD_A, "Blue Heron Pools", stripe_url), layout, runtime, ASSETS)
+    home = render_home(TENANT_A, CARD_A, "Blue Heron Pools", stripe_url)
+    install(TENANT_A, home, layout, runtime, TEMPLATE, PAPERS)
     return layout.workspace
 
 

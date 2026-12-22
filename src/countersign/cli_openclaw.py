@@ -42,8 +42,8 @@ from countersign.provision import DEFAULT_IMAGE, OpenShell, enable_proposals, re
 from countersign.stripe.keys import load_key
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-OPENCLAW_ASSETS = PROJECT_DIR / "openclaw"
-WATCH_SCRIPT = OPENCLAW_ASSETS / "desk-watch.js"
+WORKSPACE_TEMPLATE = PROJECT_DIR / "openclaw" / "workspace"
+WATCH_SCRIPT = PROJECT_DIR / "openclaw" / "desk-watch.js"
 PLUGIN_DIR = Path.home() / ".openclaw" / "extensions" / "openshell"
 MORNING_JOB, WATCH_JOB = "morning", "desk-watch"
 TASK = "Do today's billing."
@@ -91,7 +91,7 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
         tuple(args.models), args.image, args.relay_port, args.scripted_port,
     )  # fmt: skip
     home = render_home(tenant, card, settings.company, sandbox_stripe_url(settings.processor))
-    install(tenant, home, layout, runtime, OPENCLAW_ASSETS)
+    install(tenant, home, layout, runtime, WORKSPACE_TEMPLATE, settings.papers)
     _drop_outdated(shell, settings, tenant)
     if args.fresh:
         forget_the_day(layout.workspace)

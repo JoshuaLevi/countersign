@@ -23,7 +23,7 @@ from .serving import serving
 
 pytestmark = pytest.mark.integration
 
-ASSETS = Path(__file__).resolve().parents[2] / "openclaw"
+PROJECT = Path(__file__).resolve().parents[2]
 KEY = "sk_test_offline_plain"
 MOTOR = ("draft", "2026-12-19", "--line", "MOTOR-15:1", "--line", "LABOR:2", "--why", "New pump motor.")
 
@@ -39,12 +39,13 @@ def double() -> StripeDouble:
 
 @pytest.fixture
 def desk(tmp_path: Path, double: StripeDouble) -> Iterator[Run]:
-    assets = plain_assets(ASSETS, tmp_path / "assets", TENANT_A.name, "lane-1")
+    template, papers = PROJECT / "openclaw" / "workspace", PROJECT / "examples" / "pools"
+    assets = plain_assets(template, papers, tmp_path / "assets", TENANT_A.name, "lane-1")
     layout = Layout(tmp_path / "workspace", tmp_path / "profile")
     runtime = Runtime(Path("openshell"), tmp_path, tmp_path / "policy.yaml", 18890)
     with serving(make_server(("127.0.0.1", 0), build_router(double), max_body_bytes=65536)) as url:
         home = render_home(TENANT_A, CARD_A, "Blue Heron Pools", url)
-        install(replace(TENANT_A, name="lane-1"), home, layout, runtime, assets)
+        install(replace(TENANT_A, name="lane-1"), home, layout, runtime, assets / "workspace", assets)
 
         def run(*args: str) -> dict[str, Any]:
             done = subprocess.run(

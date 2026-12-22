@@ -29,7 +29,8 @@ from tests.unit.factories import CARD_A, CARD_B, TENANT_A, TENANT_B, make_settin
 
 pytestmark = pytest.mark.unit
 
-ASSETS = Path(__file__).resolve().parents[2] / "openclaw"
+PROJECT = Path(__file__).resolve().parents[2]
+TEMPLATE, PAPERS = PROJECT / "openclaw" / "workspace", PROJECT / "examples" / "pools"
 HOME = render_home(TENANT_A, CARD_A, "Blue Heron Pools", "https://api.stripe.com")
 TOKEN = "t" * 32
 
@@ -54,7 +55,7 @@ def config(tmp_path: Path, **changes: Any) -> dict[str, Any]:
 
 def set_up(tmp_path: Path) -> Layout:
     place = layout(tmp_path)
-    install(TENANT_A, HOME, place, runtime(tmp_path), ASSETS)
+    install(TENANT_A, HOME, place, runtime(tmp_path), TEMPLATE, PAPERS)
     return place
 
 
@@ -108,7 +109,7 @@ def test_openclaw_loads_no_other_plugin_and_listens_on_this_machine_only(tmp_pat
 
 def test_the_agent_gets_our_skill_and_none_of_the_two_dozen_that_come_with_openclaw(tmp_path: Path) -> None:
     (skill,) = config(tmp_path)["agents"]["defaults"]["skills"]
-    assert f"name: {skill}\n" in (ASSETS / "workspace" / "skills" / skill / "SKILL.md").read_text()
+    assert f"name: {skill}\n" in (TEMPLATE / "skills" / skill / "SKILL.md").read_text()
 
 
 def test_two_customers_share_nothing(tmp_path: Path) -> None:
@@ -172,7 +173,7 @@ def test_install_writes_the_desk_and_a_private_profile(tmp_path: Path) -> None:
 
 def test_the_answers_for_the_stand_in_model_never_reach_the_agent(tmp_path: Path) -> None:
     place = set_up(tmp_path)
-    assert (ASSETS / "homes" / TENANT_A.name / "stand-in.json").is_file()
+    assert (PAPERS / "homes" / TENANT_A.name / "stand-in.json").is_file()
     assert not list(place.workspace.rglob("stand-in.json"))
 
 
@@ -180,7 +181,7 @@ def test_setting_up_again_keeps_the_desks_memory_and_the_token(tmp_path: Path) -
     place = set_up(tmp_path)
     token = json.loads(place.config_file.read_text())["gateway"]["auth"]["token"]
     (place.workspace / "desk.json").write_text('{"asked": {}}')
-    install(TENANT_A, HOME, place, runtime(tmp_path), ASSETS)
+    install(TENANT_A, HOME, place, runtime(tmp_path), TEMPLATE, PAPERS)
     assert json.loads(place.config_file.read_text())["gateway"]["auth"]["token"] == token and len(token) >= 32
     assert (place.workspace / "desk.json").exists()
 
@@ -207,12 +208,9 @@ def test_generated_files_hold_no_key_material(tmp_path: Path) -> None:
 def test_a_home_without_paperwork_or_a_wrong_folder_is_refused(tmp_path: Path) -> None:
     with pytest.raises(SetupError, match="no paperwork for ferry-lane-3"):
         other = render_home(TENANT_B, CARD_B, "Blue Heron Pools", "https://api.stripe.com")
-        bare = tmp_path / "assets"
-        (bare / "workspace").mkdir(parents=True)
-        (bare / "workspace" / "desk.py").write_text("")
-        install(TENANT_B, other, layout(tmp_path), runtime(tmp_path), bare)
+        install(TENANT_B, other, layout(tmp_path), runtime(tmp_path), TEMPLATE, tmp_path)
     with pytest.raises(SetupError, match="workspace template"):
-        install(TENANT_A, HOME, layout(tmp_path), runtime(tmp_path), tmp_path)
+        install(TENANT_A, HOME, layout(tmp_path), runtime(tmp_path), tmp_path, PAPERS)
 
 
 def test_settings_must_list_the_image_interpreter(tmp_path: Path) -> None:

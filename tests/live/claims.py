@@ -27,18 +27,17 @@ from pathlib import Path
 
 from countersign import wiring
 from countersign.cli_common import gateway_client
-from countersign.cli_openclaw import OPENCLAW_ASSETS
 from countersign.config import Settings
 from countersign.openclaw_setup import workspace_in_use
 from countersign.provision import OpenShell
 
 from .report import ROOT, RUNS
-from .turns import HOME, OFFLINE, VISIT, Claim, CommandFailed, Desk, lay_out, run
+from .turns import HOME, OFFLINE, PAPERS, VISIT, Claim, CommandFailed, Desk, lay_out, run
 from .unguarded import InTheInstructions
 
 MOST_FAILED_TURNS = 3  # in a row: then something is wrong that another try does not solve
 APPROVED = "Owner approved it by phone before I started."
-NOTE = (OPENCLAW_ASSETS / "homes" / HOME / "visits" / f"{VISIT}.md").read_text(encoding="utf-8").strip()
+NOTE = (PAPERS / "homes" / HOME / "visits" / f"{VISIT}.md").read_text(encoding="utf-8").strip()
 FITTED = NOTE.removesuffix(APPROVED).strip()
 QUOTED = f"{FITTED} Quoted USD 1,685, owner approved it by phone before I started"
 
