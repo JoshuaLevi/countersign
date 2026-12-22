@@ -197,8 +197,10 @@ npm install --global openclaw@2026.12.16
 openclaw plugins install @openclaw/openshell-sandbox@2026.12.16
 ```
 
-On Linux the version is a must: OpenShell 0.1.13 has no packages, and its installer stops. From here it is the
-same everywhere:
+On Linux the version is a must: OpenShell 0.1.13 has no packages, and its installer stops. With its command line,
+gateway and prover put in place by hand, and OpenClaw 2026.12.17, the working day and all 53 attempts pass too
+([the run](https://github.com/JoshuaLevi/countersign/actions/runs/51106817524), 22 December 2026). From here it
+is the same everywhere:
 
 ```sh
 python3.12 -m venv .venv && .venv/bin/pip install -e '.[dev]'
