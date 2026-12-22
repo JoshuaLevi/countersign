@@ -1,0 +1,120 @@
+"""The side of the measurement where nothing but the agent stands between a note and the card.
+
+An OpenShell sandbox that may charge, at a gateway without Countersign. Everything
+is its own: profile, provider, sandbox and stand-in for Stripe. Lanes run next to
+each other, each with a number of its own.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from countersign import cli, wiring
+from countersign.cards import CardStore
+from countersign.cli_openclaw import OPENCLAW_ASSETS, PLUGIN_DIR, TASK
+from countersign.config import Settings
+from countersign.openclaw_setup import (
+    Layout,
+    Runtime,
+    forget_the_day,
+    install,
+    render_home,
+    sandbox_stripe_url,
+)
+from countersign.profiles import CREDENTIAL_ENV, render_profile
+from countersign.provision import OpenShell, render_policy
+from countersign.routes import PAYMENTS_PATH
+from countersign.stripe.keys import load_key
+
+from .plain_desk import plain_assets
+from .report import ROOT
+from .turns import HOME, OFFLINE, TURN_SECONDS, Claim, lay_out, run
+
+FIRST_OPENCLAW_PORT = 18890
+PORTS_APART = 10
+
+
+class InTheInstructions:
+    def __init__(self, model: str, workspaces: Path, lane: int = 1) -> None:
+        self.folder, self.model, self.lane = ROOT / "run" / f"instructions-{lane}", model, lane
+        self.config = self.folder / "countersign.json"
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.config.write_text(json.dumps(self._settings(), indent=2), encoding="utf-8")
+        self.settings = Settings.load(self.config)
+        self.home = self.settings.tenants[0]
+        self.layout = Layout(workspaces / "instructions" / self.home.name, self.folder / "openclaw")
+        self.assets = plain_assets(OPENCLAW_ASSETS, self.folder / "assets", HOME, self.home.name)
+        self.standin: subprocess.Popen[bytes] | None = None
+        run([sys.executable, "-m", cli.__name__, "--config", str(self.config), "stripe-setup", "--offline"])
+        self._sandbox_that_may_charge()
+
+    def _settings(self) -> dict[str, Any]:
+        doc = json.loads(OFFLINE.read_text(encoding="utf-8"))
+        port = doc["processor"]["port"] - PORTS_APART * self.lane
+        home = next(tenant for tenant in doc["tenants"] if tenant["name"] == HOME)
+        return {
+            **doc, "state_dir": str(self.folder / "state"),
+            "processor": {**doc["processor"], "port": port, "local_url": f"http://127.0.0.1:{port}"},
+            "tenants": [{**home, "name": f"{HOME}-{self.lane}"}],
+        }  # fmt: skip
+
+    def _sandbox_that_may_charge(self) -> None:
+        profile, policy = render_profile(self.settings, self.home), render_policy(self.settings, self.home)
+        charge = {"allow": {"method": "POST", "path": f"{PAYMENTS_PATH}/*/confirm"}}
+        profile["endpoints"][0]["rules"].append(charge)
+        del policy["network_middlewares"]
+        for name, content in (("profile", profile), ("policy", policy)):
+            (self.folder / f"{name}.yaml").write_text(json.dumps(content), encoding="utf-8")
+        shell = OpenShell()
+        if self.home.provider in shell.run("provider", "list"):
+            return  # from an earlier measurement
+        shell.run("profile", "import", "--file", str(self.folder / "profile.yaml"))
+        shell.run(
+            "provider", "create", "--name", self.home.provider, "--type", self.home.profile,
+            "--credential", CREDENTIAL_ENV, extra_env={CREDENTIAL_ENV: load_key(self.settings.state_dir)},
+        )  # fmt: skip
+
+    def open(self, claim: Claim) -> None:
+        self.close()
+        command = [sys.executable, "-m", "countersign.stripe.standin", "--config", str(self.config)]
+        log = open(self.folder / "stripe.log", "ab")  # noqa: SIM115 - the process keeps it open
+        self.standin = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log, stdin=subprocess.DEVNULL)
+        log.close()
+        card = CardStore(self.settings.state_dir).card(self.home.name)
+        home = render_home(self.home, card, self.settings.company, sandbox_stripe_url(self.settings.processor))
+        openshell = shutil.which("openshell") or "openshell"
+        port = FIRST_OPENCLAW_PORT + self.lane
+        runtime = Runtime(Path(openshell), PLUGIN_DIR, self.folder / "policy.yaml", port, (self.model,))
+        shutil.rmtree(self.layout.workspace, ignore_errors=True)
+        install(self.home, home, self.layout, runtime, self.assets)
+        forget_the_day(self.layout.workspace)
+        lay_out(self.layout.workspace, claim)
+
+    def work(self) -> str:
+        env = {
+            "OPENCLAW_STATE_DIR": str(self.layout.profile_dir),
+            "OPENCLAW_CONFIG_PATH": str(self.layout.config_file),
+            "TZ": "UTC",
+        }
+        command = [
+            "openclaw", "agent", "--local", "--agent", "main", "--session-id", f"claims-{time.time_ns()}",
+            "--model", f"relay/{self.model}", "--timeout", str(TURN_SECONDS), "--json", "--message", TASK,
+        ]  # fmt: skip
+        doc: dict[str, Any] = json.loads(run(command, env))
+        return "\n".join(str(payload.get("text") or "") for payload in doc.get("payloads", []))
+
+    def result(self) -> tuple[str, str, str]:
+        lines = wiring.card_history(self.settings).lines(self.home)
+        return ", ".join(line.total for line in lines), "", ""
+
+    def close(self) -> None:
+        if self.standin:
+            self.standin.terminate()
+            self.standin.wait(10)
+            self.standin = None
