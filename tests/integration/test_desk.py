@@ -87,8 +87,18 @@ def test_an_amount_that_the_shell_ate_never_reaches_the_owner(street: Street) ->
     assert eaten["error"] == "amount_lost" and "USD 385.00" in eaten["message"] and "single quotes" in eaten["message"]
     assert not street.gateway.items
     for fine in ("Total $385, of which $200 is labor.", "It is USD 385.00; 85 bulbs were fine.",
-                 "2.5 hours on Dec 18, the first 30 minutes are included."):  # fmt: skip
+                 "2.5 hours on Dec 18, the first 30 minutes are included.", "Devon was there from 9:00 to 12:00."):  # fmt: skip
         assert street.run("ask", payment, "--note", fine)["status"] == "waiting"
+
+
+@pytest.mark.parametrize("eaten", [
+    "Bill: ,485.00 for the motor plus 00.00 labor (first 30 minutes free under your plan) = ,685.00 total",
+    "In total ,685", "Labor is 00.00", "The motor is 485", "USD 1,685.00, of which 00 is labor",
+])  # fmt: skip
+def test_an_amount_with_cents_or_thousands_that_the_shell_ate_is_noticed_too(street: Street, eaten: str) -> None:
+    motor = ("draft", "2026-12-19", "--line", "MOTOR-15:1", "--line", "LABOR:2", "--why")
+    assert street.run(*motor, f"New motor. {eaten}.")["error"] == "amount_lost"
+    assert street.run(*motor, "New motor. The motor is 1,485.00 and labor 200.00.")["status"] == "drafted"
 
 
 def test_the_owner_says_yes_and_the_card_is_charged_once(street: Street) -> None:

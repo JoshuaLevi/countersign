@@ -45,7 +45,7 @@ PAYMENTS = "/v1/payment_intents"
 VISIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 PAYMENT = re.compile(r"^pi_[A-Za-z0-9]{10,64}$")
 LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.[05])?)$")
-NUMBER = re.compile(r"(?<![\d.])\d+(?!\.?\d)")
+NUMBER = re.compile(r"(?<![\d.,])(?<!\d:)[\d.,]*\d(?!\d|:\d)")  # 1,485.00 is one, a time such as 9:00 is none
 HTTP_TIMEOUT_SECONDS = 30
 # OpenShell drops open connections while it loads a changed policy, and Stripe turns away what comes too fast.
 RETRY_PAUSES = (0.5, 1.5, 3)
@@ -231,11 +231,21 @@ def plain(text: str, most: int, name: str) -> str:
     return words
 
 
+def written(minor: int) -> set[str]:
+    """The ways to write an amount: 1485, 1,485, 1485.00 and 1,485.00."""
+    units, cents = divmod(minor, 100)
+    whole = {f"{units}", f"{units:,}"}
+    return {f"{one}.{cents:02d}" for one in whole} | (whole if not cents else set())
+
+
 def no_lost_amount(text: str, amounts: list[int], currency: str) -> str:
     """The text, unless a shell ate the start of an amount: in double quotes, "$385" becomes "85"."""
-    whole = {str(minor // 100) for minor in amounts}
-    clipped = {amount[1:] for amount in whole} - whole
-    if "$" in text or currency.upper() in text or clipped.isdisjoint(NUMBER.findall(text)):
+    whole = {form for minor in amounts for form in written(minor)}
+    clipped = {form[1:] for form in whole} - whole
+    lost = clipped.intersection(NUMBER.findall(text))
+    if "$" in text or currency.upper() in text:  # then a loose 85 can be a number of its own; ",485" and "00" can't
+        lost = {amount for amount in lost if amount.startswith((",", "00"))}
+    if not lost:
         return text
     raise Problem(
         "amount_lost",
