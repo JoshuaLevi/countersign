@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Barrier, BrokenBarrierError
 from typing import Any
 
 import pytest
 
 from countersign.boundary import BoundaryError, Proof
 from countersign.charges import ChargeItem
+from countersign.decisions import decide_approval
 from countersign.spend import SPEND_LEDGER_NAME, SpendError
 from countersign.storage import Refusal
 from countersign.verdicts import Refused
@@ -26,7 +30,7 @@ from .factories import (
     TENANT_B,
     make_charge,
 )
-from .worlds import World
+from .worlds import CHUNK, TOKEN, FakeProver, World
 
 pytestmark = pytest.mark.unit
 
@@ -84,6 +88,33 @@ def test_a_bill_cut_in_pieces_does_not_get_past_the_day(world: World) -> None:
         world.propose(make_charge(FILTER, payment_id=f"{PAYMENT_ID}{number}", visit=visit), chunk_id=f"c-{number}")
         codes.append(world.approve(chunk_id=f"c-{number}").code)
     assert codes == ["within_mandate", "outside_mandate", "outside_mandate"]
+
+
+class SlowProver(FakeProver):
+    """Holds a charge until a second one has come this far too, or for as long as that would take."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._both = Barrier(2, timeout=0.3)
+
+    def check(self, boundary: Any, candidate: Any) -> Proof:
+        with suppress(BrokenBarrierError):
+            self._both.wait()
+        return super().check(boundary, candidate)
+
+
+def test_two_charges_at_the_same_moment_cannot_both_take_what_is_left_of_the_day(world: World) -> None:
+    """Each fits on its own, USD 64 of USD 100. Together they do not."""
+    mandate = world.allow_in_advance()
+    world.propose(SMALL)
+    world.propose(make_charge(FILTER, payment_id=OTHER_PAYMENT_ID, visit="2026-12-19"), chunk_id="chunk-2")
+    authority = replace(world.authority, mandates=replace(world.gate, prover=SlowProver()))
+    with ThreadPoolExecutor(2) as at_once:
+        judged = at_once.map(
+            lambda chunk: decide_approval(authority, TENANT_A.sandbox, chunk, TOKEN).code, (CHUNK, "chunk-2")
+        )
+        assert sorted(judged) == ["outside_mandate", "within_mandate"]
+    assert len(world.book.passed(mandate)) == 1
 
 
 def test_the_month_runs_out(world: World) -> None:
