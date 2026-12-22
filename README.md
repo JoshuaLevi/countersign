@@ -103,10 +103,14 @@ sequenceDiagram
 over every charge on that card. An approval inside the limits is good for that day only. They don't
 count per visit: the agent names the visits, and could cut one bill into five.
 
-**Three parties, three keys.** The company that sells the billing software runs the gateway and holds
-the Stripe key. Until one does, a bookkeeper or an IT provider can host it: one Linux machine with
-Docker and the set-up script. The pool company runs the agent and has an ordinary OpenShell
-certificate. The owner holds the only key that says yes. To try it, one machine plays all three.
+**Three parties, three keys.** The gateway, with the Stripe key, belongs with whoever sets the agent up
+for the pool company: their IT provider today, the maker of the billing software later. It takes one
+Linux machine with Docker and the set-up script. The pool company runs the agent and has an ordinary
+OpenShell certificate. The owner holds the only key that says yes. To try it, one machine plays all three.
+
+A pool company can start alone too, with the gateway on a machine that only the boss can log in to. The
+agent and the office are held back in the same way. The owner then has to trust the boss, who could take
+the checks out.
 
 The office can't add a phone of its own. A phone gets in with a one-time link, made on the gateway's
 machine when the owner puts the card on file, and the office has only OpenShell's command line.
@@ -299,8 +303,8 @@ bindings         = ["http_request_pre_credentials"]
 
 ## What it does not do
 
-- **Root on the gateway's machine beats everything**, also the logs. That is why it belongs to the
-  software company and not to the pool company.
+- **Root on the gateway's machine beats everything**, also the logs. That is why it is better not the
+  pool company's own machine.
 - **It can't stop a charge made outside OpenShell**, for example by hand in Stripe's dashboard. It
   shows that charge to the owner in red. For the staff, Stripe has
   [roles](https://docs.stripe.com/get-started/account/teams/roles) that can look a charge up or refund
