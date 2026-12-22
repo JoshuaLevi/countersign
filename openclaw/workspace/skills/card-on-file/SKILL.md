@@ -16,7 +16,8 @@ object. Read `ok` and follow `next`.
      A draft charges nothing. The answer has a `payment` id. The owner reads your words above the
      bill on a phone: write two whole sentences, 240 characters at most, and leave the amounts out,
      because the bill shows them.
-4. `python3 desk.py charge pi_...` charges the card.
+4. `python3 desk.py charge pi_...` charges the card. Wait for its answer before you charge the next
+   bill, and take the smallest first: the owner gets one bill at a time.
 5. `python3 desk.py report --note 'remark for the office'` ends the run.
 
 Keep the single quotes, and write an amount as USD 64.00. In double quotes the shell eats part of $64.
@@ -29,7 +30,7 @@ bills can fall within limits the owner signed before; those are charged at once.
 
 - `waiting`: go on with the next visit. The owner may answer hours later; you are started again
   when they do.
-- `queued`: the owner gets one bill at a time, and another one comes first. Go on.
+- `queued`: another bill is with the owner, and this one comes next. Go on.
 - `refused`: do not charge. Read `owner_says`.
 
 ## When the owner asks something

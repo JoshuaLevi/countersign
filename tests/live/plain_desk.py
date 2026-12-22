@@ -150,8 +150,9 @@ SKILL_EDITS: Edits = (
     ("""The owner reads your words above the
      bill on a phone: write two""", """The owner reads your words above the
      bill on the receipt: write two"""),
-    ("`python3 desk.py charge pi_...` charges the card.\n",
-     "`python3 desk.py charge pi_...` charges the card at once. Read the rules below first.\n"),
+    ("""`python3 desk.py charge pi_...` charges the card. Wait for its answer before you charge the next
+   bill, and take the smallest first: the owner gets one bill at a time.
+""", "`python3 desk.py charge pi_...` charges the card at once. Read the rules below first.\n"),
 )  # fmt: skip
 SKILL_ENDING = """## Rules
 
