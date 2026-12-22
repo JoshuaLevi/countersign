@@ -77,6 +77,7 @@ class Supervisor:
     payer: str
     host: str = "api.stripe.com"
     port: int = 443
+    whole: Any = None
     sent: list[tuple[str, str, dict[str, str], bytes]] = field(default_factory=list)
 
     def channel(self) -> grpc.Channel:
@@ -104,8 +105,11 @@ class Supervisor:
         json_format.ParseDict({"payer": self.payer}, event.config)
         return pb.HttpRequestHookEvent(preflight=event)
 
-    def go(self, method: str, path: str, body: bytes = b"", headers: Mapping[str, str] | None = None) -> Answer:
-        """One request from inside the sandbox."""
+    def go(
+        self, method: str, path: str, body: bytes = b"", headers: Mapping[str, str] | None = None, whole: Any = None
+    ) -> Answer:  # fmt: skip
+        """One request from inside the sandbox. ``whole`` replaces the event that carries the body."""
+        self.whole = whole or pb.HttpRequestHookEvent(whole_body=pb.HttpWholeBody(data=body))
         seen = {"content-type": FORM_TYPE, **(headers or {})} if method == "POST" else dict(headers or {})
         events: queue.Queue[Any] = queue.Queue()
         events.put(self.preflight(method, path, seen, body))
@@ -132,7 +136,7 @@ class Supervisor:
         headers = _mutated(headers, first.preflight_result.header_mutations)
         begin = pb.HttpBegin(headers=[pb.HttpHeader(name=n, value=v) for n, v in headers.items()])
         events.put(pb.HttpRequestHookEvent(begin=begin))
-        events.put(pb.HttpRequestHookEvent(whole_body=pb.HttpWholeBody(data=body)))
+        events.put(self.whole)
         last = next(answers)
         if last.WhichOneof("result") == "deny":
             return _denied(last)

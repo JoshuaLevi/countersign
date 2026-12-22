@@ -32,7 +32,7 @@ from countersign.signing import SoftwareSigner, payer_key_from_jwk
 from countersign.spend import SpendBook
 from countersign.standing import Standing
 from countersign.statements import build_statement
-from countersign.storage import MandateStore, PayerKeyStore, SignatureStore
+from countersign.storage import MandateStore, PayerKeyStore, RefusalStore, SignatureStore
 from countersign.stripe.client import StripeClient
 from countersign.stripe.double import StripeDouble, build_router
 from tests.unit.factories import FILTER, IGNITER, TENANT_A, TENANT_B, charge_rule, make_settings
@@ -88,7 +88,8 @@ class Street:
 
     def guard(self) -> ChargeGuard:
         book = SpendBook(self.state / "ledger-mandate.jsonl")
-        standing = Standing(self.keys, MandateStore(self.state / "mandates"), book, self.clock)
+        refusals = RefusalStore(self.state / "refusals")
+        standing = Standing(self.keys, MandateStore(self.state / "mandates"), book, refusals, self.clock)
         return ChargeGuard(self.drafts, Evidence(self.keys, self.signatures, self.clock), standing)
 
     def sandbox(self, sandbox_id: str = "id-a", payer: str = TENANT_A.name, **changes: Any) -> Supervisor:
@@ -203,6 +204,16 @@ def test_another_host_or_port_is_not_stripe(street: Street) -> None:
 def test_a_compressed_body_is_refused_because_it_cannot_be_read(street: Street) -> None:
     answer = street.sandbox().go("POST", "/v1/payment_intents", bill(), {"content-encoding": "gzip"})
     assert answer.code == "body_not_readable"
+
+
+def test_nothing_comes_after_the_body_and_nothing_instead_of_it(street: Street) -> None:
+    pb, agent = protos.middleware, street.sandbox()
+    trailers = [pb.HttpHeader(name="stripe-account", value="acct_1")]
+    late = pb.HttpRequestHookEvent(whole_body=pb.HttpWholeBody(data=bill(), trailers=trailers))
+    assert agent.go("POST", "/v1/payment_intents", bill(), whole=late).code == "trailers_not_allowed"
+    second = agent.preflight("POST", "/v1/payment_intents", {}, bill())
+    assert agent.go("POST", "/v1/payment_intents", bill(), whole=second).code == "unexpected_event"
+    assert agent.sent == [] and street.double.intents == {}
 
 
 def test_a_token_for_one_sandbox_does_not_speak_for_another(street: Street) -> None:

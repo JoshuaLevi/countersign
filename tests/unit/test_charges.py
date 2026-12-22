@@ -5,6 +5,7 @@ import json
 import pytest
 
 from countersign.charges import (
+    MAX_AMOUNT_MINOR,
     Charge,
     ChargeError,
     ChargeItem,
@@ -79,6 +80,30 @@ def test_items_survive_the_trip_through_stripe_metadata():
 def test_refuses_items_it_does_not_fully_understand(text):
     with pytest.raises(ChargeError):
         items_from_text(text)
+
+
+@pytest.mark.parametrize("amount", [0, -100, True, "100", 1.5, None, MAX_AMOUNT_MINOR + 1])
+def test_every_line_has_a_real_amount(amount):
+    with pytest.raises(ChargeError, match="whole number of cents"):
+        ChargeItem.from_dict({"text": "Filter", "amount_minor": amount})
+    with pytest.raises(ChargeError):
+        Charge.from_dict(make(amount_minor=amount))
+
+
+def test_the_limits_themselves_still_fit():
+    assert ChargeItem.from_dict({"text": "Filter", "amount_minor": MAX_AMOUNT_MINOR}).amount_minor == MAX_AMOUNT_MINOR
+    assert len(Charge.from_dict(make(description="x" * 300)).description) == 300
+    one = ChargeItem("", 100)
+    room = 500 - len(items_to_text((one,) * 7))
+    texts = ["x" * (room // 7)] * 6 + ["x" * (room - 6 * (room // 7))]
+    full = tuple(ChargeItem(text, 100) for text in texts)
+    assert len(items_to_text(full)) == 500 and items_from_text(items_to_text(full)) == full
+
+
+def test_lines_that_are_not_text_or_too_long_are_refused():
+    for wrong in (None, ["a"], "[" + " " * 500 + "]"):
+        with pytest.raises(ChargeError, match="missing or too long"):
+            items_from_text(wrong)
 
 
 def test_refuses_items_too_long_for_stripe():

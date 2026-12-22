@@ -236,6 +236,10 @@ def test_a_binding_takes_its_site_id_from_the_origin(origin: str, rp_id: str) ->
         "https://pay.harbor-it.example/c/token",
         "https://user@pay.harbor-it.example",
         "ftp://pay.harbor-it.example",
+        "ftp://localhost:18991",
+        "https://pay.harbor-it.example:443",  # a browser leaves the usual port out
+        "http://localhost:80",
+        "https://pay.harbor-it.example:port",
         "pay.harbor-it.example",
         "",
     ],
@@ -269,6 +273,14 @@ def test_a_browser_key_file_has_no_passkey_part(tmp_path: Path) -> None:
     key = payer_key_from_jwk(signer.public_jwk(), label="browser", enrolled_at=ENROLLED_AT)
     assert "passkey" not in key.to_dict()
     assert PayerKey.from_dict(key.to_dict()).passkey is None
+
+
+def test_a_passkey_on_file_belongs_to_the_site_it_names() -> None:
+    doc = enrolled(make_passkey()).to_dict()
+    with pytest.raises(SignatureError, match="site id does not match"):
+        PayerKey.from_dict({**doc, "passkey": {**doc["passkey"], "rp_id": "elsewhere.example"}})
+    with pytest.raises(SignatureError, match="must be an object"):
+        PayerKey.from_dict({**doc, "passkey": "yes"})
 
 
 def test_a_broken_passkey_part_makes_the_key_unreadable() -> None:

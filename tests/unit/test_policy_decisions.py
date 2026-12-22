@@ -44,6 +44,23 @@ def guarded(world: World, tenant: Any = TENANT_A, **sections: Any) -> dict[str, 
     return {"version": 1.0, "networkMiddlewares": attachment_section(world.settings, tenant), **sections}
 
 
+# --- calls that cannot be read ----------------------------------------------------
+
+
+@pytest.mark.parametrize("payload", [{}, {"profiles": []}, {"profiles": {}}, {"profiles": "x"}, {"profiles": ["x"]}, {"profile": None}])
+def test_a_profile_call_without_a_readable_profile_is_refused(world: World, payload: dict[str, Any]) -> None:
+    assert decide_profile_change(world.authority, payload).code == "profile_changed"
+
+
+@pytest.mark.parametrize("name", ["", None, 7, ["stripe"]])
+def test_a_provider_without_a_readable_name_is_refused(world: World, name: Any) -> None:
+    created = {"spec": {"providers": [name], "policy": guarded(world)}}
+    assert decide_sandbox_create(world.authority, created).code == "provider_changed"
+    assert decide_provider_attach(world.authority, "scratch", name).code == "provider_changed"
+    assert decide_provider_update(world.authority, {"provider": {"metadata": {"name": name}}}).code == "provider_changed"
+    assert decide_provider_secrets(world.authority, {"provider": name}).code == "provider_changed"
+
+
 # --- policy of a running sandbox -------------------------------------------------
 
 
@@ -202,11 +219,6 @@ def test_one_bad_profile_refuses_the_whole_import(world: World) -> None:
 
 def test_profiles_for_other_services_are_the_operators_business(world: World) -> None:
     assert decide_profile_change(world.authority, stored({"id": "github", "endpoints": [PYPI]})).allowed
-
-
-@pytest.mark.parametrize("payload", [{}, {"profiles": []}, {"profiles": ["x"]}, {"profile": None}])
-def test_a_profile_call_without_a_readable_profile_is_refused(world: World, payload: dict[str, Any]) -> None:
-    assert not decide_profile_change(world.authority, payload).allowed
 
 
 def provider(name: str, kind: str = "", **fields: Any) -> dict[str, Any]:

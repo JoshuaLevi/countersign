@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from countersign.stripe.client import StripeError
 from countersign.verdicts import Refused
 
 from .factories import CARD_B, PAYMENT_ID, TENANT_A, TENANT_B, make_charge
@@ -61,6 +62,24 @@ def test_only_a_draft_that_waits_can_be_charged(world: World, status: str, code:
 def test_a_draft_with_money_already_taken_does_not_wait(world: World) -> None:
     world.draft(make_charge(), received_minor=100)
     assert refusal(world) == "not_waiting"
+
+
+def test_only_a_waiting_draft_can_be_withdrawn_and_stripe_has_to_answer(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.draft(make_charge(), status="succeeded")
+    with pytest.raises(Refused, match="not a draft any more") as caught:
+        world.drafts.withdraw(TENANT_A, PAYMENT_ID)
+    assert caught.value.code == "not_waiting" and world.payments.known[PAYMENT_ID].paid
+
+    def away(_: str) -> None:
+        raise StripeError("unreachable", "Stripe could not be read: timed out")
+
+    world.draft(make_charge())
+    monkeypatch.setattr(world.payments, "cancel", away)
+    with pytest.raises(Refused) as caught:
+        world.drafts.withdraw(TENANT_A, PAYMENT_ID)
+    assert caught.value.code == "stripe_unreachable"
 
 
 @pytest.mark.parametrize(

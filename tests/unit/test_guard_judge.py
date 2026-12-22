@@ -245,6 +245,8 @@ def test_a_header_the_guard_sets_may_not_come_twice(world: World) -> None:
     assert code(world, Asked("POST", PAYMENTS, "", twice, PLAIN)) == "header_not_allowed"
     once = post(PAYMENTS, DRAFT, stripe_version="2020-08-27", idempotency_key="mine")
     assert judged(world, once) == judged(world, post(PAYMENTS, DRAFT))
+    harmless = Asked("POST", PAYMENTS, "", (("content-type", FORM_TYPE), ("accept", "a"), ("accept", "b")), PLAIN)
+    assert judged(world, harmless) == judged(world, once)
 
 
 # --- charging ---------------------------------------------------------------------------
