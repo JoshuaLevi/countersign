@@ -1,8 +1,8 @@
 """Capability links for the payer page.
 
-Each customer gets one secret page link, handed over by the shop in person or
-by message. Setting up a signing device additionally needs a one-time invite
-code, so a link that leaks later cannot enroll a new device.
+Each customer gets one secret page link, handed over in person or by message.
+Setting up a signing device additionally needs a one-time invite code, so a link
+that leaks later cannot enroll a new device.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ class LinkStore:
 
     @contextmanager
     def _changing(self) -> Iterator[None]:
-        """One writer at a time, also across processes: the shop's command line and the page."""
+        """One writer at a time, also across processes: the command line and the page."""
         with self._lock:
             try:
                 self._path.parent.mkdir(parents=True, exist_ok=True)

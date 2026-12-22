@@ -2,7 +2,7 @@
 
 A direction override can make "21" appear as "12", and a zero-width character
 makes two different addresses look the same. Anything a screen would not show
-as written is refused before it can reach an order slip.
+as written is refused before it can reach a bill.
 """
 
 from __future__ import annotations

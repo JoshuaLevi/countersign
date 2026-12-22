@@ -1,8 +1,8 @@
 """Canonical JSON bytes and SHA-256 digests.
 
 Every digest and every signature in this project is computed over the bytes
-produced here, so the supplier, the payer page and the gateway interceptor all
-agree on what "the same order" means.
+produced here, so the payer page, the gateway interceptor and the guard all
+agree on what "the same charge" means.
 """
 
 from __future__ import annotations
