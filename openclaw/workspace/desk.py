@@ -41,6 +41,7 @@ HOME_FIELDS = ("company", "home", "currency", "card", "stripe_url", "customer", 
 ADVISOR_URL = os.environ.get("POLICY_ADVISOR_URL", "http://policy.local")
 CREDENTIAL_ENV = "STRIPE_API_KEY"
 PAYMENTS = "/v1/payment_intents"
+DAY = "%Y-%m-%d"
 VISIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 PAYMENT = re.compile(r"^pi_[A-Za-z0-9]{10,64}$")
 LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.[05])?)$")
@@ -340,11 +341,17 @@ def answer_step(payment: str) -> str:
     return f"{RUN} answer {payment} '<your answer, in whole sentences>'"
 
 
+def since(payment: dict[str, Any]) -> dict[str, str]:
+    """The day the owner got it, once that is not today any more. An owner who does not answer is never charged."""
+    day = time.strftime(DAY, time.localtime(payment["created"]))
+    return {} if day == time.strftime(DAY) else {"since": day}
+
+
 def waiting_bill(visit: str, payment: dict[str, Any], notebook: dict[str, dict[str, str]]) -> dict[str, Any]:
     """With the owner now. A message that came in since they were asked still needs an answer."""
     papers = paperwork(visit)
     if not unanswered(papers, payment["id"], notebook):
-        return shown(visit, "waiting", payment)
+        return {**shown(visit, "waiting", payment), **since(payment)}
     return {**shown(visit, "question", payment), **papers, "next": answer_step(payment["id"])}
 
 
@@ -645,12 +652,13 @@ def cmd_answer(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def report_line(bill: dict[str, Any]) -> str:
+    waits = f"waiting for the owner since {bill['since']}" if "since" in bill else "waiting for the owner"
     tail = {
         "charged": lambda: f"charged {bill['total']} ({bill['payment']})",
         "no charge": lambda: f"no charge: {bill['why']}",
         "open": lambda: "open: nobody has decided about this bill yet",
         "drafted": lambda: f"drafted, not asked yet, {bill['total']} ({bill['payment']})",
-        "waiting": lambda: f"waiting for the owner, {bill['total']} ({bill['payment']})",
+        "waiting": lambda: f"{waits}, {bill['total']} ({bill['payment']})",
         "queued": lambda: f"goes to the owner next, {bill['total']} ({bill['payment']})",
         "question": lambda: f"the owner asked something about {bill['total']} ({bill['payment']})",
         "approved": lambda: f"approved, not charged yet, {bill['total']} ({bill['payment']})",
@@ -663,7 +671,7 @@ def cmd_report(args: argparse.Namespace) -> dict[str, Any]:
     """The facts come from Stripe and OpenShell; the agent can only add a remark."""
     today = cmd_today(args)
     lines = [report_line(bill) for bill in today["visits"]]
-    day = time.strftime("%Y-%m-%d")
+    day = time.strftime(DAY)
     remark = [f"Agent's remark: {plain(args.note, MOST_REMARK, '--note')}", ""] if args.note else []
     text = "\n".join([f"# {today['home']}, {day}", "", *(f"- {line}" for line in lines), "", *remark])
     folder = DESK / "reports"

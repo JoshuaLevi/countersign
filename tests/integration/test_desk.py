@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -550,6 +552,17 @@ def test_the_report_states_what_stripe_says_not_what_the_agent_thinks(street: St
     written = (street.workspace / report["file"]).read_text()
     assert all(line in written for line in report["lines"])
     assert "Agent's remark: Everything was charged." in written
+
+
+def test_the_report_says_since_when_a_bill_waits_for_an_owner_who_does_not_answer(street: Street) -> None:
+    """Nothing is charged then, so the office has to see it: they call the owner, or send an invoice."""
+    heater = asked(street, HEATER)
+    assert "since" not in visit(street, "2026-12-18")
+    bill = street.double.intents[heater]
+    street.double.intents[heater] = dataclasses.replace(bill, created=bill.created - 3 * 86_400)
+    since = time.strftime("%Y-%m-%d", time.localtime(bill.created - 3 * 86_400))
+    assert visit(street, "2026-12-18")["since"] == since
+    assert f"2026-12-18  waiting for the owner since {since}, USD 385.00 ({heater})" in street.run("report")["lines"]
 
 
 def test_an_unreachable_stripe_is_not_mistaken_for_a_block(street: Street) -> None:

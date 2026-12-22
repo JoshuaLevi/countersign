@@ -36,7 +36,6 @@ from countersign.stripe.double import StripeDouble, build_router
 from countersign.verdicts import Refused
 from tests.unit.factories import CARD_A, CARD_B, TENANT_A
 from tests.unit.test_approvals import Desk
-from tests.unit.worlds import NOW
 
 from .serving import serving
 
@@ -205,7 +204,7 @@ def _lossy(server: ThreadingHTTPServer, held: list[Street]) -> ThreadingHTTPServ
 
 @contextmanager
 def open_street(folder: Path) -> Iterator[Street]:
-    double = StripeDouble([KEY], clock=NOW.timestamp)
+    double = StripeDouble([KEY])  # by the clock of this machine, as the agent's desk
     double.know(CARD_A)
     double.know(CARD_B)
     held: list[Street] = []
