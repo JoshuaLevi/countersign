@@ -15,7 +15,6 @@ from typing import Protocol
 from countersign.cards import CardError, CardOnFile, CardStore
 from countersign.config import Settings, Tenant
 from countersign.stripe.client import MISSING, StripeError
-from countersign.stripe.payments import Payment
 
 DEFAULT_CURRENCY = "usd"
 TEST_CARDS = (("pm_card_visa", "Visa ending 4242"), ("pm_card_mastercard", "Mastercard ending 4444"))
@@ -25,7 +24,7 @@ OFFLINE_ID_BYTES = 8
 class CardDesk(Protocol):
     """The part of Stripe that puts a card on file."""
 
-    def payments(self, card: CardOnFile, limit: int = 50) -> tuple[Payment, ...]: ...
+    def check_customer(self, card: CardOnFile) -> None: ...
     def add_customer(self, name: str) -> str: ...
     def attach_card(self, customer: str, payment_method: str) -> tuple[str, str]: ...
 
@@ -42,7 +41,7 @@ def _known_at(stripe: CardDesk, card: CardOnFile | None) -> bool:
     if card is None:
         return False
     try:
-        stripe.payments(card, limit=1)
+        stripe.check_customer(card)
     except StripeError as exc:
         if exc.code == MISSING:
             return False

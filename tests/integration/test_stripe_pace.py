@@ -68,6 +68,17 @@ def test_a_refused_withdrawal_was_not_carried_out_so_it_may_be_sent_again() -> N
         assert stripe.asked == [f"POST /v1/payment_intents/{PAYMENT_ID}/cancel"] * 2
 
 
+def test_a_list_that_never_ends_is_an_error_and_not_half_a_list() -> None:
+    more = {"data": [PAYMENT], "has_more": True}
+    router = Router([("GET", "/v1/payment_intents", lambda _: Response(200, json.dumps(more).encode()))])
+    with (
+        serving(make_server(("127.0.0.1", 0), router, max_body_bytes=1024)) as url,
+        pytest.raises(StripeError, match="more payments than can be shown") as caught,
+    ):
+        StripeClient(url, "sk_test_offline", 20.0).payments(CARD_A)
+    assert caught.value.code == "too_many"
+
+
 def test_waiting_for_stripe_stays_inside_the_time_the_caller_has() -> None:
     with busy(10_000, 1.0) as (stripe, client):
         began = time.monotonic()

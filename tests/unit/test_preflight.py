@@ -171,10 +171,9 @@ class Host:
     def run(self, *args: str, **_: Any) -> str:
         return self.profiles[args[2]]
 
-    def payments(self, card: Any, limit: int) -> tuple[()]:
+    def check_customer(self, card: Any) -> None:
         if self.stripe_error:
             raise self.stripe_error
-        return ()
 
     def preflight(self) -> int:
         return run(self.config, "preflight", "--gateway-toml", str(self.toml), "--socket", str(self.socket))

@@ -58,7 +58,7 @@ def cmd_preflight(settings: Settings, args: argparse.Namespace) -> int:
     ]
     for tenant in settings.tenants:
         checks += [
-            card_check(tenant, lambda t: cards.card(t.name), lambda card: stripe.payments(card, 1)),
+            card_check(tenant, lambda t: cards.card(t.name), stripe.check_customer),
             profile_check(cli, settings, tenant),
             *sandbox_checks(settings, tenant, scope, policies),
         ]

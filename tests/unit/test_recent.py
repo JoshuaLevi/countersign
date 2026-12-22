@@ -29,9 +29,9 @@ class Counted(FakePayments):
         self.questions.append(payment_id)
         return super().payment(payment_id)
 
-    def payments(self, card, limit: int = 50):
+    def payments(self, card):
         self.questions.append(card.customer)
-        return super().payments(card, limit)
+        return super().payments(card)
 
 
 class Look:

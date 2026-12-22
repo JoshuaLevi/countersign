@@ -23,7 +23,7 @@ SHOWN_FOR_SECONDS = 15.0
 
 class Stripe(Protocol):
     def payment(self, payment_id: str) -> Payment: ...
-    def payments(self, card: CardOnFile, limit: int = 50) -> tuple[Payment, ...]: ...
+    def payments(self, card: CardOnFile) -> tuple[Payment, ...]: ...
     def cancel(self, payment_id: str) -> Payment: ...
 
 
@@ -55,8 +55,8 @@ class RecentPayments:
     def payment(self, payment_id: str) -> Payment:
         return self._recent(f"payment {payment_id}", lambda: self.stripe.payment(payment_id))
 
-    def payments(self, card: CardOnFile, limit: int = 50) -> tuple[Payment, ...]:
-        return self._recent(f"{limit} of {card.customer}", lambda: self.stripe.payments(card, limit))
+    def payments(self, card: CardOnFile) -> tuple[Payment, ...]:
+        return self._recent(f"all of {card.customer}", lambda: self.stripe.payments(card))
 
     def cancel(self, payment_id: str) -> Payment:
         try:

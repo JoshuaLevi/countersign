@@ -36,7 +36,7 @@ class HistoryError(Exception):
 
 
 class Payments(Protocol):
-    def payments(self, card: CardOnFile, limit: int = 50) -> tuple[Payment, ...]: ...
+    def payments(self, card: CardOnFile) -> tuple[Payment, ...]: ...
 
 
 @dataclass(frozen=True)

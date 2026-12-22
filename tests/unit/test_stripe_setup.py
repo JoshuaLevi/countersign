@@ -8,7 +8,6 @@ import pytest
 
 from countersign.cards import CardOnFile, CardStore
 from countersign.stripe.client import MISSING, StripeError
-from countersign.stripe.payments import Payment
 from countersign.stripe.setup import make_offline_cards, put_cards_on_file
 
 from .factories import TENANT_A, TENANT_B, make_settings
@@ -24,12 +23,11 @@ class CardDesk:
         self.customers: list[str] = []
         self.down = False
 
-    def payments(self, card: CardOnFile, limit: int = 50) -> tuple[Payment, ...]:
+    def check_customer(self, card: CardOnFile) -> None:
         if self.down:
             raise StripeError("unreachable", "timed out")
         if card.customer not in self.customers:
             raise StripeError(MISSING, "no such customer")
-        return ()
 
     def add_customer(self, name: str) -> str:
         self.customers.append(f"cus_{self.account}{len(self.customers):08d}")

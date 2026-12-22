@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from countersign.enrolment import Devices
 from countersign.history import NOBODY, SIGNED, STANDING, CardHistory, HistoryError, unsigned
 from countersign.ledger import Ledger
 from countersign.signing import SoftwareSigner
+from countersign.spend import Ticket
 
 from .factories import (
     CARD_A,
@@ -24,7 +26,7 @@ from .factories import (
     make_charge,
 )
 from .test_approvals import Desk
-from .worlds import OPENCLAW_SANDBOX
+from .worlds import CHUNK, OPENCLAW_SANDBOX
 
 pytestmark = pytest.mark.unit
 
@@ -107,6 +109,52 @@ def test_a_charge_nobody_can_read_is_still_listed(home: Home) -> None:
     home.payments.charge(PAYMENT_ID)
     (line,) = home.history.lines(TENANT_A)
     assert (line.yes, line.total, line.visit) == (NOBODY, "USD 385.00", "")
+
+
+def test_a_heap_of_drafts_does_not_push_a_charge_off_the_page(home: Home) -> None:
+    """An agent can draft as often as it likes. A charge nobody approved must stay in sight."""
+    home.draft(make_charge(IGNITER))
+    home.payments.charge(PAYMENT_ID)
+    for number in range(250):
+        home.draft(make_charge(FILTER, payment_id=f"pi_3UpE58KC9wXdyd0W{number:08d}"))
+    assert [(line.payment_id, line.yes) for line in home.history.lines(TENANT_A)] == [(PAYMENT_ID, NOBODY)]
+
+
+def test_only_this_customers_verified_signatures_count(home: Home) -> None:
+    """The log is whole, but what it holds for this charge is a forgery, or another customer's."""
+    charge = make_charge()
+    home.draft(charge)
+    home.payments.charge(PAYMENT_ID)
+    real = home.phone.sign(home.statement(charge))
+    forged = replace(real, signature=home.phone_b.sign(real.statement).signature)
+    about = {"payment_id": PAYMENT_ID, "chunk_id": CHUNK}
+    for tenant, envelope in ((TENANT_A, forged), (TENANT_B, real)):
+        home.log.append("signature", {"tenant": tenant.name, **about, **envelope.to_dict()})
+        assert home.history.lines(TENANT_A)[0].yes == NOBODY
+    home.log.append("signature", {"tenant": TENANT_A.name, **about, **real.to_dict()})
+    assert home.history.lines(TENANT_A)[0].yes == SIGNED
+
+
+def test_a_ticket_only_counts_for_the_same_charge_under_the_same_permission(home: Home) -> None:
+    home.allow_in_advance(phone=home.phone)
+    signed = home.store.signed(TENANT_A.name)
+    assert signed is not None
+    home.log.append("mandate_signed", {"tenant": TENANT_A.name, "mandate_id": "m-1", **signed.envelope.to_dict()})
+    home.propose(make_charge(FILTER), sandbox=OPENCLAW_SANDBOX)
+    assert home.approve(OPENCLAW_SANDBOX).code == "within_mandate"
+    home.draft(make_charge(FILTER, description="Something else than what passed"))
+    home.payments.charge(PAYMENT_ID)
+    assert home.history.lines(TENANT_A)[0].yes == NOBODY
+    other = make_charge(FILTER, payment_id=OTHER_PAYMENT_ID)
+    home.book.record(Ticket("m-never-signed", TENANT_A.name, OPENCLAW_SANDBOX, "c-9", other))
+    home.draft(other)
+    home.payments.charge(OTHER_PAYMENT_ID)
+    assert home.history.lines(TENANT_A)[0].yes == NOBODY
+
+
+def test_a_charge_that_was_only_partly_taken_is_listed(home: Home) -> None:
+    home.draft(make_charge(IGNITER), status="requires_capture", received_minor=5_000)
+    assert [line.total for line in home.history.lines(TENANT_A)] == ["USD 50.00"]
 
 
 def test_newest_first_and_only_this_customers(home: Home) -> None:

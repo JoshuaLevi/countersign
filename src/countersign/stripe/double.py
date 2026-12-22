@@ -166,6 +166,9 @@ class StripeDouble:
     def listed(self, query: Mapping[str, str]) -> dict[str, Any]:
         customer, limit = query.get("customer"), int(query.get("limit", DEFAULT_LIMIT))
         newest = [i for i in reversed(self.intents.values()) if customer in (None, i.customer)]
+        after = query.get("starting_after")
+        if after:
+            newest = newest[newest.index(self.find(after)) + 1 :]
         return {"object": "list", "data": [i.to_dict() for i in newest[:limit]], "has_more": len(newest) > limit}
 
     def once(self, key: str, form: Mapping[str, str], act: Callable[[], dict[str, Any]]) -> dict[str, Any]:

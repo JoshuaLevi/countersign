@@ -27,6 +27,9 @@ TOO_MANY = 429
 USER_AGENT = "countersign"
 MISSING = "resource_missing"
 RATE_LIMITED = "rate_limit"
+TOO_LONG = "too_many"
+PAGE_SIZE = 100  # the most Stripe gives at once
+MOST_PAGES = 50
 KEY_TEXT = re.compile(r"\b(?:sk|rk|rkcs)_(?:test|live)_[\w*]+")
 
 
@@ -40,14 +43,22 @@ class StripeError(Exception):
 
 
 class StripeClient:
-    """``timeout_seconds`` covers a whole question, with the times it has to be asked again."""
+    """``timeout_seconds`` covers a whole question, with the times it has to be asked again.
+
+    A list that needs several pages is several questions.
+    """
 
     def __init__(
-        self, base_url: str, key: str, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+        self,
+        base_url: str,
+        key: str,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        page: int = PAGE_SIZE,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._key = key
         self._timeout = timeout_seconds
+        self._page = page
 
     def _call(self, method: str, path: str, form: Mapping[str, str] | None = None) -> Any:
         """Stripe's answer. What it turned away for coming too fast was not carried out, so it is sent again."""
@@ -85,13 +96,32 @@ class StripeClient:
             raise StripeError("unusable", "Stripe answered with a different payment")
         return found
 
-    def payments(self, card: CardOnFile, limit: int = 50) -> tuple[Payment, ...]:
-        """The payments on this customer's account at Stripe, newest first."""
-        query = urlencode({"customer": card.customer, "limit": str(limit)})
+    def _listed(self, card: CardOnFile, limit: int, after: str = "") -> tuple[tuple[Payment, ...], bool]:
+        """One page of this customer's payments, newest first, and whether there are more."""
+        cursor = {"starting_after": after} if after else {}
+        query = urlencode({"customer": card.customer, "limit": str(limit), **cursor})
         doc = self._call("GET", f"/v1/payment_intents?{query}")
         if not isinstance(doc, dict) or not isinstance(doc.get("data"), list):
             raise StripeError("unusable", "Stripe gave no list of payments")
-        return tuple(_payment(item) for item in doc["data"])
+        return tuple(_payment(item) for item in doc["data"]), doc.get("has_more") is True
+
+    def payments(self, card: CardOnFile) -> tuple[Payment, ...]:
+        """All payments of this customer, newest first.
+
+        An agent can draft as often as it likes, so a list that stops somewhere without saying so
+        would let it push a real charge out of sight.
+        """
+        found: tuple[Payment, ...] = ()
+        for _ in range(MOST_PAGES):
+            page, more = self._listed(card, self._page, found[-1].payment_id if found else "")
+            found = (*found, *page)
+            if not more:
+                return found
+        raise StripeError(TOO_LONG, f"this card has more payments than can be shown ({len(found)} were read)")
+
+    def check_customer(self, card: CardOnFile) -> None:
+        """Raises unless Stripe answers and knows this customer."""
+        self._listed(card, 1)
 
     def cancel(self, payment_id: str) -> Payment:
         """Withdraw a draft, so it can never be charged."""

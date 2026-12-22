@@ -193,6 +193,14 @@ def test_lists_only_the_asked_customers_payments(shop: Shop):
     assert payment_id not in {payment.payment_id for payment in shop.client.payments(shop.other)}
 
 
+def test_a_list_goes_on_page_after_page(shop: Shop):
+    """Four drafts, read three at a time: every one of them once, newest first."""
+    made = [shop.draft(**{"metadata[visit]": f"2026-11-{day}"})["id"] for day in range(10, 14)]
+    patient = StripeClient(shop.url, shop.key, 30.0, page=3)
+    listed = [payment.payment_id for payment in patient.payments(shop.card)]
+    assert listed[:4] == made[::-1] and len(listed) == len(set(listed))
+
+
 def test_errors_never_repeat_the_key(shop: Shop):
     wrong = StripeClient(shop.url, "sk_test_wrongkey000", timeout_seconds=30)
     with pytest.raises(StripeError) as caught:

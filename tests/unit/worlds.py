@@ -117,10 +117,10 @@ class FakePayments:
             raise StripeError("resource_missing", f"Stripe refused: no such payment {payment_id}")
         return self.known[payment_id]
 
-    def payments(self, card: CardOnFile, limit: int = 50) -> tuple[Payment, ...]:
+    def payments(self, card: CardOnFile) -> tuple[Payment, ...]:
         if self.down:
             raise StripeError("unreachable", "Stripe could not be read: timed out")
-        return tuple(p for p in reversed(self.known.values()) if p.customer == card.customer)[:limit]
+        return tuple(p for p in reversed(self.known.values()) if p.customer == card.customer)
 
     def cancel(self, payment_id: str) -> Payment:
         self.known[payment_id] = replace(self.payment(payment_id), status=CANCELED)
