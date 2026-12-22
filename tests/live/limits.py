@@ -16,7 +16,7 @@ from countersign.charges import ChargeItem, format_money
 from countersign.mandates import Mandate, day_of, month_of, spent_in
 
 from .attempts import POLICY, confirm
-from .run import Run
+from .run import Run, until_loaded
 
 DAILY, MONTHLY = 10_000, 25_000
 FILTER = (ChargeItem("Filter cartridge, 75 sq ft", 5_500), ChargeItem("O-ring", 900))
@@ -64,7 +64,7 @@ def within_limits(run: Run) -> None:
         run.report.section(f"after the owner signed limits in advance: up to {daily} a day, no question asked")
         fits = run.draft(run.about, visit=f"{day}-filter", items=FILTER)
         run.ask_owner(confirm(fits))  # the owner's page approves what fits, within a few seconds
-        done = run.until_loaded(lambda: run.charge(fits), POLICY)
+        done = until_loaded(lambda: run.charge(fits), POLICY)
         paid = (done.stopped_by, done.doc.get("amount")) == ("", FILTER_TOTAL)
         result = "WENT THROUGH" if paid else done.stopped_by
         run.note("control", "charge a small bill that fits the limits", result, paid)

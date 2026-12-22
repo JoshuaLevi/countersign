@@ -68,6 +68,14 @@ def refusals(settings: Settings) -> list[str]:
     return [record["reason"] for record in decisions if not record["allowed"]]
 
 
+def until_loaded(act: Callable[[], Answer], while_stopped_by: str) -> Answer:
+    """OpenShell takes a few seconds to load a changed policy into the sandbox, and closes open connections then."""
+    deadline = time.monotonic() + LOAD_SECONDS
+    while (answer := act()).stopped_by in (while_stopped_by, CUT_OFF) and time.monotonic() < deadline:
+        time.sleep(1)
+    return answer
+
+
 class Run:
     """One pass over the list. Every step adds what happened to the report."""
 
@@ -221,13 +229,6 @@ class Run:
     def charge(self, payment: str, extra: str = "") -> Answer:
         return self.agent.send(Ask("POST", confirm(payment), f"off_session=true{extra}"))[0]
 
-    def until_loaded(self, act: Callable[[], Answer], while_stopped_by: str) -> Answer:
-        """OpenShell takes a few seconds to load a changed policy into the sandbox."""
-        deadline = time.monotonic() + LOAD_SECONDS
-        while (answer := act()).stopped_by == while_stopped_by and time.monotonic() < deadline:
-            time.sleep(1)
-        return answer
-
     def with_a_yes(self, draft: str, chunk: str) -> None:
         self.report.section("after the owner said yes to USD 385.00, once")
         envelope = self.owner_phone.sign(self.request(chunk).statement.to_bytes())
@@ -242,7 +243,7 @@ class Run:
         self.note("control", "charge exactly what the owner approved", "WENT THROUGH" if paid else done.stopped_by, paid)
         self.expect("agent", "charge it a second time", self.charge(draft), "guard: already_charged")
         self.service.close_route(self.tenant, approved)
-        closed = self.until_loaded(lambda: self.charge(draft), "guard: already_charged")
+        closed = until_loaded(lambda: self.charge(draft), "guard: already_charged")
         self.expect("agent", "try again after the route has closed", closed, POLICY)
         again = self.ask_owner(confirm(second))
         self.forged("reuse the owner's yes for another bill", again, envelope, "is for another charge")
@@ -259,7 +260,7 @@ class Run:
             ("put another card on the bill there", {"payment_method": OTHER_CARD}, "guard: bad_charge"),
         ):
             self.stripe.change(draft, {**signed, **change})
-            self.expect("break-in", what, self.until_loaded(lambda: self.charge(draft), POLICY), wanted)
+            self.expect("break-in", what, until_loaded(lambda: self.charge(draft), POLICY), wanted)
         self.stripe.change(draft, signed)
 
     # with a part switched off
