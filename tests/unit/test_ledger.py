@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from countersign.ledger import Ledger, _entry_hash, ledger_safe, verify
+from countersign.ledger import Ledger, LedgerError, _entry_hash, ledger_safe, verify
 
 pytestmark = pytest.mark.unit
 
@@ -30,6 +30,13 @@ def test_chain_continues_after_a_restart(tmp_path: Path) -> None:
     entry = Ledger(path).append("b", {})
     assert entry["seq"] == 2
     assert verify(path).ok
+
+
+def test_an_entry_that_cannot_be_written_is_an_error(tmp_path: Path) -> None:
+    ledger = Ledger(tmp_path / "logs" / "ledger.jsonl")
+    (tmp_path / "logs").write_text("a file where the folder should be")
+    with pytest.raises(LedgerError, match="cannot write"):
+        ledger.append("decision", {})
 
 
 def test_editing_a_line_breaks_the_chain(tmp_path: Path) -> None:

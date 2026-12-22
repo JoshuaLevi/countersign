@@ -77,6 +77,14 @@ def test_saying_no_again_keeps_the_visit_that_was_known(tmp_path: Path) -> None:
     assert store.of(HOME) == (replace(known, at="2026-12-21T10:01:00Z"),)
 
 
+def test_saying_no_again_adds_the_visit_that_was_not_known(tmp_path: Path) -> None:
+    store = RefusalStore(tmp_path)
+    store.add(HOME, Refusal(PAYMENT_ID, "", "", "2026-12-21T10:00:00Z"))  # Stripe was away the first time
+    now_known = Refusal(PAYMENT_ID, CARD_A.customer, "2026-12-18", "2026-12-21T10:01:00Z")
+    store.add(HOME, now_known)
+    assert store.of(HOME) == (now_known,)
+
+
 def test_a_signed_text_that_is_not_a_charge_is_refused(world: World) -> None:
     world.signatures.put(PAYMENT_ID, world.phone_a.sign(b'{"note":"I agree to everything"}'))
     with pytest.raises(Refused, match="signed statement is invalid") as caught:
@@ -102,6 +110,19 @@ def test_a_line_in_the_spending_record_that_is_no_charge_stops_everything(world:
     assert world.approve().code == "spend_record"
     with pytest.raises(Refused, match="unreadable"):
         world.standing.confirmed(TENANT_A, TENANT_A.sandbox, make_charge(FILTER))
+
+
+def test_a_charge_that_cannot_be_counted_does_not_pass(world: World) -> None:
+    """Without the line in the record the next charge would start at zero again."""
+    world.allow_in_advance()
+    world.propose(make_charge(FILTER))
+    record = world.state / SPEND_LEDGER_NAME
+    record.touch()
+    record.chmod(0o400)
+    decision = world.approve()
+    assert (decision.allowed, decision.code) == (False, "spend_record")
+    record.chmod(0o600)
+    assert world.approve().allowed
 
 
 def test_an_owner_hears_that_the_permission_on_file_is_unreadable(tmp_path: Path) -> None:

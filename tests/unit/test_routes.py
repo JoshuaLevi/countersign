@@ -60,6 +60,7 @@ INTENTS = "/v1/payment_intents"
         (lambda r: r["endpoints"][0].update(host=""), "host"),
         (lambda r: r["endpoints"][0].update(port=80, ports=[80]), "port"),
         (lambda r: r["endpoints"][0].update(ports=[443, 80]), "port"),
+        (lambda r: r["endpoints"][0].update(port=8443), "port"),
         (lambda r: r["endpoints"][0].update(protocol="tcp"), "protocol"),
         (lambda r: r["endpoints"][0].pop("protocol"), "protocol"),
         (lambda r: r["endpoints"][0].update(enforcement="NETWORK_ENFORCEMENT_MODE_AUDIT"), "enforce"),

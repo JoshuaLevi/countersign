@@ -237,6 +237,14 @@ def test_a_no_is_kept_with_its_visit_before_anything_else_can_go_wrong(desk: Des
     assert desk.refusals.of(TENANT_B.name) == ()
 
 
+def test_a_no_that_cannot_be_kept_is_not_passed_on_as_if_it_were(desk: Desk) -> None:
+    desk.propose(make_charge())
+    (desk.state / "refusals").write_text("a file where the folder should be")
+    with pytest.raises(ApprovalError, match="could not be stored"):
+        desk.service.reject(TENANT_A, CHUNK, "no")
+    assert desk.gateway.rejected == [] and desk.payments.known[PAYMENT_ID].status == WAITING
+
+
 def test_a_refusal_never_touches_another_customers_draft(desk: Desk) -> None:
     desk.draft(make_charge(card=CARD_B, payment_id=OTHER_PAYMENT_ID))
     desk.ask(charge_rule(OTHER_PAYMENT_ID))

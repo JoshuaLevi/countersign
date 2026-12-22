@@ -107,6 +107,19 @@ def test_an_approval_waits_for_the_customers_signature(stub: Any, world: World, 
     assert TOKEN not in (tmp_path / "ledger.jsonl").read_text()  # names only, no payloads
 
 
+def test_without_a_log_there_is_no_yes(stub: Any, world: World, tmp_path: Path) -> None:
+    """OpenShell takes an interceptor that fails for a no: it is registered as fail_closed."""
+    charge = make_charge()
+    world.propose(charge)
+    world.sign(charge)
+    (tmp_path / "ledger.jsonl").mkdir()
+    payload = {"chunkId": CHUNK, "reviewToken": TOKEN, "sandbox": TENANT_A.sandbox}
+    with pytest.raises(grpc.RpcError):
+        stub.Evaluate(evaluation("ApproveDraftChunk", payload), timeout=5)
+    (tmp_path / "ledger.jsonl").rmdir()
+    assert stub.Evaluate(evaluation("ApproveDraftChunk", payload), timeout=5).allowed
+
+
 def test_struct_numbers_arrive_as_floats_and_are_still_judged(stub: Any) -> None:
     payload = {
         "sandbox": TENANT_A.sandbox,

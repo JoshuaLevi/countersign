@@ -88,7 +88,9 @@ def test_one_question_at_a_time_and_only_a_few_per_bill(counter: Counter) -> Non
     for number in range(2, MOST_QUESTIONS + 1):
         counter.answers(BECAUSE, f"chunk-{number}")
         counter.questions.ask(TENANT_A, f"chunk-{number}", f"Question {number}?")
+        assert not counter.questions.talk(counter.waiting())["may_ask"]  # one at a time
     counter.answers(BECAUSE, "chunk-last")
+    assert not counter.questions.talk(counter.waiting())["may_ask"]  # answered, but it was the last one
     with pytest.raises(QuestionError, match="call the office"):
         counter.questions.ask(TENANT_A, "chunk-last", "One more?")
     assert len(counter.delivered) == MOST_QUESTIONS

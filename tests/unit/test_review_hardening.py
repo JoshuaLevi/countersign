@@ -201,6 +201,14 @@ def test_cross_origin_must_be_a_plain_no(claim: Any) -> None:
         verify_envelope(Envelope.from_assertion(enrolled.key_id, STATEMENT, forged), enrolled)
 
 
+def test_a_browser_that_does_not_mention_embedding_is_fine() -> None:
+    device, enrolled = passkey()
+    good = device.assert_statement(STATEMENT)
+    doc = {key: value for key, value in json.loads(good.client_data).items() if key != "crossOrigin"}
+    silent = resigned(device, json.dumps(doc, separators=(",", ":")).encode(), good.authenticator_data)
+    verify_envelope(Envelope.from_assertion(enrolled.key_id, STATEMENT, silent), enrolled)
+
+
 def test_bytes_after_the_device_statement_are_refused_unless_it_announces_them() -> None:
     device, enrolled = passkey()
     good = device.assert_statement(STATEMENT)
