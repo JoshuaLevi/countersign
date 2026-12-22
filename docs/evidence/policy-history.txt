@@ -1,0 +1,48 @@
+# OpenShell's own history of the policy of one home's sandbox, on the morning of the video.
+# The list is what the command printed; the times on the right are ours, written out from CREATED.
+#
+# Two charges, two routes: one of USD 64 inside the signed limits, one of USD 385 that the owner signed.
+# Each time the policy goes back to the same hash. The USD 1,685 motor came after version 52. The office
+# tried to approve it, the owner said no, and it left no trace here: for that one the policy never changed.
+
+$ openshell policy list oc-41wzaypf8zpesbhq
+VERSION  HASH           STATUS       CREATED
+52       d595b7b2c377   Superseded   1797929852654   09:57:32
+51       0a272a49e18c   Superseded   1797929823435   09:57:03
+50       d595b7b2c377   Superseded   1797929765504   09:56:05
+49       3250e48caf52   Superseded   1797929758403   09:55:58
+48       d595b7b2c377   Superseded   1797929622013   09:53:42
+
+# Version 49 is version 48 with this added, and nothing else:
+  charge_ef1ab48d9887:
+    name: charge_ef1ab48d9887
+    endpoints:
+      - host: host.openshell.internal
+        port: 18990
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow:
+              method: POST
+              path: /v1/payment_intents/pi_d748744d5adfef1ab48d9887/confirm
+    binaries:
+      - path: /usr/local/bin/python3.13
+
+# Version 50 is version 48 again, line for line.
+
+# Version 51 is version 48 with this added, and nothing else:
+  charge_f640e4615bab:
+    name: charge_f640e4615bab
+    endpoints:
+      - host: host.openshell.internal
+        port: 18990
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow:
+              method: POST
+              path: /v1/payment_intents/pi_4d98f7150bf9f640e4615bab/confirm
+    binaries:
+      - path: /usr/local/bin/python3.13
+
+# Version 52 is version 48 again, line for line.

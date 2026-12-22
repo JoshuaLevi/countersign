@@ -157,6 +157,10 @@ falls, and who said it. Two bills from [a day with Nemotron](docs/evidence/day.t
 07:52:42  no   owner        says no: I never had a new motor, and nobody called me.
 ```
 
+OpenShell keeps a history of its own, and it tells the same story. `openshell policy list SANDBOX` has one
+version for every route that opened, and right after it the old hash again. For the motor it has nothing:
+nothing opened ([one morning, version by version](docs/evidence/policy-history.txt)).
+
 `setup.sh` adds one marked block to your OpenShell gateway's configuration, keeps a backup, and
 restarts that gateway. It fails closed: while the interceptor or the guard is down, the gateway doesn't
 start. So after a reboot run `scripts/services.sh start` first, and before you stop the services for
