@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator, Mapping
-from concurrent import futures
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -20,6 +19,7 @@ from google.protobuf import json_format
 from countersign import protos
 from countersign.attachment import PAYER_KEY
 from countersign.config import Settings, Tenant
+from countersign.grpc_server import new_server
 from countersign.guard.auth import GATEWAY, SUPERVISOR, Caller, NotTrusted, TokenCheck
 from countersign.guard.certs import Certificates
 from countersign.guard.judge import ChargeGuard
@@ -219,7 +219,7 @@ def _payment_in(path: str) -> str:
 
 def serve(listen: str, service: GuardService, tls: Certificates) -> tuple[grpc.Server, int]:
     """Start on ``address:port`` with the guard's own certificate; returns the port."""
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=WORKER_THREADS))
+    server = new_server(WORKER_THREADS)
     protos.middleware_grpc.add_SupervisorMiddlewareServicer_to_server(service, server)
     protos.middleware_grpc.add_HttpHooksServicer_to_server(service, server)
     credentials = grpc.ssl_server_credentials([(tls.server_key.read_bytes(), tls.server_cert.read_bytes())])

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping
-from concurrent import futures
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +18,7 @@ from google.protobuf import json_format
 
 from countersign import protos
 from countersign.decisions import Authority
+from countersign.grpc_server import new_server
 from countersign.interceptor.dispatch import BINDINGS, evaluate
 from countersign.ledger import Ledger
 from countersign.verdicts import Decision, deny
@@ -170,7 +170,7 @@ def serve(
     trace: Callable[[str, str, Mapping[str, Any]], None] | None = None,
 ) -> grpc.Server:
     """Start the service on ``unix:///abs/path.sock`` or ``host:port``."""
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=WORKER_THREADS))
+    server = new_server(WORKER_THREADS)
     protos.interceptor_grpc.add_GatewayInterceptorServicer_to_server(
         PayerSignatureInterceptor(authority, ledger, version, trace), server
     )
