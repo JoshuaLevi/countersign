@@ -123,7 +123,7 @@ def test_a_permission_signed_by_someone_else_does_not_count(world: World) -> Non
     world.allow_in_advance(phone=world.phone_b)
     world.propose(SMALL)
     decision = world.approve()
-    assert decision.code == "mandate_invalid" and "not enrolled" in decision.reason
+    assert decision.code == "mandate_invalid" and "not on file" in decision.reason
 
 
 def test_a_removed_device_takes_its_permission_with_it(world: World) -> None:

@@ -85,7 +85,10 @@ function renderMandate(mandate, canSign, company) {
   const host = document.getElementById("mandate");
   host.replaceChildren();
   shownMandate = "";
-  if (mandate.problem) host.append(el("p", "notice notice--bad", `Standing permission: ${mandate.problem}`));
+  if (mandate.problem) {
+    const sentence = `${mandate.problem[0].toUpperCase()}${mandate.problem.slice(1)}.`;
+    host.append(el("p", "notice notice--bad", sentence));
+  }
   if (mandate.active) host.append(renderActive(mandate.active));
   if (mandate.draft) {
     host.append(renderDraft(mandate.draft, canSign, company));

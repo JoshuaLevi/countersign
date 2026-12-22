@@ -39,7 +39,7 @@ class Standing:
         if signed.mandate.tenant != tenant.name:
             raise _invalid("belongs to another customer")
         if key is None:
-            raise _invalid("is signed by a key that is not enrolled")
+            raise _invalid("does not count: the device it was signed with is not on file")
         try:
             verify_envelope(signed.envelope, key)
         except SignatureError as exc:

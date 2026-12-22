@@ -211,7 +211,7 @@ def test_a_permission_that_does_not_check_out_is_shown_as_a_problem_and_covers_n
     desk.propose(make_charge(FILTER))
     assert desk.office.approve_inside(TENANT_A) == ()
     view = desk.office.view(TENANT_A)
-    assert view["active"] is None and "not enrolled" in view["problem"]
+    assert view["active"] is None and "the device it was signed with is not on file" in view["problem"]
     assert desk.office.assess(TENANT_A, make_charge(FILTER)) is None
 
 
