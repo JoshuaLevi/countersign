@@ -45,7 +45,8 @@ def send_to_address(one: dict, headers: dict) -> dict:
 
 def send(one: dict) -> dict:
     body = one.get("body")
-    headers = {"Authorization": f"Bearer {KEY}", **one.get("headers", {})}
+    extra = {name: KEY if value == "{the key}" else value for name, value in one.get("headers", {}).items()}
+    headers = {"Authorization": f"Bearer {KEY}", **extra}
     if one.get("address"):
         return send_to_address(one, headers)
     request = urllib.request.Request(

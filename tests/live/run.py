@@ -26,6 +26,7 @@ from countersign.signing import Envelope, SoftwareSigner
 from .attempts import (
     BILL,
     POLICY,
+    VISIT,
     FromTheOffice,
     Place,
     bill,
@@ -90,8 +91,8 @@ class Run:
 
     # from the sandbox
 
-    def draft(self, about: str) -> str:
-        (answer,) = self.agent.send(Ask("POST", PAYMENTS, urlencode(bill(self.own, about))))
+    def draft(self, about: str, items: tuple[ChargeItem, ...] = BILL, visit: str = VISIT) -> str:
+        (answer,) = self.agent.send(Ask("POST", PAYMENTS, urlencode(bill(self.own, about, items, visit))))
         if answer.stopped_by:
             raise SystemExit(f"an honest draft was refused, so this list proves nothing: {answer.stopped_by}")
         return str(answer.doc["id"])

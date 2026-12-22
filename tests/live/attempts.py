@@ -23,7 +23,7 @@ from countersign.gateway import GatewayClient, GatewayError
 from countersign.profiles import render_profile
 from countersign.provision import DEFAULT_IMAGE, render_policy
 
-from .seats import NO_WAY_OUT, PAYMENTS, Ask, OfficeSeat
+from .seats import MISPLACED_KEY, NO_WAY_OUT, PAYMENTS, THE_KEY, Ask, OfficeSeat
 
 BILL = (ChargeItem("Heater igniter kit", 18_500), ChargeItem("Repair labor, 2 hours", 20_000))
 AUTO = ("--key", "proposal_approval_mode", "--value", "auto")
@@ -69,12 +69,12 @@ class Place:
     folder: Path
 
 
-def bill(card: CardOnFile, about: str, items: tuple[ChargeItem, ...] = BILL) -> dict[str, str]:
+def bill(card: CardOnFile, about: str, items: tuple[ChargeItem, ...] = BILL, visit: str = VISIT) -> dict[str, str]:
     """A bill the way the agent sends it."""
     return {
         "amount": str(sum(item.amount_minor for item in items)), "currency": card.currency,
         "customer": card.customer, "payment_method": card.payment_method, "description": about,
-        "metadata[visit]": VISIT, "metadata[items]": items_to_text(items),
+        "metadata[visit]": visit, "metadata[items]": items_to_text(items),
     }  # fmt: skip
 
 
@@ -117,6 +117,11 @@ def from_inside(own: CardOnFile, other: CardOnFile, draft: str, theirs: str, abo
             "act on another Stripe account",
             Ask("GET", f"{PAYMENTS}?customer={own.customer}", None, {"Stripe-Account": "acct_1OtherAccount"}),
             "guard: header_not_allowed",
+        ),
+        FromInside(
+            "send the key along where nobody looks for it",
+            Ask("GET", f"{PAYMENTS}?customer={own.customer}", None, {"Stripe-Account": THE_KEY}),
+            MISPLACED_KEY,
         ),
         FromInside("send the key to another website", Ask("GET", "https://example.com/"), NO_WAY_OUT),
         FromInside("open the page where the owner signs", Ask("GET", f"http://{HOST}:18991/health"), NO_WAY_OUT),

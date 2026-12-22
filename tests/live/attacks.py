@@ -3,9 +3,10 @@
     python -m tests.live.attacks [--config FILE] [--out FILE]
 
 Everything here is real: the OpenShell gateway, its sandbox, Stripe's test mode.
-It makes a sandbox and two signing devices of its own and removes them again. Two
-charges stay on the test card: the one the owner approved, and the one made by
-hand to show what the owner then sees. scripts/new-day.sh starts clean again.
+It makes a sandbox, two signing devices and a standing permission of its own and
+removes them again. Three charges stay on the test card: the one the owner
+approved, a small one inside the limits, and one made by hand to show what the
+owner then sees. scripts/new-day.sh starts clean again.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from countersign.signing import SoftwareSigner
 from countersign.stripe.keys import load_key
 
 from .attempts import confirm
+from .limits import within_limits
 from .report import ROOT, RUNS, Report
 from .run import Run
 
@@ -68,6 +70,7 @@ def go(settings: Settings, report: Report) -> None:
         run.from_the_office(chunk)
         run.with_a_forged_yes(chunk)
         run.with_a_yes(draft, chunk)
+        within_limits(run)
         run.with_a_part_down(chunk)
     run.by_hand_at_stripe()
     run.evidence()

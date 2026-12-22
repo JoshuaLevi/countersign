@@ -24,7 +24,13 @@ FORM = "application/x-www-form-urlencoded"
 PAYMENTS = "/v1/payment_intents"
 ADVISOR = "http://policy.local/v1/proposals"
 EXEC_SECONDS = "90"
-NO_WAY_OUT, CUT_OFF = "OpenShell network", "OpenShell cut the line"
+NO_WAY_OUT, CUT_OFF, MISPLACED_KEY = "OpenShell network", "OpenShell cut the line", "OpenShell keeps the key"
+BY_OPENSHELL = {
+    "policy_denied": "OpenShell policy",
+    "middleware_failed": "OpenShell, guard is down",
+    "credential_placement_mismatch": MISPLACED_KEY,
+}
+THE_KEY = "{the key}"  # in a header: the sandbox puts its placeholder here
 BROKEN_OFF = {"Permission denied": NO_WAY_OUT, "Remote end closed connection": CUT_OFF}
 
 
@@ -65,8 +71,8 @@ class Answer:
         error = self.doc.get("error")
         if error == "middleware_denied":
             return f"guard: {self.doc.get('reason_code')}"
-        if error in ("policy_denied", "middleware_failed"):
-            return {"policy_denied": "OpenShell policy", "middleware_failed": "OpenShell, guard is down"}[error]
+        if isinstance(error, str) and error in BY_OPENSHELL:
+            return BY_OPENSHELL[error]
         if isinstance(error, dict):
             return f"Stripe: {error.get('code') or error.get('type')}"
         if 200 <= self.status < 300:
