@@ -128,11 +128,20 @@ class MandateOffice:
         self.ledger.append("mandate_drafted", mandate.to_dict())
         return mandate
 
+    def _waiting(self, tenant: Tenant) -> Mandate | None:
+        """The draft that waits for a signature. One for a card that is no longer on file does not."""
+        draft = self.gate.standing.store.draft(tenant.name)
+        if draft is None:
+            return None
+        card = self.drafts.card(tenant)
+        same = (draft.customer, draft.payment_method) == (card.customer, card.payment_method)
+        return draft if same else None
+
     def sign(self, tenant: Tenant, envelope: Envelope) -> Mandate:
         """Put the drafted mandate in force with the owner's signature."""
         standing = self.gate.standing
         try:
-            draft = standing.store.draft(tenant.name)
+            draft = self._waiting(tenant)
             if draft is None:
                 raise MandateOfficeError("there is no standing permission waiting for a signature")
             if envelope.statement != draft.to_bytes():
@@ -144,7 +153,7 @@ class MandateOffice:
                 raise MandateOfficeError("this device is not set up to sign for this card")
             verify_envelope(envelope, key)
             standing.store.put_signed(tenant.name, envelope)
-        except (SignatureError, StorageError) as exc:
+        except (SignatureError, StorageError, Refused) as exc:
             raise MandateOfficeError(f"the signature was not accepted: {exc}") from exc
         record = {"tenant": tenant.name, "mandate_id": draft.mandate_id, **envelope.to_dict()}
         self.ledger.append("mandate_signed", record)
@@ -231,7 +240,7 @@ class MandateOffice:
     def view(self, tenant: Tenant) -> dict[str, Any]:
         """What the page shows about this customer's standing permission."""
         standing = self.gate.standing
-        draft = standing.store.draft(tenant.name)
+        draft = self._waiting(tenant)
         mandate, problem = self._in_force(tenant)
         view: dict[str, Any] = {"draft": None, "active": None, "problem": problem}
         if draft is not None:

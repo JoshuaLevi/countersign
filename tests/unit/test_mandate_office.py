@@ -13,12 +13,22 @@ import pytest
 
 from countersign import storage
 from countersign.boundary import BoundaryError, Proof, boundary_for, load_boundary
+from countersign.cards import CardStore
 from countersign.ledger import Ledger, verify
 from countersign.mandate_office import MandateOffice, MandateOfficeError, describe_boundary
 from countersign.mandates import Mandate
 from countersign.signing import SoftwareSigner, b64url_encode
 
-from .factories import CARD_A, FILTER, IGNITER, OTHER_PAYMENT_ID, PAYMENT_ID, TENANT_A, make_charge
+from .factories import (
+    CARD_A,
+    CARD_B,
+    FILTER,
+    IGNITER,
+    OTHER_PAYMENT_ID,
+    PAYMENT_ID,
+    TENANT_A,
+    make_charge,
+)
 from .test_approvals import Desk
 from .worlds import CHUNK, TOKEN
 
@@ -109,6 +119,17 @@ def test_signing_something_else_or_with_another_device_is_refused(desk: Office) 
     with pytest.raises(MandateOfficeError, match="no standing permission waiting"):
         desk.office.sign(TENANT_A, signed)
     assert desk.kinds() == ["mandate_drafted", "mandate_declined"]
+
+
+def test_a_draft_for_a_card_that_is_no_longer_on_file_waits_for_nobody(desk: Office) -> None:
+    draft = desk.office.draft(TENANT_A, **TERMS)
+    CardStore(desk.state).save((dataclasses.replace(CARD_A, payment_method=CARD_B.payment_method), CARD_B))
+    assert desk.office.view(TENANT_A)["draft"] is None
+    with pytest.raises(MandateOfficeError, match="no standing permission waiting"):
+        desk.office.sign(TENANT_A, desk.phone_a.sign(draft.to_bytes()))
+    assert desk.standing.in_force(TENANT_A) is None
+    # A new draft is for the new card, and that one can be signed.
+    assert desk.in_force() == desk.standing.in_force(TENANT_A)
 
 
 def test_withdrawing_needs_no_signature_and_ends_the_permission(desk: Office) -> None:
