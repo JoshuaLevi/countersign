@@ -5,8 +5,8 @@
 
 **Your card is on file with a company that lets an AI agent do its billing. The agent prepares
 a charge, explains it and answers your questions. Only your own yes lets it through, and the
-NVIDIA OpenShell gateway checks that. The agent can't get around it, and neither can the
-company that runs the agent.**
+NVIDIA OpenShell gateway checks that. We tried 53 ways around it, as the agent, as the company
+that runs it, and as somebody who broke in. None of them worked.**
 
 The example is a small pool company (made up). It looks after your pool every week and keeps your
 card on file at Stripe. One OpenClaw agent per home turns the technicians' notes into bills.

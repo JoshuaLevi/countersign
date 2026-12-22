@@ -89,7 +89,7 @@ def test_the_table_of_attempts_is_the_list_that_ran() -> None:
     attempts = Counter(one["seat"] for one in ran if one["seat"] not in NOT_AN_ATTEMPT)
     counted = {who: int(number) for who, number in re.findall(r"^\| ([^|]+?) \| (\d+) \| ", page, re.MULTILINE)}
     assert all(one["ok"] for one in ran)
-    assert re.findall(r"(\d+) ways around", page) == [str(attempts.total())] * 2
+    assert set(re.findall(r"(\d+) ways around", page)) == {str(attempts.total())}
     assert sum(counted.values()) == attempts.total()
     assert sum(number for who, number in counted.items() if who.startswith("The agent")) == attempts["agent"]
     assert sum(number for who, number in counted.items() if who.startswith("The office")) == attempts["office"]
