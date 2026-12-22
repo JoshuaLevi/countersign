@@ -18,15 +18,16 @@ from pathlib import Path
 from typing import Any
 
 from countersign import wiring
-from countersign.boundary import BoundaryError, PolicyReader
-from countersign.config import ConfigError, Settings
+from countersign.approvals import Approved
+from countersign.boundary import PolicyReader
+from countersign.config import ConfigError, Settings, Tenant
 from countersign.gateway import GatewayAddress, GatewayClient, GatewayError
 from countersign.httpkit import make_server
 from countersign.ledger import LedgerError
 from countersign.links import LINKS_FILE_NAME, LinkStore
 from countersign.payer.app import CustomerPage, redact
-from countersign.payer.background import Clerk, RouteCloser, leftover_routes
-from countersign.scope import GatewayScope, ScopeError
+from countersign.payer.background import Caretaker, Clerk, RouteCloser, leftover_routes
+from countersign.scope import GatewayScope
 from countersign.stripe.keys import KeyFileError
 
 MAX_BODY_BYTES = 64 * 1024
@@ -43,15 +44,13 @@ def _say(text: str) -> None:
     print(text, flush=True)
 
 
-def _close_leftovers(settings: Settings, gateway: GatewayClient, close: RouteCloser) -> None:
-    """An earlier run may have stopped between opening a route and closing it."""
-    scope, policies = GatewayScope(settings, gateway), PolicyReader()
-    for tenant in settings.tenants:
-        try:
-            for approved in leftover_routes(settings, policies, scope.sandboxes_of(tenant)):
-                close(tenant, approved)
-        except (ScopeError, BoundaryError) as exc:
-            _say(f"open routes of {tenant.title} could not be checked: {exc}")
+def _caretaker(settings: Settings, gateway: GatewayClient, close: RouteCloser) -> Caretaker:
+    policies = PolicyReader()
+
+    def open_routes(tenant: Tenant) -> tuple[Approved, ...]:
+        return leftover_routes(settings, policies, GatewayScope(settings, gateway).sandboxes_of(tenant))
+
+    return Caretaker(open_routes, settings.tenants, close, _say)
 
 
 def customer_page(settings: Settings, gateway: GatewayClient) -> tuple[CustomerPage, RouteCloser]:
@@ -84,10 +83,12 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfigError, GatewayError, KeyFileError, LedgerError, OSError) as exc:
         print(f"cannot start: {exc}", file=sys.stderr)
         return 2
-    _close_leftovers(settings, gateway, close)
+    caretaker = _caretaker(settings, gateway, close)
+    caretaker.round()  # an earlier run may have stopped between opening a route and closing it
     stop = threading.Event()
     clerk = Clerk(page.office, settings.tenants, close, _say)
-    threading.Thread(target=clerk.run, args=(stop,), daemon=True).start()
+    for work in (clerk.run, caretaker.run):
+        threading.Thread(target=work, args=(stop,), daemon=True).start()
     _say(f"customer page listening on http://{LISTEN_HOST}:{server.server_port}")
     try:
         server.serve_forever()

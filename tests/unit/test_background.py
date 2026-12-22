@@ -10,7 +10,7 @@ import pytest
 
 from countersign.approvals import ApprovalError, Approved
 from countersign.boundary import RULES, BoundaryError
-from countersign.payer.background import Clerk, RouteCloser, leftover_routes
+from countersign.payer.background import Caretaker, Clerk, RouteCloser, leftover_routes
 
 from .factories import FILTER, PAYMENT_ID, TENANT_A, TENANT_B, charge_rule, make_charge
 from .test_mandate_office import Office
@@ -113,6 +113,92 @@ def test_a_route_left_open_by_a_stopped_page_is_found_again(tmp_path: Path) -> N
     desk.policies.policy = {**desk.policies.policy, RULES: rules}
     (found,) = leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,))
     assert (found.sandbox, found.rule_name, found.payment_id) == (TENANT_A.sandbox, "charge_f8hxJH", PAYMENT_ID)
+
+
+class Open:
+    """The charge routes that are open now, per customer; closing one takes it away."""
+
+    def __init__(self, *found: Approved) -> None:
+        self.found = found
+        self.troubled: Exception | None = None
+
+    def __call__(self, tenant: Any) -> tuple[Approved, ...]:
+        if self.troubled:
+            raise self.troubled
+        return self.found if tenant == TENANT_A else ()
+
+
+def make_caretaker(open_routes: Open, routes: Routes) -> tuple[Caretaker, list[str]]:
+    said: list[str] = []
+    closer = RouteCloser(routes, said.append, lambda: None)
+    return Caretaker(open_routes, (TENANT_A, TENANT_B), closer, said.append), said
+
+
+def closed_after_a_round(caretaker: Caretaker) -> None:
+    for thread in caretaker.round():
+        thread.join(5)
+
+
+def test_what_an_earlier_page_left_open_is_closed_at_once() -> None:
+    routes = Routes()
+    caretaker, _ = make_caretaker(Open(APPROVED), routes)
+    closed_after_a_round(caretaker)
+    assert routes.closed == [(TENANT_A.name, PAYMENT_ID)]
+
+
+def test_a_route_opened_from_the_command_line_is_closed_when_it_is_still_open_a_round_later() -> None:
+    """Whoever opened it may be busy with it, so a route is not touched the first time it is seen."""
+    open_routes, routes = Open(), Routes()
+    caretaker, _ = make_caretaker(open_routes, routes)
+    closed_after_a_round(caretaker)
+    open_routes.found = (APPROVED,)
+    closed_after_a_round(caretaker)
+    assert routes.closed == []
+    closed_after_a_round(caretaker)
+    assert routes.closed == [(TENANT_A.name, PAYMENT_ID)]
+
+
+def test_a_route_that_could_not_be_closed_is_tried_again() -> None:
+    open_routes, routes = Open(APPROVED), Routes("gateway down")
+    caretaker, said = make_caretaker(open_routes, routes)
+    closed_after_a_round(caretaker)
+    assert "STILL OPEN" in said[0] and routes.closed == []
+    routes.problem = ""
+    closed_after_a_round(caretaker)
+    assert routes.closed == [(TENANT_A.name, PAYMENT_ID)]
+
+
+def test_a_route_that_somebody_is_closing_already_is_left_to_them() -> None:
+    waiting, used = threading.Event(), threading.Event()
+
+    class Slow(Routes):
+        def close_route(self, tenant: Any, approved: Approved) -> str:
+            waiting.set()
+            assert used.wait(5)
+            return super().close_route(tenant, approved)
+
+    routes = Slow()
+    caretaker, _ = make_caretaker(Open(APPROVED), routes)
+    first = caretaker.close(TENANT_A, APPROVED)
+    assert waiting.wait(5)
+    assert caretaker.round() == caretaker.round() == ()
+    used.set()
+    first.join(5)
+    assert routes.closed == [(TENANT_A.name, PAYMENT_ID)]
+
+
+def test_the_caretaker_says_a_problem_once_and_goes_on() -> None:
+    open_routes, routes = Open(APPROVED), Routes()
+    open_routes.troubled = BoundaryError("the gateway did not answer")
+    caretaker, said = make_caretaker(open_routes, routes)
+    for _ in range(3):
+        closed_after_a_round(caretaker)
+    trouble = "the gateway did not answer"
+    assert said == [f"open routes: {name}: {trouble}" for name in (TENANT_A.name, TENANT_B.name)]
+    open_routes.troubled = None
+    closed_after_a_round(caretaker)
+    closed_after_a_round(caretaker)
+    assert routes.closed == [(TENANT_A.name, PAYMENT_ID)]
 
 
 def test_a_policy_that_cannot_be_read_is_not_mistaken_for_no_routes(tmp_path: Path) -> None:
