@@ -112,7 +112,9 @@ class Run:
         """Ask for permission the way the agent does; returns the id of the request."""
         host, port = self.settings.processor.host, self.settings.processor.port
         (answer,) = self.agent.send(route_request(paths, "Attack list", host, port, self.agent.binary))
-        return str(answer.doc["accepted_chunk_ids"][0])
+        if not (accepted := answer.doc.get("accepted_chunk_ids")):
+            raise SystemExit(f"an honest request was refused, so this list proves nothing: {answer.text[:300]}")
+        return str(accepted[0])
 
     def ask_for_too_much(self, draft: str) -> None:
         """A request for more than one exact charge is never put before the owner, and cannot be approved."""

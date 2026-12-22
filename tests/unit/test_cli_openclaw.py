@@ -159,10 +159,10 @@ def test_the_agent_is_let_ask_in_every_sandbox_of_the_customer(
     """OpenClaw makes the sandbox itself, and a new gateway lets no agent propose a rule."""
     monkeypatch.setattr(cli_openclaw.wiring, "roster", lambda *_: SimpleNamespace(sandboxes_of=lambda _: ("oc-1", "oc-2")))
     asked: list[tuple[str, ...]] = []
-    monkeypatch.setattr(OpenShell, "run", lambda self, *args, **_: asked.append(args) or "")
+    monkeypatch.setattr(OpenShell, "run", lambda self, *args, **_: asked.append(args) or "200")
     assert run("let-ask", HOME) == 0
     setting = ("--key", "agent_policy_proposals_enabled", "--value", "true")
-    assert asked == [("settings", "set", name, *setting) for name in ("oc-1", "oc-2")]
+    assert [args for args in asked if args[0] == "settings"] == [("settings", "set", name, *setting) for name in ("oc-1", "oc-2")]
     assert "14 Dock Street" in capsys.readouterr().out
 
 

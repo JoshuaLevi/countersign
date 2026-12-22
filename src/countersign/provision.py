@@ -28,6 +28,15 @@ PROPOSALS_SETTING = "agent_policy_proposals_enabled"
 READY_PHASE = "Ready"
 READY_TIMEOUT_SECONDS = 180
 READY_POLL_SECONDS = 2.0
+ASKING_TRIES = 30  # a running sandbox looks for changed settings about every ten seconds
+# Inside a sandbox: 200 when its agent may propose a rule, 404 when it may not.
+MAY_ASK = """
+import urllib.error, urllib.request
+try:
+    print(urllib.request.urlopen("http://policy.local/v1/policy/current", timeout=5).status)
+except urllib.error.HTTPError as error:
+    print(error.code)
+"""
 COMMAND_TIMEOUT_SECONDS = 240
 FALLBACK_BINARY = Path.home() / ".local" / "bin" / "openshell"
 BOX_DRAWING = re.compile(r"[\u2500-\u257f\u00d7]")
@@ -149,7 +158,7 @@ def provision(
             "--policy", str(files.policy), "--from", image,
         )  # fmt: skip
     _wait_ready(cli, tenant.sandbox, sleep)
-    enable_proposals(cli, tenant.sandbox)
+    enable_proposals(cli, tenant.sandbox, sleep)
 
 
 def register_customer(cli: OpenShell, settings: Settings, tenant: Tenant, key: str) -> Files:
@@ -166,17 +175,23 @@ def register_customer(cli: OpenShell, settings: Settings, tenant: Tenant, key: s
     return files
 
 
-def enable_proposals(cli: OpenShell, sandbox: str) -> None:
-    """Let the agent in this sandbox ask for permissions (asking is not getting)."""
+def enable_proposals(cli: OpenShell, sandbox: str, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Let the agent in this sandbox ask for permissions (asking is not getting), and wait until it can."""
     output = cli.run(
         "settings", "set", sandbox, "--key", PROPOSALS_SETTING, "--value", "true", check=False
     )
     # The CLI draws errors in a box and wraps them; compare on the plain words.
     words = " ".join(BOX_DRAWING.sub(" ", output).split())
-    if "managed globally" in words:
-        return  # the gateway-wide value of this setting applies; a sandbox cannot override it
-    if "Error" in words:
+    everywhere = "managed globally" in words  # the gateway-wide value applies; a sandbox cannot override it
+    if "Error" in words and not everywhere:
         raise ProvisionError(f"could not enable proposals on {sandbox}: {words}")
+    for _ in range(ASKING_TRIES):
+        said = cli.run("sandbox", "exec", "-n", sandbox, "--no-tty", "--", "python3", "-I", "-c", MAY_ASK, check=False)
+        if said.split()[-1:] == ["200"]:
+            return
+        sleep(READY_POLL_SECONDS)
+    advice = f": openshell settings delete --global --key {PROPOSALS_SETTING} --yes" if everywhere else ""
+    raise ProvisionError(f"the agent in sandbox {sandbox} may still not ask for anything{advice}")
 
 
 def _apply_profile(cli: OpenShell, settings: Settings, tenant: Tenant) -> Files:

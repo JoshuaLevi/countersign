@@ -39,6 +39,7 @@ class FakeRunner:
         self.sandboxes: dict[str, str] = {}
         self.fail_on: str | None = None
         self.settings_answer = ""
+        self.may_ask = ["200"]  # what a sandbox answers when its agent looks whether it may ask; the last one stays
 
     def __call__(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         args = argv[1:]
@@ -66,6 +67,9 @@ class FakeRunner:
                 self.sandboxes[args[args.index("--name") + 1]] = "Ready"
             case ["sandbox", "delete"]:
                 self.sandboxes.pop(args[2], None)
+            case ["sandbox", "exec"]:
+                out = f"{self.may_ask[0]}\n"
+                self.may_ask = self.may_ask[1:] or self.may_ask
         return subprocess.CompletedProcess(argv, 0, out, "")
 
     def commands(self) -> list[str]:
@@ -77,7 +81,7 @@ class FakeRunner:
 
 def run_provision(runner: FakeRunner, state: Path, **options: Any) -> None:
     cli = OpenShell(binary="openshell", runner=runner)
-    provision(cli, make_settings(state), TENANT_A, SECRET, sleep=lambda _: None, **options)
+    provision(cli, make_settings(state), TENANT_A, SECRET, **{"sleep": lambda _: None, **options})
 
 
 def test_the_starting_policy_opens_nothing_and_carries_the_guard() -> None:
@@ -101,7 +105,7 @@ def test_a_fresh_customer_gets_a_profile_a_provider_and_a_guarded_sandbox(tmp_pa
     run_provision(runner, tmp_path)
     commands = runner.commands()
     order = [commands.index(c) for c in ("profile lint", "profile import", "provider create", "sandbox create")]
-    assert order == sorted(order) and commands[-1] == "settings set"
+    assert order == sorted(order) and commands[-2:] == ["settings set", "sandbox exec"]
     create = runner.call("sandbox", "create")
     assert create[create.index("--provider") + 1] == TENANT_A.provider and "--no-auto-providers" in create
     assert create[create.index("--from") + 1] == DEFAULT_IMAGE
@@ -162,6 +166,26 @@ def test_gateway_wide_proposal_setting_is_accepted(tmp_path: Path) -> None:
     run_provision(runner, tmp_path)
     runner.settings_answer = "Error: sandbox not found"
     with pytest.raises(ProvisionError, match="could not enable proposals"):
+        run_provision(runner, tmp_path)
+
+
+def test_the_agent_may_ask_when_its_own_sandbox_says_so(tmp_path: Path) -> None:
+    """A running sandbox needs about ten seconds to notice a changed setting."""
+    runner, slept = FakeRunner(), []
+    runner.may_ask = ["404", "404", "200"]
+    run_provision(runner, tmp_path, sleep=slept.append)
+    assert len(slept) == 2 and runner.commands()[-3:] == ["sandbox exec"] * 3
+    assert runner.commands().index("settings set") < runner.commands().index("sandbox exec")
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [("", "may still not ask"), ("Error: setting is managed globally", "settings delete --global")],
+)
+def test_a_sandbox_that_never_lets_its_agent_ask_is_an_error(tmp_path: Path, said: str, why: str) -> None:
+    runner = FakeRunner()
+    runner.settings_answer, runner.may_ask = said, ["404"]
+    with pytest.raises(ProvisionError, match=why):
         run_provision(runner, tmp_path)
 
 
