@@ -518,4 +518,6 @@ async function loop() {
   setTimeout(loop, POLL_MS);
 }
 
+// A set-up link that is opened where this page already is only changes the part after the "#".
+window.addEventListener("hashchange", () => refresh(true));
 loop();

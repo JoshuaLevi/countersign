@@ -123,6 +123,13 @@ ol {
   overflow-wrap: anywhere;
 }
 
+/* The answer to a button stays in sight, also for somebody who had scrolled down to that button. */
+#notice {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
 .notice--good {
   background: var(--go);
   color: #fff;

@@ -49,6 +49,15 @@ def test_only_a_yes_is_green(page: Page) -> None:
     assert ".notice--sent" in page.call("/static/page.css")[1]
 
 
+def test_what_a_phone_needs_and_a_desktop_does_not_show(page: Page) -> None:
+    """Both found on an iPhone; "ask" in scripts/browser.mjs checks the first one on the screen itself."""
+    styles, script = (page.call(f"/static/{name}")[1] for name in ("page.css", "page.js"))
+    # The answer to a button stays in sight for somebody who scrolled down to it.
+    assert "position: sticky" in styles.partition("#notice {")[2].partition("}")[0]
+    # Safari opens a set-up link in the tab that already has the page, and then loads nothing.
+    assert 'addEventListener("hashchange"' in script
+
+
 def test_a_wrong_link_reveals_nothing(page: Page) -> None:
     for path in ("", "/state", "/history"):
         status, doc, _ = page.call(path, token="A" * 43)

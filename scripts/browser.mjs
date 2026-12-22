@@ -165,7 +165,13 @@ async function waitFor(cdp, expression, what, seconds = UI_WAIT_SECONDS) {
 }
 
 const quote = (text) => JSON.stringify(text);
-const click = (cdp, selector) => evaluate(cdp, `document.querySelector(${quote(selector)}).click()`, true);
+// A person scrolls to a button before they press it.
+const click = (cdp, selector) =>
+  evaluate(cdp, `(() => {
+    const button = document.querySelector(${quote(selector)});
+    button.scrollIntoView({ block: "center" });
+    button.click();
+  })()`, true);
 const present = (selector) => `Boolean(document.querySelector(${quote(selector)}))`;
 
 // Press a button, then wait for the page's verdict. Only a red notice means that it did not work.
@@ -176,9 +182,13 @@ async function pressAndRead(cdp, selector, what) {
   const verdict = `(() => {
     const notice = document.getElementById("notice");
     if (notice.hidden || !notice.textContent) return null;
-    return { good: !notice.classList.contains("notice--bad"), text: notice.textContent };
+    const { top, bottom } = notice.getBoundingClientRect();
+    const seen = top >= 0 && bottom <= innerHeight;
+    return { good: !notice.classList.contains("notice--bad"), text: notice.textContent, seen };
   })()`;
-  return waitFor(cdp, verdict, `an answer after ${what}`);
+  const answered = await waitFor(cdp, verdict, `an answer after ${what}`);
+  if (!answered.seen) throw new Error(`the answer after ${what} is off the screen: ${answered.text}`);
+  return answered;
 }
 
 async function expectGood(cdp, selector, what) {
