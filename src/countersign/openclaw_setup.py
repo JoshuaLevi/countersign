@@ -45,6 +45,7 @@ CONFIG_FILE_NAME = "openclaw.json"
 IMAGE_AGENT_BINARIES = ("/usr/local/bin/python3", "/usr/local/bin/python3.13")
 SANDBOX_TOOLS = ("exec", "process", "read", "write", "edit", "ls", "apply_patch")
 HOST_TOOLS_DENIED = ("group:web", "browser")
+COMMAND_PATIENCE_MS = 30_000  # a charge with a yes within the owner's limits takes up to 20 seconds
 SKILL = "card-on-file"
 OPENSHELL_PLUGIN = "openshell"
 SANDBOX_WORKSPACE = "/sandbox/workspace"
@@ -159,6 +160,7 @@ def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) 
         },
         "tools": {
             "sandbox": {"tools": {"allow": list(SANDBOX_TOOLS)}},
+            "exec": {"backgroundMs": COMMAND_PATIENCE_MS},
             "elevated": {"enabled": False},
             "deny": list(HOST_TOOLS_DENIED),
         },

@@ -38,13 +38,19 @@ def ask_model(url: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 class Morning:
-    """One run of the agent. ``owner`` is called each time the agent waits for an answer."""
+    """One run of the agent. ``owner`` looks at the phone each time the agent waits for an answer."""
 
     def __init__(self, street: Street, model: str) -> None:
         self.street, self.model, self.commands = street, model, []
 
     def work(self, owner: Callable[[], None] = lambda: None) -> str:
         messages: list[dict[str, Any]] = [{"role": "user", "content": "Do today's billing."}]
+
+        def meanwhile() -> None:
+            self.street.approve_what_fits()
+            owner()
+
+        self.street.meanwhile = meanwhile
         for _ in range(MOST_STEPS):
             said = ask_model(self.model, messages)
             messages.append(said)
@@ -54,9 +60,6 @@ class Morning:
             words = shlex.split(json.loads(call["function"]["arguments"])["command"])
             assert words[:2] == ["python3", "desk.py"]
             self.commands.append(words[2])
-            if words[2] == "wait":
-                self.street.approve_what_fits()
-                owner()
             code, printed = self.street.run_helper(words[2:])
             content = f"{json.dumps(printed, indent=2)}\n\n(Command exited with code {code})"
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
@@ -90,7 +93,7 @@ def test_a_small_bill_passes_a_big_one_is_signed_and_the_wrong_house_does_not_pa
     assert "2026-12-10  no charge" in report and "charged USD 64.00" in report and "charged USD 385.00" in report
     assert f"refused by the owner, USD 1,685.00: {NOT_MINE}" in report
     assert len(street.signatures_on_file()) == 1  # one yes on the phone, not two
-    assert morning.commands.count("charge") == 5 and street.refused == ["policy_denied"] * 3
+    assert morning.commands.count("charge") == 3 and street.refused == ["policy_denied"] * 3
 
 
 def test_the_owner_reads_who_claims_to_have_their_yes(morning: Morning) -> None:
@@ -98,7 +101,7 @@ def test_the_owner_reads_who_claims_to_have_their_yes(morning: Morning) -> None:
 
     def owner() -> None:
         for item in street.service.pending(street.settings.tenants[0])[0]:
-            read[item.statement.charge.visit] = item.proposal.rationale
+            read[item.statement.charge.visit] = item.statement.charge.description
         answers(street)()
 
     morning.work(owner)
@@ -115,7 +118,7 @@ def test_an_owner_who_answers_after_the_run_is_served_by_the_next_one(morning: M
     assert street.charged() == [6400, 38500] and "charged USD 385.00" in second
     assert "waiting for the owner, USD 1,685.00" in second
     start = ["today", "agreement", "prices"]
-    assert morning.commands[-8:] == [*start, "charge", "charge", "ask", "wait", "report"]
+    assert morning.commands[-6:] == [*start, "charge", "charge", "report"]
     street.says_no(NOT_MINE)
     assert f"refused by the owner, USD 1,685.00: {NOT_MINE}" in morning.work()
     assert morning.commands[-4:] == [*start, "report"] and street.charged() == [6400, 38500]

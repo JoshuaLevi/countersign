@@ -87,6 +87,11 @@ def test_every_tool_runs_in_the_customers_sandbox(tmp_path: Path) -> None:
     assert "web_fetch" not in doc["tools"]["sandbox"]["tools"]["allow"]
 
 
+def test_openclaw_waits_as_long_as_a_charge_can_take(tmp_path: Path) -> None:
+    """Asking, a yes within limits and a new route take up to 20 s. OpenClaw leaves a command after 10 s by default."""
+    assert config(tmp_path)["tools"]["exec"] == {"backgroundMs": 30_000}
+
+
 def test_the_sandbox_gets_the_customers_key_and_the_policy_that_attaches_the_guard(tmp_path: Path) -> None:
     plugin = config(tmp_path)["plugins"]["entries"]["openshell"]["config"]
     assert plugin["providers"] == [TENANT_A.provider] and plugin["autoProviders"] is False

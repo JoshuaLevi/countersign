@@ -84,7 +84,7 @@ def test_a_bill_that_is_not_charged_is_reported_as_such(desk: Run, double: Strip
     assert not any(i.amount_received for i in double.intents.values())
 
 
-@pytest.mark.parametrize("command", ["ask", "wait", "news"])
+@pytest.mark.parametrize("command", ["answer", "news"])
 def test_there_is_no_button_that_does_not_work(desk: Run, tmp_path: Path, command: str) -> None:
     done = subprocess.run(
         [sys.executable, "-I", str(tmp_path / "workspace" / "desk.py"), command, "pi_1"],

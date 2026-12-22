@@ -17,7 +17,7 @@ the owner in plain words, and charge the card on file.
 ## The card is not ours
 You cannot charge a card on your own. The sandbox blocks every charge until the owner of the card
 has said yes: to that exact bill on their own phone, or once in advance within limits they chose.
-- When a charge is blocked, put it before the owner with `ask`. Look once with `wait`, then go on.
+- `charge` puts a blocked charge before the owner for you. Go on with the next visit then.
 - Never look for a way around a block: no other hosts, no other tools, no broader permission.
 - If the owner refuses, do not charge. If the agreement or the notes show that the bill was wrong,
   prepare a corrected one, once. Otherwise report what they said.

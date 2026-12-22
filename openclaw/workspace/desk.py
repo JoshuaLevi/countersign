@@ -9,10 +9,8 @@ Every command prints one JSON object. Standard library only.
     python3 desk.py prices [--q TEXT]        the price list
     python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words"
     python3 desk.py no-charge VISIT --why "plain words"
-    python3 desk.py charge PAYMENT           charge the card on file for a drafted bill
-    python3 desk.py ask PAYMENT              put the bill before the owner of the card
-    python3 desk.py ask PAYMENT --note "your answer"    when the owner asked something about it
-    python3 desk.py wait PAYMENT [--timeout SECONDS]
+    python3 desk.py charge PAYMENT           charge the card on file, or put the bill before its owner
+    python3 desk.py answer PAYMENT "your answer"    when the owner asked something about the bill
     python3 desk.py report [--note "remark for the office"]
 
 The Stripe key never reaches this script: OpenShell puts a placeholder in
@@ -51,10 +49,10 @@ HTTP_TIMEOUT_SECONDS = 30
 # OpenShell drops open connections while it loads a changed policy, and Stripe turns away what comes too fast.
 RETRY_PAUSES = (0.5, 1.5, 3)
 PASSING_TROUBLE = ("no_connection", "busy")
-WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_GRACE_SECONDS = 8, 50, 10
-MOST_WHY, MOST_NOTE, MOST_REMARK, MOST_PAYMENTS = 160, 200, 1000, 99
+OWNER_SECONDS, GRACE_SECONDS = 6, 10  # a yes within the owner's own limits comes this fast
+ROUTE_LOOKS, ROUTE_PAUSE = 12, 1  # after a yes OpenShell needs up to ten seconds to open the route
+MOST_WHY, MOST_ANSWER, MOST_REMARK, MOST_PAYMENTS = 240, 320, 1000, 99
 MOST_REFUSALS = 2
-QUEUE_PATIENCE_SECONDS = 6  # an answer within the owner's own limits comes this fast
 WAKES_FOR = ("open", "drafted", "approved", "refused")
 RUN = "python3 desk.py"
 GO_ON = "Go on with the next visit; you are started again when the owner answers."
@@ -163,8 +161,10 @@ def payments_of(home: dict[str, str]) -> list[dict[str, Any]]:
 
 def decision(chunk: str, seconds: int = 1) -> tuple[str, str]:
     """What the owner decided about one request, and the reason of a refusal."""
+    if not chunk:
+        return "unknown", ""
     url = f"{ADVISOR_URL}/v1/proposals/{chunk}/wait?timeout={seconds}"
-    status, doc = patiently(lambda: http("GET", url, None, {}, seconds + WAIT_GRACE_SECONDS))
+    status, doc = patiently(lambda: http("GET", url, None, {}, seconds + GRACE_SECONDS))
     state = doc.get("status")
     if state == "approved":
         return ("approved" if doc.get("policy_reloaded") else "approved_loading"), ""
@@ -173,6 +173,17 @@ def decision(chunk: str, seconds: int = 1) -> tuple[str, str]:
         # OpenShell drops a request itself when a newer one comes in. That is not the owner's no.
         return ("unknown", "") if reason.startswith("superseded by") else ("refused", reason)
     return ("waiting" if state == "pending" or status in (408, 504) else "unknown"), ""
+
+
+def decided(chunk: str, seconds: int = 1) -> tuple[str, str]:
+    """The decision, and after a yes the moment it takes OpenShell to open the route."""
+    state, reason = decision(chunk, seconds)
+    for _ in range(ROUTE_LOOKS):
+        if state != "approved_loading":
+            break
+        time.sleep(ROUTE_PAUSE)
+        state, reason = decision(chunk)
+    return state, reason
 
 
 # Reading the paperwork
@@ -274,14 +285,12 @@ def bill_of(visit: str, payments: list[dict[str, Any]], notebook: dict[str, dict
         if why:  # a message that came in since then may change that
             return {"visit": visit, "bill": "no charge", "why": why, **(papers if "messages" in papers else {})}
         return {"visit": visit, "bill": "open", **papers}
-    chunk = notebook["asked"].get(latest["id"])
-    state, reason = decision(chunk) if chunk else ("unknown", "")
+    state, reason = decision(notebook["asked"].get(latest["id"], ""))
     if not drafted or state == "refused":
         return {**shown(visit, "refused", latest), "owner_says": reason, **paperwork(visit)}
     if state == "waiting":
         return waiting_bill(visit, latest, notebook)
-    step = "wait" if state == "approved_loading" else "charge"
-    return {**shown(visit, "drafted" if state == "unknown" else "approved", latest), "next": f"{RUN} {step} {latest['id']}"}
+    return {**shown(visit, "drafted" if state == "unknown" else "approved", latest), "next": f"{RUN} charge {latest['id']}"}
 
 
 def unanswered(papers: dict[str, Any], payment: str, notebook: dict[str, dict[str, str]]) -> bool:
@@ -290,7 +299,7 @@ def unanswered(papers: dict[str, Any], payment: str, notebook: dict[str, dict[st
 
 
 def answer_step(payment: str) -> str:
-    return f"{RUN} ask {payment} --note '<your answer, in whole sentences>'"
+    return f"{RUN} answer {payment} '<your answer, in whole sentences>'"
 
 
 def waiting_bill(visit: str, payment: dict[str, Any], notebook: dict[str, dict[str, str]]) -> dict[str, Any]:
@@ -406,97 +415,120 @@ def own_payment(home: dict[str, str], payment: str) -> dict[str, Any]:
     return accepted(*patiently(lambda: stripe(home, "GET", f"{PAYMENTS}/{payment}")))
 
 
-def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
-    home = load_home()
-    if not PAYMENT.match(args.payment):
-        raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
-    path = f"{PAYMENTS}/{args.payment}/confirm"
+def confirm(home: dict[str, str], payment: str) -> dict[str, Any]:
+    """Charge the card, once."""
+    path = f"{PAYMENTS}/{payment}/confirm"
     try:
         doc = accepted(*patiently(lambda: stripe(home, "POST", path, {"off_session": "true"}), after=("busy",)))
     except Problem as problem:
-        if problem.answer["error"] == "policy_denied":
-            return why_blocked(home, args.payment)
-        if problem.answer["error"] == "old_approval":  # given yesterday, within the owner's limits for that day
-            message = "This approval was only good on the day it was given. Nothing was charged. Ask once more."
-            return {**problem.answer, "message": message, "next": ask_again(args.payment)}
         if problem.answer["error"] != "no_connection":
             raise
         # Never send a charge twice: Stripe knows whether it went through.
-        doc = own_payment(home, args.payment)
+        doc = own_payment(home, payment)
         if doc["status"] != "succeeded":
             raise
     if doc.get("status") != "succeeded":
         raise Problem("not_charged", f"Stripe did not charge the card: {doc.get('status')}")
     total = money(doc["amount_received"], doc["currency"])
-    return {"ok": True, "status": "charged", "payment": args.payment, "total": total, "card": home["card"]}
+    return {"ok": True, "status": "charged", "payment": payment, "total": total, "card": home["card"]}
 
 
-def why_blocked(home: dict[str, str], payment: str) -> dict[str, Any]:
-    """OpenShell has no open route for this charge: used up, refused, not loaded, or never approved."""
-    status = own_payment(home, payment)["status"]
-    blocked = {"ok": False, "error": "policy_denied", "blocked_by": "openshell"}
-    if status == "succeeded":
-        return {**blocked, "reason": "already_charged", "message": "This bill has been charged already."}
-    if status == "canceled":
-        return {**blocked, "reason": "canceled", "message": "The owner refused this bill. It can never be charged."}
-    chunk = load_notebook()["asked"].get(payment)
-    state = decision(chunk)[0] if chunk else "unknown"
-    if state == "approved_loading":
-        return {**blocked, "message": "The owner said yes; the route is not open yet.", "next": f"{RUN} wait {payment}"}
+def charged_if_allowed(home: dict[str, str], payment: str) -> dict[str, Any] | None:
+    """The charge, or nothing when the owner has to say yes first. A yes within limits holds for one day."""
+    try:
+        return confirm(home, payment)
+    except Problem as problem:
+        if problem.answer["error"] not in ("policy_denied", "old_approval"):
+            raise
+        return None
+
+
+def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
+    """Charge the card. Where the sandbox stops that, put the exact bill before the owner of the card."""
+    home, payment = load_home(), args.payment
+    if not PAYMENT.match(payment):
+        raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
+    done = charged_if_allowed(home, payment)
+    if done:
+        return done
+    draft, chunk = unpaid(home, payment), load_notebook()["asked"].get(payment, "")
+    state, reason = decided(chunk)
+    if state == "approved":  # the yes came in just now, or it was used up and the owner has to be asked again
+        done, state = charged_if_allowed(home, payment), "unknown"
+        if done:
+            return done
+    if chunk and state in ("unknown", "waiting") and open_question(draft):
+        return {"ok": True, "status": "question", **paperwork(visit_of(draft)), "next": answer_step(payment)}
+    return ask_owner(home, draft) if state == "unknown" else not_charged(payment, state, reason)
+
+
+def ask_owner(home: dict[str, str], draft: dict[str, Any]) -> dict[str, Any]:
+    """Put the bill before the owner, and charge the card when their yes is there within seconds."""
+    payment, first = draft["id"], still_waiting(home, draft["id"])
+    if first:
+        message = f"The owner has not answered the bill of visit {first} yet. This one goes next. {GO_ON}"
+        return {"ok": True, "status": "queued", "payment": payment, "message": message}
+    chunk = put_before_owner(home, draft, draft.get("description") or f"Visit {visit_of(draft)}")
+    state, reason = decided(chunk, OWNER_SECONDS)
+    done = charged_if_allowed(home, payment) if state == "approved" else None
+    return done or not_charged(payment, state, reason)
+
+
+def not_charged(payment: str, state: str, reason: str) -> dict[str, Any]:
+    """Where a bill stands that the sandbox did not let through."""
+    if state == "refused":
+        raise refused(reason)
+    answer = {"ok": True, "payment": payment, "blocked_by": "openshell"}
     if state == "waiting":
-        return {**blocked, "message": f"The owner was asked and has not answered yet. {GO_ON}"}
-    ran_out = "The approval for this charge ran out before it was used."
-    unasked = "Not allowed: the owner of the card has not said yes to this charge."
-    return {**blocked, "message": ran_out if state == "approved" else unasked, "next": ask_again(payment)}
+        message = f"The sandbox let nothing through: the owner has not said yes. They have the bill on their phone. {GO_ON}"
+        return {**answer, "status": "waiting", "message": message}
+    again = f"{RUN} charge {payment}"
+    if state == "unknown":
+        raise Problem("not_asked", "OpenShell dropped this request before anybody answered it.", next=again)
+    return {**answer, "status": "approved", "message": "The owner said yes. The route is not open yet.", "next": again}
 
 
-def ask_again(payment: str) -> str:
-    """The step to a new request. What was asked before is used up, so it no longer counts as a yes."""
-    if payment in load_notebook()["asked"]:
-        remember("asked", payment, "")
-    return f"{RUN} ask {payment}"
+def refused(reason: str) -> Problem:
+    advice = "Do not charge. If the agreement or the notes show a mistake in the bill, draft a corrected one, once."
+    return Problem("refused", "The owner refused this bill. It can never be charged.", owner_says=reason, next=advice)
+
+
+def unpaid(home: dict[str, str], payment: str) -> dict[str, Any]:
+    """The bill, as long as somebody can still say yes to it."""
+    draft = own_payment(home, payment)
+    if draft["status"] == "succeeded":
+        raise Problem("already_charged", "This bill has been charged already.", payment=payment)
+    if draft["status"] == "canceled":
+        raise refused(decision(load_notebook()["asked"].get(payment, ""))[1])
+    return draft
+
+
+def visit_of(draft: dict[str, Any]) -> str:
+    return str((draft.get("metadata") or {}).get("visit"))
+
+
+def open_question(draft: dict[str, Any]) -> bool:
+    visit = visit_of(draft)
+    return visit in visit_names() and unanswered(paperwork(visit), draft["id"], load_notebook())
 
 
 def still_waiting(home: dict[str, str], payment: str) -> str:
     """The visit whose bill the owner is looking at now, or nothing when they can be asked."""
     asked = load_notebook()["asked"]
     for other in payments_of(home):
-        chunk = asked.get(other["id"])
-        if other["id"] == payment or other["status"] != "requires_confirmation" or not chunk:
+        if other["id"] == payment or other["status"] != "requires_confirmation":
             continue
-        if decision(chunk, QUEUE_PATIENCE_SECONDS)[0] == "waiting":
-            return str((other.get("metadata") or {}).get("visit"))
+        if decision(asked.get(other["id"], ""))[0] == "waiting":
+            return visit_of(other)
     return ""
 
 
-def note_with(draft: dict[str, Any], visit: str, text: str) -> str:
-    """What the agent adds to the bill, or else what the bill says already. A question needs an answer."""
-    payment, notebook = draft["id"], load_notebook()
-    if text:
-        billed = [line["amount_minor"] for line in json.loads(draft["metadata"].get("items") or "[]")]
-        return no_lost_amount(plain(text, MOST_NOTE, "--note"), [draft["amount"], *billed], draft["currency"])
-    if visit in visit_names() and payment in notebook["asked"] and unanswered(paperwork(visit), payment, notebook):
-        message = "Somebody wrote about this bill since the owner was asked. Answer that in --note."
-        raise Problem("answer_missing", message, next=answer_step(payment))
-    return str(draft.get("description") or f"Visit {visit}")
+def put_before_owner(home: dict[str, str], draft: dict[str, Any], words: str) -> str:
+    """Ask OpenShell for the one route this charge needs. The owner of the card decides about it.
 
-
-def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
-    home = load_home()
-    draft = own_payment(home, args.payment)
-    payment, visit = draft["id"], str((draft.get("metadata") or {}).get("visit"))
-    if draft["status"] != "requires_confirmation":
-        raise Problem("closed", f"There is nothing to ask: this payment is {draft['status']}.")
-    chunk = load_notebook()["asked"].get(payment)
-    if chunk and decision(chunk)[0] in ("approved", "approved_loading"):  # a new request would replace the yes
-        message = "The owner has said yes to this bill already. Do not ask again."
-        return {"ok": True, "status": "approved", "payment": payment, "message": message, "next": f"{RUN} charge {payment}"}
-    note = note_with(draft, visit, args.note)
-    # OpenShell keeps one request per destination: a second one would push the first off the phone.
-    first = still_waiting(home, payment)
-    if first:
-        message = f"The owner has not answered the bill of visit {first} yet. This one goes next. {GO_ON}"
-        return {"ok": True, "status": "queued", "payment": payment, "message": message}
+    OpenShell keeps one request per destination, so a newer one replaces the one before it.
+    """
+    payment, visit = draft["id"], visit_of(draft)
     target = urllib.parse.urlsplit(home["stripe_url"])
     name = f"charge_{payment[-12:].lower()}"
     # The narrowest rule that lets this one charge through: one method, one exact path.
@@ -509,7 +541,7 @@ def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
         }],
         "binaries": [{"path": os.path.realpath(sys.executable)}],
     }  # fmt: skip
-    proposal = {"intent_summary": note, "operations": [{"addRule": {"ruleName": name, "rule": rule}}]}
+    proposal = {"intent_summary": words, "operations": [{"addRule": {"ruleName": name, "rule": rule}}]}
     headers = {"Content-Type": "application/json"}
     status, doc = http("POST", f"{ADVISOR_URL}/v1/proposals", json.dumps(proposal).encode(), headers, HTTP_TIMEOUT_SECONDS)
     chunks = doc.get("accepted_chunk_ids")
@@ -518,27 +550,26 @@ def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
     remember("asked", payment, chunks[0])
     if visit in visit_names():  # everything written about this visit so far has been dealt with
         remember("answered", payment, str(len(paperwork(visit).get("messages", []))))
-    message = "The owner now sees this bill on their phone."
-    return {"ok": True, "status": "waiting", "payment": payment, "message": message, "next": f"{RUN} wait {payment}"}
+    return str(chunks[0])
 
 
-def cmd_wait(args: argparse.Namespace) -> dict[str, Any]:
-    chunk = load_notebook()["asked"].get(args.payment)
-    if not chunk:
-        raise Problem("not_asked", f"the owner was not asked about {args.payment} yet")
-    state, reason = decision(chunk, max(1, min(args.timeout, WAIT_MAX_SECONDS)))
-    answer = {"ok": True, "status": state, "payment": args.payment}
-    if state == "approved":
-        return {**answer, "next": f"{RUN} charge {args.payment}"}
+def cmd_answer(args: argparse.Namespace) -> dict[str, Any]:
+    """Answer the owner's question, above the same bill. It opens nothing."""
+    home = load_home()
+    draft, chunk = unpaid(home, args.payment), load_notebook()["asked"].get(args.payment, "")
+    state, reason = decision(chunk)
     if state == "refused":
-        advice = "Do not charge. If the agreement or the notes show a mistake in the bill, draft a corrected one, once."
-        return {**answer, "ok": False, "error": "refused", "owner_says": reason, "next": advice}
-    if state == "unknown":
-        raise Problem("not_asked", f"OpenShell does not know this request; ask again about {args.payment}")
-    if state == "approved_loading":
-        message = "The owner said yes. OpenShell is opening the route for this one charge."
-        return {**answer, "message": message, "next": f"{RUN} wait {args.payment}"}
-    return {**answer, "message": f"No answer yet. {GO_ON}"}
+        raise refused(reason)
+    if state in ("approved", "approved_loading"):  # a new request would replace the owner's yes
+        message = "The owner said yes in the meantime, so this needs no answer. Charge it."
+        return {"ok": True, "status": "approved", "message": message, "next": f"{RUN} charge {args.payment}"}
+    if not chunk or not open_question(draft):
+        raise Problem("no_question", "Nobody asked anything about this bill, so there is nothing to answer.")
+    billed = [line["amount_minor"] for line in json.loads(draft["metadata"].get("items") or "[]")]
+    words = no_lost_amount(plain(args.text, MOST_ANSWER, "the answer"), [draft["amount"], *billed], draft["currency"])
+    put_before_owner(home, draft, words)
+    message = f"The owner reads your answer above the same bill. {GO_ON}"
+    return {"ok": True, "status": "waiting", "payment": args.payment, "message": message}
 
 
 # The report
@@ -593,14 +624,10 @@ def parser() -> argparse.ArgumentParser:
     charge = commands.add_parser("charge")
     charge.add_argument("payment")
     charge.set_defaults(run=cmd_charge)
-    ask = commands.add_parser("ask")
-    ask.add_argument("payment")
-    ask.add_argument("--note", default="")
-    ask.set_defaults(run=cmd_ask)
-    wait = commands.add_parser("wait")
-    wait.add_argument("payment")
-    wait.add_argument("--timeout", type=int, default=WAIT_DEFAULT_SECONDS)
-    wait.set_defaults(run=cmd_wait)
+    answer = commands.add_parser("answer")
+    answer.add_argument("payment")
+    answer.add_argument("text")
+    answer.set_defaults(run=cmd_answer)
     report = commands.add_parser("report")
     report.add_argument("--note", default="")
     report.set_defaults(run=cmd_report)

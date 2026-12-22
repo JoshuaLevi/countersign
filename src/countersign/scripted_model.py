@@ -2,10 +2,10 @@
 
 It speaks just enough of the OpenAI chat-completions protocol for OpenClaw to
 drive it, and it follows the card-on-file skill command by command: read the
-visits, the agreement and the prices, prepare a bill, charge, and when the
-sandbox blocks the charge, ask the owner of the card. It decides
-nothing clever; it exists so the whole chain (OpenClaw, OpenShell, interceptor,
-guard, customer page) can be run and tested offline. Real runs use a real model.
+visits, the agreement and the prices, prepare a bill, charge it, and answer what
+the owner of the card asks. It decides nothing clever; it exists so the whole
+chain (OpenClaw, OpenShell, interceptor, guard, customer page) can be run and
+tested offline. Real runs use a real model.
 
     python -m countersign.scripted_model --port 18998 --homes openclaw/homes
 
@@ -34,7 +34,7 @@ from countersign.openclaw_setup import SCRIPTED_MODEL
 
 EXEC_TOOL = "exec"
 DESK = "python3 desk.py"
-MAX_LOADS = 10  # how often it looks whether OpenShell has opened an approved route
+MOST_TRIES = 3  # how often it tries a charge the owner approved, when the route opens slowly
 LISTEN_HOST = "127.0.0.1"
 PLAN_FILE_NAME = "stand-in.json"
 NO_ANSWER = "I cannot answer that from the notes. The office will call you."
@@ -55,7 +55,6 @@ class Bill:
     lines: tuple[str, ...] = ()
     why: str = ""
     no_charge: str = ""
-    note: str = ""  # what the bill does not say yet, for the owner
     answer: str = NO_ANSWER  # when the owner asks something about it
 
 
@@ -85,8 +84,7 @@ def _bill(doc: Any) -> Bill:
         raise PlanError("a visit needs 'no_charge', or 'lines' like ['ORING:1']")
     if not isinstance(why, str) or not why:
         raise PlanError("a bill needs a 'why'")
-    note, answer = str(doc.get("note") or ""), str(doc.get("answer") or NO_ANSWER)
-    return Bill(lines=tuple(lines), why=why, note=note, answer=answer)
+    return Bill(lines=tuple(lines), why=why, answer=str(doc.get("answer") or NO_ANSWER))
 
 
 def load_plans(homes: Path) -> dict[str, Plan]:
@@ -184,9 +182,9 @@ def _next_for(visit: Mapping[str, Any], planned: Bill, history: Turn) -> Step | 
     if state in SETTLED:
         return None
     if state == "question":
-        return None if _printed(history, "ask", payment) else _run("ask", payment, "--note", planned.answer)
+        return None if _printed(history, "answer", payment) else _run("answer", payment, planned.answer)
     if state != "open":
-        return _collect(payment, planned.note, history)
+        return _collect(payment, history)
     if planned.no_charge:
         done = _printed(history, "no-charge", name)
         return None if done else _run("no-charge", name, "--why", planned.no_charge)
@@ -197,30 +195,14 @@ def _next_for(visit: Mapping[str, Any], planned: Bill, history: Turn) -> Step | 
         lines = [word for line in planned.lines for word in ("--line", line)]
         return _run("draft", name, *lines, "--why", planned.why)
     drafted = drafts[-1].get("payment")
-    return _collect(str(drafted), planned.note, history) if drafted else None
+    return _collect(str(drafted), history) if drafted else None
 
 
-def _collect(payment: str, note: str, history: Turn) -> Step | None:
-    """Charge; when blocked ask the owner, and charge again when the yes is already in.
-
-    Without an answer it goes on: the owner's answer starts the next run.
-    """
-    events = [
-        (words[0], result) for command, result in history if (words := command.split())[1:2] == [payment]
-    ]
-    if not events:
-        return _run("charge", payment)
-    verb, result = events[-1]
-    verbs = [event for event, _ in events]
-    if verb == "charge" and result.get("blocked_by") == "openshell" and "ask" not in verbs:
-        return _run("ask", payment, *(("--note", note) if note else ()))
-    if verb == "ask" and result.get("status") == "waiting":
-        return _run("wait", payment)
-    if verb == "wait" and result.get("status") == "approved":
-        return _run("charge", payment)
-    if verb == "wait" and result.get("status") == "approved_loading" and verbs.count("wait") < MAX_LOADS:
-        return _run("wait", payment)
-    return None
+def _collect(payment: str, history: Turn) -> Step | None:
+    """Charge, once. Without the owner's yes it goes on: their answer starts the next run."""
+    tries = _printed(history, "charge", payment)
+    still_opening = bool(tries) and tries[-1].get("status") == "approved" and len(tries) < MOST_TRIES
+    return _run("charge", payment) if not tries or still_opening else None
 
 
 def completion(body: Mapping[str, Any], step: Step) -> list[dict[str, Any]]:

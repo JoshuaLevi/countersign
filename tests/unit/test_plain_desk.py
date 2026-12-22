@@ -67,7 +67,7 @@ def test_a_desk_that_changed_is_noticed(tmp_path: Path, file: str) -> None:
     source = tmp_path / "openclaw"
     shutil.copytree(ASSETS, source)
     path = source / "workspace" / file
-    changed = {"desk.py": ("def cmd_wait(", "def cmd_look("), "AGENTS.md": ("## Reporting", "## Report")}
+    changed = {"desk.py": ("def ask_owner(", "def ask_them("), "AGENTS.md": ("## Reporting", "## Report")}
     old, new = changed.get(file, ("## When the charge is blocked", "## Blocked"))
     path.write_text(path.read_text().replace(old, new))
     with pytest.raises(Changed, match=Path(file).name):

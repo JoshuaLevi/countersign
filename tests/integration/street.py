@@ -17,7 +17,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -70,6 +70,8 @@ class Street(Desk):
         self.loses: list[str] = []  # methods whose next answer never reaches the sandbox
         self.too_busy = 0  # how many of the next requests Stripe turns away for coming too fast
         self.guard_restarts = 0  # how many of the next requests find no guard, so OpenShell stops them
+        self.meanwhile: Callable[[], object] = lambda: None  # what others do while the agent waits for a decision
+        self.loading = 0  # how many of the next answers say that an approved route is not open yet
 
     # what the sandbox's network does
 
@@ -125,12 +127,20 @@ class Street(Desk):
 
     def decision(self, request: Request) -> Response:
         chunk = request.params["chunk"]
-        status = next((p.status for p in self.gateway.items if p.chunk_id == chunk), None)
+        if self._status(chunk) == "pending":
+            self.meanwhile()
+        status = self._status(chunk)
         if status is None:
             return Response(404, json.dumps({"error": "chunk_not_found"}).encode())
         reason = next((r for _, c, r in self.gateway.rejected if c == chunk), "")
-        doc = {"chunk_id": chunk, "status": status, "policy_reloaded": status == "approved", "rejection_reason": reason}
+        loaded = status == "approved" and not self.loading
+        if status == "approved" and self.loading:
+            self.loading -= 1
+        doc = {"chunk_id": chunk, "status": status, "policy_reloaded": loaded, "rejection_reason": reason}
         return Response(200, json.dumps(doc).encode())
+
+    def _status(self, chunk: str) -> str | None:
+        return next((p.status for p in self.gateway.items if p.chunk_id == chunk), None)
 
     # the agent's helper, and the owner's phone
 
