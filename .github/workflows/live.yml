@@ -59,6 +59,8 @@ jobs:
           scripts/setup.sh --offline --fresh
       - name: One working day
         run: scripts/smoke.sh | tee "$RUNNER_TEMP/day.txt"
+      - name: What it takes to keep two homes running
+        run: .venv/bin/python -m tests.live.footprint | tee "$RUNNER_TEMP/footprint.txt"
       - name: Every way around the owner's yes
         run: scripts/attacks.sh | tee "$RUNNER_TEMP/attacks.txt"
       - name: Another company, the same code
@@ -69,7 +71,7 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          for part in day attacks rentals rentals-attacks; do
+          for part in day footprint attacks rentals rentals-attacks; do
             [ -s "$RUNNER_TEMP/$part.txt" ] || continue
             printf '%s\n' '```text' "$(cat "$RUNNER_TEMP/$part.txt")" '```' '' >>"$GITHUB_STEP_SUMMARY"
           done
@@ -80,6 +82,7 @@ jobs:
           name: results
           path: |
             runs/day.json
+            runs/footprint.json
             runs/attacks.json
             runs/rentals.json
             runs/rentals-attacks.json
