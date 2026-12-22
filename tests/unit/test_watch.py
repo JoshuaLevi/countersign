@@ -1,0 +1,182 @@
+"""One line per thing that happened, in plain words, from OpenShell's log and ours."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from countersign.audit import AuditError
+from countersign.ledger import Ledger
+from countersign.watch import (
+    SETTLE_SECONDS,
+    Event,
+    Follower,
+    from_ledger,
+    from_openshell,
+    in_order,
+    printed,
+)
+
+from .factories import PAYMENT_ID, TENANT_A
+
+pytestmark = pytest.mark.unit
+
+SANDBOX = "oc-41wzaypf8zpesbhq"
+CONFIRM = f"/v1/payment_intents/{PAYMENT_ID}/confirm"
+SHORT = f"/v1/payment_intents/pi_…{PAYMENT_ID[-6:]}/confirm"
+OCSF = "[1797907036.439] [sandbox] [OCSF ] [ocsf]"
+
+
+@pytest.mark.parametrize(
+    ("line", "event"),
+    [
+        (
+            f"{OCSF} HTTP:POST [MED] DENIED POST https://api.stripe.com{CONFIRM} [policy:- engine:l7] [reason:x]",
+            Event(1797907036.439, "OpenShell", f"DENIED POST {SHORT}", False),
+        ),
+        (
+            f"{OCSF} HTTP:POST [INFO] ALLOWED POST http://host.docker.internal:18990/v1/payment_intents [policy:_p]",
+            Event(1797907036.439, "OpenShell", "ALLOWED POST /v1/payment_intents", True),
+        ),
+        (
+            f"{OCSF} CONFIG:PROPOSED [INFO] agent_authored proposal chunk:e96d on api.stripe.com:443 [POST {CONFIRM}] by /x",
+            Event(1797907036.439, "agent", f"asks for one route: POST {SHORT}", None),
+        ),
+        (
+            f"{OCSF} CONFIG:APPROVED [INFO] chunk:e96d approved on api.stripe.com:443 [POST {CONFIRM}] by /x [chunk_id:e96d]",
+            Event(1797907036.439, "OpenShell", f"opens POST {SHORT}", True),
+        ),
+        (f"{OCSF} NET:OPEN [MED] DENIED /usr/bin/curl(12) -> example.com:443 [policy:- engine:opa]",
+         Event(1797907036.439, "OpenShell", "DENIED connection to example.com:443", False)),
+        (
+            f"{OCSF} HTTP:GET [MED] DENIED GET https://api.stripe.com/v1/payment_intents [policy:_p engine:middleware] [failed:true x:y]",
+            Event(1797907036.439, "OpenShell", "DENIED GET /v1/payment_intents: the guard does not answer", False),
+        ),
+    ],
+)  # fmt: skip
+def test_openshells_own_lines(line: str, event: Event) -> None:
+    assert from_openshell(line) == event
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "",
+        "Warning: log buffer contains only the last 2000 lines",
+        f"{OCSF} HTTP:GET [INFO] ALLOWED GET https://api.stripe.com/v1/payment_intents [policy:_p]",  # it reads all day
+        f"{OCSF} NET:OPEN [INFO] ALLOWED /usr/bin/python3(1) -> api.stripe.com:443 [policy:_p]",
+        # What the guard decided is in the guard's own log, with its reason.
+        f"{OCSF} HTTP:POST [INFO] ALLOWED POST https://api.stripe.com{CONFIRM} [policy:_p engine:middleware] [failed:false x:y]",
+        f"{OCSF} HTTP:POST [MED] DENIED POST https://api.stripe.com/v1/payment_intents [policy:_p engine:middleware] [failed:false x:y]",
+        f"{OCSF} PROC:LAUNCH [INFO] /usr/bin/bash(4234)",
+    ],
+)
+def test_everyday_lines_are_left_out(line: str) -> None:
+    assert from_openshell(line) is None
+
+
+def entry(name: str, /, **record: object) -> dict[str, object]:
+    return {"kind": name, "record": record, "ts": "2026-12-22T02:35:46.344+00:00"}
+
+
+HOME = {"tenant": TENANT_A.name}
+AT = 1797906946.344
+OPERATION = {"sandbox": SANDBOX, "chunkId": "e96d"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "who", "what", "allowed"),
+    [
+        (entry("request", **HOME, kind="draft", allowed=True, reason="draft for 14 Dock Street"),
+         "guard", "draft for 14 Dock Street", True),
+        (entry("request", **HOME, kind="", allowed=False, reason="that card belongs to somebody else"),
+         "guard", "that card belongs to somebody else", False),
+        (entry("decision", method="ApproveDraftChunk", operation=OPERATION, allowed=False, code="not_signed", reason="customer has not signed"),
+         "interceptor", "customer has not signed", False),
+        (entry("decision", method="ApproveDraftChunk", operation=OPERATION, allowed=True, code="payer_signed", reason="signed by iPhone"),
+         "interceptor", "signed by iPhone", True),
+        (entry("signature", **HOME), "owner", "signs on their own phone", True),
+        (entry("question", **HOME, question="Why labor?"), "owner", "asks: Why labor?", None),
+        (entry("rejection", **HOME, reason="Not mine."), "owner", "says no: Not mine.", False),
+        (entry("mandate_signed", **HOME), "owner", "signs limits for small repairs", True),
+        (entry("mandate_withdrawn", **HOME), "owner", "ends the limits for small repairs", None),
+        (entry("route_closed", **HOME, outcome="used"), "OpenShell", "closes the route again (used)", None),
+    ],
+)  # fmt: skip
+def test_our_own_entries(raw: dict[str, object], who: str, what: str, allowed: bool | None) -> None:
+    assert from_ledger(raw, TENANT_A.name, (SANDBOX,)) == Event(AT, who, what, allowed)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        entry("request", tenant="ferry-lane-3", kind="draft", allowed=True, reason="draft for 3 Ferry Lane"),
+        entry("request", **HOME, kind="list", allowed=True, reason="payments of 14 Dock Street"),
+        entry("decision", method="ApproveDraftChunk", operation={"sandbox": "oc-other"}, allowed=False, code="x", reason="x"),
+        entry("decision", method="SubmitPolicyAnalysis", operation={}, allowed=True, code="observed", reason="x"),
+        entry("enrollment", **HOME),
+        {"kind": "signature"},
+        {"kind": "signature", "record": HOME, "ts": "yesterday"},
+    ],
+)
+def test_other_homes_and_everyday_entries_are_left_out(raw: dict[str, object]) -> None:
+    assert from_ledger(raw, TENANT_A.name, (SANDBOX,)) is None
+
+
+def test_a_refused_change_to_the_gateway_itself_is_shown_for_every_home() -> None:
+    raw = entry("decision", method="UpdateProviderProfiles", operation={"id": "x"}, allowed=False, code="x", reason="the key would travel")
+    event = from_ledger(raw, TENANT_A.name, (SANDBOX,))
+    assert event is not None and (event.who, event.allowed) == ("interceptor", False)
+
+
+def test_only_what_is_new_is_followed_and_half_a_line_waits(tmp_path: Path) -> None:
+    path = tmp_path / "ledger-payer.jsonl"
+    follower = Follower(path)
+    assert follower.new() == []  # not written yet
+    Ledger(path).append("signature", {"tenant": "a"})
+    assert [item["kind"] for item in follower.new()] == ["signature"] and follower.new() == []
+    whole = json.dumps({"kind": "question", "record": {}})
+    with path.open("a") as handle:
+        handle.write(whole[:10])
+    assert follower.new() == []
+    with path.open("a") as handle:
+        handle.write(whole[10:] + "\n")
+    assert [item["kind"] for item in follower.new()] == ["question"]
+
+
+def test_a_line_that_is_no_entry_is_an_error(tmp_path: Path) -> None:
+    path = tmp_path / "ledger-payer.jsonl"
+    path.write_text("half\n")
+    with pytest.raises(AuditError, match="ledger-payer"):
+        Follower(path).new()
+
+
+def test_events_come_in_the_order_they_happened_also_when_a_log_is_late() -> None:
+    first, second, old = Event(100.0, "agent", "first"), Event(100.4, "guard", "second"), Event(9.0, "agent", "old")
+    reports = iter([[second], [first, old], [], []])
+    now = [100.5]
+
+    def sleep(_: float) -> None:
+        now[0] += SETTLE_SECONDS / 2
+
+    seen = in_order([lambda: next(reports)], 50.0, lambda: now[0], sleep)
+    assert [next(seen).what, next(seen).what] == ["first", "second"]
+
+
+def test_looking_back_ends_by_itself() -> None:
+    both = [Event(3.0, "b", "later"), Event(2.0, "a", "earlier")]
+    seen = in_order([lambda: both], 0.0, lambda: 3.0, lambda _: None, once=True)
+    assert [event.what for event in seen] == ["earlier", "later"]
+
+
+def test_lines_are_short_and_colour_is_for_a_terminal() -> None:
+    long = Event(AT, "interceptor", "customer has not signed, " * 8, False)
+    plain = printed(long, colour=False, width=80)
+    assert all(len(line) <= 80 for line in plain.splitlines()) and "\x1b" not in plain
+    assert plain.splitlines()[1].startswith(" " * 23)  # the next line starts under the words
+    assert "\x1b[31m" in printed(long, colour=True, width=80)
+    assert "\x1b[32m" in printed(Event(AT, "owner", "signs", True), colour=True, width=80)
+    assert io.StringIO(plain).readline().split()[1:3] == ["no", "interceptor"]

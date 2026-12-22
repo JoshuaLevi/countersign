@@ -47,7 +47,7 @@ class OpenShell:
     """Runs ``openshell`` commands without a shell."""
 
     def __init__(self, binary: str | None = None, runner: Runner = subprocess.run) -> None:
-        self._binary = binary or shutil.which("openshell") or str(FALLBACK_BINARY)
+        self.binary = binary or shutil.which("openshell") or str(FALLBACK_BINARY)
         self._runner = runner
 
     def run(
@@ -55,7 +55,7 @@ class OpenShell:
     ) -> str:
         try:
             completed = self._runner(
-                [self._binary, *args],
+                [self.binary, *args],
                 capture_output=True,
                 text=True,
                 stdin=subprocess.DEVNULL,

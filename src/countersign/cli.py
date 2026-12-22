@@ -24,7 +24,8 @@ Without a phone (software test device):
     countersign sign TENANT          sign it and approve
     countersign reject TENANT CHUNK REASON
 
-Afterwards:
+While it runs, and afterwards:
+    countersign watch TENANT [--since 10m] [--once]   what is tried, refused, asked and approved
     countersign reconcile [TENANT]   what Stripe charged, next to who said yes
     countersign audit                re-check every customer signature in the log
     countersign ledger               check that no evidence log was edited
@@ -44,6 +45,7 @@ from countersign import (
     cli_openclaw,
     cli_preflight,
     cli_setup,
+    cli_watch,
 )
 from countersign.approvals import ApprovalError
 from countersign.audit import AuditError
@@ -69,7 +71,9 @@ from countersign.verdicts import Refused
 
 DEFAULT_CONFIG = Path("countersign.json")
 DESCRIPTION = "Card charges that only the owner of the card can approve, enforced by OpenShell"
-MODULES = (cli_setup, cli_preflight, cli_openclaw, cli_charges, cli_devices, cli_mandate, cli_audit)
+MODULES = (
+    cli_setup, cli_preflight, cli_openclaw, cli_charges, cli_devices, cli_mandate, cli_watch, cli_audit,
+)  # fmt: skip
 HANDLED_ERRORS = (
     CliError, ConfigError, ApprovalError, AuditError, CardError, CertificateError, EnrolmentError,
     GatewayError, GuardSetupError, HistoryError, KeyFileError, LedgerError, LinkError,
