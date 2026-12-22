@@ -6,7 +6,7 @@ Between Blue Heron Pools and the owner of 3 Ferry Lane. Signed 12 May 2026.
    water and all chemicals. We never bill these separately.
 2. **One filter cartridge a year is included**, with its O-rings and the work.
 3. **Other repairs.** The first 30 minutes of repair work on a visit are included. After that we
-   bill labor per started half hour. Parts are billed at the price list.
+   bill labor by the hour, rounded up to the next half hour. Parts are billed at the price list.
 4. **Warranty.** A part we fitted less than 12 months ago is replaced for free: no charge for the
    part and none for the labor.
 5. **We bill work after it is done.** For anything above USD 500 you get a quote first.
