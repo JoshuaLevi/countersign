@@ -106,7 +106,8 @@ sequenceDiagram
    inside the signed limits at midnight.
 5. **`openshell-prover`.** Inside the limits the owner signed in advance nobody is asked. The
    interceptor first proves that the sandbox, with this one route added, can't do more than the
-   boundary the owner signed.
+   boundary the owner signed. Give the agent one website more, and small bills are a question again
+   ([what the prover answered](docs/evidence/prover.txt)).
 6. **What the owner can check afterwards.** The page lists every charge on the card, read from
    Stripe, next to who said yes. A charge without a yes is red.
 
@@ -275,6 +276,9 @@ signed limits does too, and the office can still approve a request that has noth
 | The agent, after a real yes | 4 | charge another card or another bill; charge twice; try again later | guard, sandbox policy |
 | The agent, with limits signed in advance | 2 | cut one bill into pieces that each fit; come back with a smaller bill after a no | interceptor |
 | Nobody: a check is down | 2 | guard down, interceptor down | OpenShell refuses by itself |
+
+The two with a check down also hold when the owner has already said yes: the route is open, the guard goes
+away, and OpenShell lets nothing through until it is back ([the whole exchange](docs/evidence/outage.txt)).
 
 What the office sees when it approves the motor itself:
 

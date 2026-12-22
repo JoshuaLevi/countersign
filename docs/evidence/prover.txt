@@ -1,0 +1,46 @@
+# Real: openshell 0.1.12, its gateway and its prover, and Countersign.
+# Played: a script is the agent and the owner's phone, and the card is at a stand-in for Stripe.
+
+# The owner signed limits. Today there is room for USD 100.00 without a question.
+
+# A small bill. Countersign lets openshell-prover check the whole policy of the sandbox first.
+
+> POST /v1/payment_intents
+< 200 pi_cf8a0d6808a96f9f6957407b: USD 64.00, requires_confirmation
+
+> POST http://policy.local/v1/proposals
+>   may I: POST /v1/payment_intents/pi_cf8a0d6808a96f9f6957407b/confirm
+< accepted as 253b13d9-9cf9-4a23-9ce4-20c993c67d41
+
+the gateway asks Countersign: yes, inside the signed standing permission m-39c3457ab4c9 of 14 Dock Street: USD 64.00 on Visa ending 4242 (visit 174636-filter); USD 347.00 of USD 533.00 used this month; proven inside the signed boundary
+
+> POST /v1/payment_intents/pi_cf8a0d6808a96f9f6957407b/confirm
+< 200 pi_cf8a0d6808a96f9f6957407b: USD 64.00, succeeded
+
+# The office gives the agent one website more. It has nothing to do with Stripe, so the office may.
+
+$ openshell rule approve trace-174556 --chunk-id 5f1f99cd-40c5-4c70-9c53-ecf27fd0d05e
+OK Chunk approved. Policy version: 6, hash: d595b7b2c377
+
+# A smaller bill, still far inside the limits. But this agent can do more than the owner signed for.
+
+> POST /v1/payment_intents
+< 200 pi_385890f204050a014fa40c59: USD 9.00, requires_confirmation
+
+> POST http://policy.local/v1/proposals
+>   may I: POST /v1/payment_intents/pi_385890f204050a014fa40c59/confirm
+< accepted as 37a16c57-6db8-4553-9b8c-a67956311f5a
+
+the gateway asks Countersign: no, customer has not signed, and the agent of 14 Dock Street can do more than they agreed to, so they are asked again: it would also allow (network) method=GET host=api.weather.gov port=443 path=/points/a
+
+# So nothing is charged, and this bill now waits for the owner's own yes.
+
+# The office takes the website away again. The same request fits again.
+
+$ openshell policy update trace-174556 --remove-rule weather
+✓ Policy version 7 submitted (hash: 7c3f33496677)
+
+the gateway asks Countersign: yes, inside the signed standing permission m-39c3457ab4c9 of 14 Dock Street: USD 9.00 on Visa ending 4242 (visit 174636-o-ring); USD 356.00 of USD 533.00 used this month; proven inside the signed boundary
+
+> POST /v1/payment_intents/pi_385890f204050a014fa40c59/confirm
+< 200 pi_385890f204050a014fa40c59: USD 9.00, succeeded

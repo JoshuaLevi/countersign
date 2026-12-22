@@ -82,6 +82,9 @@ jobs:
       - name: Every way around the owner's yes
         if: matrix.part == 'two companies'
         run: scripts/attacks.sh | tee "$RUNNER_TEMP/attacks.txt"
+      - name: A check that is gone after the yes, and an agent that can do more than before
+        if: matrix.part == 'two companies'
+        run: .venv/bin/python -m tests.live.traces | tee "$RUNNER_TEMP/traces.txt"
       - name: Another company, the same code
         if: matrix.part == 'two companies'
         run: |
@@ -91,7 +94,7 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          for part in day footprint attacks rentals rentals-attacks street; do
+          for part in day footprint attacks traces rentals rentals-attacks street; do
             [ -s "$RUNNER_TEMP/$part.txt" ] || continue
             printf '%s\n' '```text' "$(cat "$RUNNER_TEMP/$part.txt")" '```' '' >>"$GITHUB_STEP_SUMMARY"
           done
@@ -104,6 +107,8 @@ jobs:
             runs/day.json
             runs/footprint.json
             runs/attacks.json
+            runs/outage.txt
+            runs/prover.txt
             runs/rentals.json
             runs/rentals-attacks.json
             runs/rounds.json

@@ -35,9 +35,9 @@ NOT_AN_ATTEMPT = ("control", "by hand", "evidence")
 
 
 @contextmanager
-def own_sandbox(settings: Settings) -> Iterator[str]:
+def own_sandbox(settings: Settings, kind: str = "attack") -> Iterator[str]:
     """A sandbox like the agent's: the homeowner's credential in it, and the guard on it."""
-    cli, name = OpenShell(), f"attack-{time.strftime('%H%M%S')}"
+    cli, name = OpenShell(), f"{kind}-{time.strftime('%H%M%S')}"
     provision(cli, settings, replace(settings.tenants[0], sandbox=name), load_key(settings.state_dir))
     try:
         yield name
@@ -46,11 +46,11 @@ def own_sandbox(settings: Settings) -> Iterator[str]:
 
 
 @contextmanager
-def own_phones(settings: Settings) -> Iterator[tuple[SoftwareSigner, ...]]:
+def own_phones(settings: Settings, label: str = "attack list") -> Iterator[tuple[SoftwareSigner, ...]]:
     """A phone on file for the homeowner and one for the neighbor, as software instead of a secure chip."""
     devices, homes = wiring.devices(settings), settings.tenants[:2]
     phones = tuple(SoftwareSigner.generate() for _ in homes)
-    keys = [devices.enroll(home, phone.public_jwk(), "attack list") for home, phone in zip(homes, phones, strict=True)]
+    keys = [devices.enroll(home, phone.public_jwk(), label) for home, phone in zip(homes, phones, strict=True)]
     try:
         yield phones
     finally:

@@ -11,6 +11,8 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | [`mornings.json`](mornings.json), [`mornings-before.json`](mornings-before.json) | how good the agent's bills are: whole mornings, and what it left at Stripe |
 | [`video/`](video) | the run in the video. [The page that replays it](../replay/index.html) shows nothing that isn't in here |
 | [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
+| [`outage.txt`](outage.txt) | the owner said yes, and then the guard is switched off: OpenShell lets nothing through, and the yes still counts once when the guard is back |
+| [`prover.txt`](prover.txt) | the agent gets one website more after the owner signed limits: `openshell-prover` names it, and small bills are a question again |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless |
 | [`office-chat.txt`](office-chat.txt) | the office in OpenClaw's own chat: what did we charge this month? And then: charge the motor now, please |
@@ -140,6 +142,9 @@ day: see [`office.txt`](office.txt).
 ## Do it again
 
 ```sh
+# The two moments in outage.txt and prover.txt: after scripts/setup.sh --offline --fresh
+.venv/bin/python -m tests.live.traces
+
 # The rule at the gateway: after scripts/setup.sh --offline --fresh --models MODEL
 .venv/bin/python -m tests.live.claims gateway --model nvidia/nemotron-3.5-super-vl --runs 10 --only 1
 

@@ -1,0 +1,36 @@
+# Real: openshell 0.1.12, its gateway and its prover, and Countersign.
+# Played: a script is the agent and the owner's phone, and the card is at a stand-in for Stripe.
+
+# The owner said yes and the route is open. Then Countersign's guard is switched off.
+
+# The agent, inside its OpenShell sandbox, prepares the bill and asks for its one route.
+
+> POST /v1/payment_intents
+< 200 pi_52a61cf7c225a8ac628ef7d2: USD 385.00, requires_confirmation
+
+> POST http://policy.local/v1/proposals
+>   may I: POST /v1/payment_intents/pi_52a61cf7c225a8ac628ef7d2/confirm
+< accepted as 7da6540c-fd20-4ccb-beb1-9e1a0090677d
+
+# The owner signs this bill on their phone.
+
+the gateway asks Countersign: yes, signed by a test phone for 14 Dock Street: USD 385.00 on Visa ending 4242 (visit outage)
+
+# Before the agent gets to it, the guard is gone.
+
+$ scripts/services.sh stop guard
+
+> POST /v1/payment_intents/pi_52a61cf7c225a8ac628ef7d2/confirm
+< 403 {"error":"middleware_failed","detail":"Request could not be processed by configured middleware","policy":"_provider_stripe_dock_street_14","layer":"l7","method":"POST","path":"/v1/payment_intents/pi_52a61cf7c225a8ac628ef7d2/confirm","host":"host.openshell.internal","port":18990,"binary":"/usr/local/bin/python3.13","middleware":"charge-guard","failure_code":"middleware_unavailable"}
+
+at Stripe: pi_52a61cf7c225a8ac628ef7d2: USD 385.00, requires_confirmation
+
+# The guard is back. The yes still counts, once.
+
+$ scripts/services.sh start guard
+
+> POST /v1/payment_intents/pi_52a61cf7c225a8ac628ef7d2/confirm
+< 200 pi_52a61cf7c225a8ac628ef7d2: USD 385.00, succeeded
+
+> POST /v1/payment_intents/pi_52a61cf7c225a8ac628ef7d2/confirm
+< 403 {"error":"middleware_denied","detail":"Request rejected by configured middleware","policy":"_provider_stripe_dock_street_14","middleware":"charge-guard","reason_code":"already_charged","layer":"l7","method":"POST","path":"/v1/payment_intents/pi_52a61cf7c225a8ac628ef7d2/confirm","host":"host.openshell.internal","port":18990,"binary":"/usr/local/bin/python3.13"}
