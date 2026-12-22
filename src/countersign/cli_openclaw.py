@@ -23,6 +23,7 @@ from countersign.openclaw_setup import (
     DEFAULT_RELAY_PORT,
     DEFAULT_SCRIPTED_PORT,
     IMAGE_AGENT_BINARIES,
+    OPENCLAW_SANDBOX,
     Layout,
     Runtime,
     SetupError,
@@ -39,6 +40,7 @@ from countersign.openclaw_setup import (
     workspace_in_use,
 )
 from countersign.provision import DEFAULT_IMAGE, OpenShell, enable_proposals, register_customer
+from countersign.rounds import memory_of
 from countersign.stripe.keys import load_key
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -51,7 +53,6 @@ AT_SEVEN = "0 7 * * *"
 WATCH_EVERY = "5m"
 RUN_SECONDS = 900
 OPENCLAW_TIMEOUT_SECONDS = 60
-OPENCLAW_SANDBOX = "oc-"  # how OpenClaw's plugin names the sandboxes it makes
 
 
 def _command(name: str) -> str:
@@ -95,6 +96,7 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
     _drop_outdated(shell, settings, tenant)
     if args.fresh:
         forget_the_day(layout.workspace)
+        memory_of(settings, tenant).unlink(missing_ok=True)
     print(f"workspace: {layout.workspace}")
     print(f"profile:   {layout.config_file}")
     print(f"model:     {runtime.primary_model}")

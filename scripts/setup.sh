@@ -7,6 +7,8 @@
 #   --settings FILE    another company, such as countersign.rentals.json
 #   --fresh            new test customers without charges, and empty desks
 #   --models ID...     hosted models the agents may use, through the model relay
+#   --rounds           for many homes: no OpenClaw gateway that stays on, but one watcher for all homes
+#                      (start it with services.sh start rounds)
 #   --address IP       address of the guard that this host and its containers can both reach
 #
 # Needs: OpenShell 0.1.12 with a local gateway, OpenClaw with its OpenShell
@@ -14,7 +16,7 @@
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
-STRIPE=() FRESH=() MODELS=() ADDRESS=() SETTINGS=""
+STRIPE=() FRESH=() MODELS=() ADDRESS=() SETTINGS="" STAYS_ON=openclaw
 absolute() { printf '%s\n' "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -26,16 +28,17 @@ while [ $# -gt 0 ]; do
       ;;
     --settings) SETTINGS="$(absolute "$2")"; shift ;;
     --fresh) FRESH=(--fresh) ;;
+    --rounds) STAYS_ON="" ;;
     --address) ADDRESS=(--address "$2"); shift ;;
     --models)
       MODELS=(--models)
       while [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; do MODELS+=("$2"); shift; done
       ;;
-    *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
   shift
 done
-[ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 CONFIG="${SETTINGS:-$CONFIG}"
 BEFORE="$(cat "$IN_USE" 2>/dev/null || true)"
 if [ -f "$BEFORE" ] && [ "$BEFORE" != "$CONFIG" ]; then # its agents and services hold the ports these need
@@ -54,7 +57,7 @@ cs stripe-setup "${STRIPE[@]}" ${FRESH[@]+"${FRESH[@]}"}
 
 step "the guard and the interceptor, registered at the OpenShell gateway"
 cs guard-setup ${ADDRESS[@]+"${ADDRESS[@]}"}
-services stop openclaw payer guard interceptor stripe
+services stop openclaw rounds payer guard interceptor stripe
 services start stripe interceptor guard
 ctl register
 ctl reload
@@ -66,7 +69,7 @@ PLACE=()
 for tenant in $(tenants); do
   cs openclaw-setup "$tenant" ${MODELS[@]+"${MODELS[@]}"} ${FRESH[@]+"${FRESH[@]}"} ${PLACE[@]+"${PLACE[@]}"}
 done
-services start payer scripted relay openclaw
+services start payer scripted relay $STAYS_ON
 
 step "a sandbox for every home, made by OpenClaw at the agent's first command"
 first_look() { # the first request that goes all the way: sandbox, policy, guard, key, Stripe
@@ -80,8 +83,14 @@ first_look() { # the first request that goes all the way: sandbox, policy, guard
   return 1
 }
 LOOKS=()
-for tenant in $(tenants); do first_look "$tenant" & LOOKS+=($!); done
-for look in "${LOOKS[@]}"; do wait "$look"; done
+for tenant in $(tenants); do
+  if [ -n "$STAYS_ON" ]; then
+    first_look "$tenant" & LOOKS+=($!)
+  else # each of these starts an OpenClaw of its own, so with many homes one after the other
+    first_look "$tenant"
+  fi
+done
+for look in ${LOOKS[@]+"${LOOKS[@]}"}; do wait "$look"; done
 for tenant in $(tenants); do cs let-ask "$tenant"; done # off in a new gateway
 
 step "every condition the promise rests on"

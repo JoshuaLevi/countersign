@@ -48,6 +48,7 @@ HOST_TOOLS_DENIED = ("group:web", "browser")
 COMMAND_PATIENCE_MS = 30_000  # a charge with a yes within the owner's limits takes up to 20 seconds
 SKILL = "card-on-file"
 OPENSHELL_PLUGIN = "openshell"
+OPENCLAW_SANDBOX = "oc-"  # how the plugin names the sandboxes it makes
 SANDBOX_WORKSPACE = "/sandbox/workspace"
 SANDBOX_AGENT_DIR = "/sandbox/agent"
 PLUGIN_TIMEOUT_SECONDS = 180
@@ -276,6 +277,15 @@ def workspace_in_use(settings: Settings, tenant_name: str) -> Path:
         return Path(str(doc["agents"]["defaults"]["workspace"]))
     except (OSError, ValueError, KeyError, TypeError):
         return default_workspace(settings, tenant_name)
+
+
+def model_in_use(tenant_name: str) -> str:
+    """The model this customer's agent was set up with, as provider/model."""
+    file = profile_dir(tenant_name) / CONFIG_FILE_NAME
+    try:
+        return str(json.loads(file.read_text(encoding="utf-8"))["agents"]["defaults"]["model"]["primary"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise SetupError(f"{tenant_name} has no OpenClaw yet; run 'countersign openclaw-setup' first") from exc
 
 
 def forget_the_day(workspace: Path) -> None:

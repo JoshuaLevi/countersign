@@ -3,7 +3,8 @@
     python -m tests.live.footprint [--config FILE] [--out FILE]
 
 Reads how much memory every part of a running set-up holds: OpenShell's gateway and Countersign's
-three services, which all homes share, and for every home its OpenClaw gateway and its sandbox. The
+three services, which all homes share, and for every home its sandbox and its OpenClaw gateway. Or,
+with `services.sh start rounds`, the one watcher that all homes share instead of those. The
 stand-ins for Stripe and for the model are left out, because a company would not run those. A
 process counts with everything it holds, also what it shares with another process, so the real
 numbers are a little lower.
@@ -28,6 +29,7 @@ from .report import ROOT, RUNS
 from .turns import OFFLINE, CommandFailed, run
 
 SERVICES = {"interceptor": "check on the rules", "guard": "check on the requests", "payer": "the owner's page"}
+WATCHER = "the watcher of all homes"
 GATEWAY = "openshell-gateway"
 IN_MB = {"KiB": 1 / 1024, "MiB": 1.0, "GiB": 1024.0, "B": 1 / 1024**2}
 
@@ -95,8 +97,12 @@ def table(parts: Sequence[Part]) -> str:
     return "\n".join(f"{name:<40}{round(mb):>5} MB" for name, mb in rows)
 
 
-def _recorded(name: str) -> int:
-    return int((ROOT / "run" / f"{name}.pid").read_text(encoding="utf-8"))
+def recorded(name: str, folder: Path = ROOT / "run") -> int:
+    """The process that ``services.sh`` started under this name; 0 when there is none."""
+    try:
+        return int((folder / f"{name}.pid").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return 0
 
 
 def look(settings: Settings) -> tuple[Part, ...]:
@@ -105,12 +111,15 @@ def look(settings: Settings) -> tuple[Part, ...]:
     gateway = int(run(["pgrep", "-o", "-f", f"{GATEWAY}( |$)"]).split()[0])
     roster = wiring.roster(settings, gateway_client())
     common = [Part("OpenShell's gateway", tree_mb(processes, gateway))]
-    common += [Part(what, tree_mb(processes, _recorded(name))) for name, what in SERVICES.items()]
+    common += [Part(what, tree_mb(processes, recorded(name))) for name, what in SERVICES.items()]
+    if watcher := recorded("rounds"):
+        common += [Part(WATCHER, tree_mb(processes, watcher))]
     homes = []
     for tenant in settings.tenants:
-        openclaw = tree_mb(processes, _recorded(f"openclaw-{tenant.name}"))
-        sandbox = container_mb(stats, roster.sandboxes_of(tenant))
-        homes += [Part("OpenClaw", openclaw, tenant.title), Part("sandbox", sandbox, tenant.title)]
+        if not watcher:
+            openclaw = recorded(f"openclaw-{tenant.name}")
+            homes += [Part("OpenClaw", tree_mb(processes, openclaw), tenant.title)]
+        homes += [Part("sandbox", container_mb(stats, roster.sandboxes_of(tenant)), tenant.title)]
     return (*common, *homes)
 
 

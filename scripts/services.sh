@@ -10,6 +10,8 @@
 #   scripted     an offline model that plays the agent from fixed notes
 #   relay        the way to a hosted model; holds its key, and removes personal details
 #   openclaw     one OpenClaw gateway per customer
+#   rounds       instead of openclaw, and only started by name: one watcher for all customers, that
+#                starts OpenClaw where something is new (for more homes than fit in memory)
 #
 # The relay reads the model key from a file outside the repository
 # (COUNTERSIGN_MODEL_KEY_FILE, default ../.env.openrouter, line OPENROUTER=...)
@@ -18,6 +20,7 @@ set -eu
 . "$(dirname "$0")/common.sh"
 
 ALL="stripe interceptor guard payer scripted relay openclaw"
+ROUND_SECONDS=300
 
 pid_of() { [ -f "$RUN_DIR/$1.pid" ] && cat "$RUN_DIR/$1.pid" || true; }
 
@@ -128,6 +131,18 @@ start_openclaw() {
   done
 }
 
+start_rounds() {
+  for tenant in $(tenants); do
+    if running "openclaw-$tenant"; then
+      log "rounds not started: openclaw-$tenant watches its home already; first run 'services.sh stop openclaw'"
+      return 1
+    fi
+  done
+  launch rounds "$PY" -u -m countersign.cli --config "$CONFIG" openclaw-rounds --every "$ROUND_SECONDS"
+  sleep 1 # what is wrong with the settings shows at once
+  until_ready rounds 1 running rounds
+}
+
 names() { # one line per process, openclaw spelled out per customer
   for name in "$@"; do
     if [ "$name" = openclaw ]; then for tenant in $(tenants); do echo "openclaw-$tenant"; done; else echo "$name"; fi
@@ -136,16 +151,18 @@ names() { # one line per process, openclaw spelled out per customer
 
 action="${1:-status}"
 [ $# -gt 0 ] && shift
-[ $# -gt 0 ] || set -- $ALL
+if [ $# -eq 0 ]; then
+  if [ "$action" = start ]; then set -- $ALL; else set -- $ALL rounds; fi
+fi
 for name in "$@"; do
-  case " $ALL " in *" $name "*) ;; *) log "there is no service '$name'; there are: $ALL"; exit 2 ;; esac
+  case " $ALL rounds " in *" $name "*) ;; *) log "there is no service '$name'; there are: $ALL rounds"; exit 2 ;; esac
 done
 case "$action" in
   start) for name in "$@"; do "start_$name"; done ;;
   stop) for name in $(names "$@"); do stop_one "$name"; done ;;
   status) for name in $(names "$@"); do if running "$name"; then echo "$name running"; else echo "$name stopped"; fi; done ;;
   *)
-    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

@@ -44,6 +44,7 @@ from countersign import (
     cli_mandate,
     cli_openclaw,
     cli_preflight,
+    cli_rounds,
     cli_setup,
     cli_watch,
 )
@@ -72,7 +73,7 @@ from countersign.verdicts import Refused
 DEFAULT_CONFIG, IN_USE = Path("countersign.json"), Path("run") / "settings"  # in the project's folder
 DESCRIPTION = "Card charges that only the owner of the card can approve, enforced by OpenShell"
 MODULES = (
-    cli_setup, cli_preflight, cli_openclaw, cli_charges, cli_devices, cli_mandate, cli_watch, cli_audit,
+    cli_setup, cli_preflight, cli_openclaw, cli_rounds, cli_charges, cli_devices, cli_mandate, cli_watch, cli_audit,
 )  # fmt: skip
 HANDLED_ERRORS = (
     CliError, ConfigError, ApprovalError, AuditError, CardError, CertificateError, EnrolmentError,

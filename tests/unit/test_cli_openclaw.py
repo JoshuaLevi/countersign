@@ -16,6 +16,8 @@ from countersign import cli, cli_openclaw, openclaw_setup
 from countersign.attachment import attachment_section
 from countersign.cards import CardStore
 from countersign.config import Processor
+from countersign.files import write_json
+from countersign.openclaw_setup import SetupError
 from countersign.provision import Files, OpenShell
 from countersign.stripe.keys import save_key
 
@@ -172,8 +174,19 @@ def test_a_fresh_set_up_empties_the_desk(host: Path, run: Run) -> None:
     assert run("openclaw-note", HOME, "2026-12-19", "x") == 0
     assert run("openclaw-setup", HOME, *spaces(host)) == 0
     assert (host / "spaces" / HOME / "messages.json").exists()
+    seen = host / "state" / "rounds" / f"{HOME}.json"  # what the rounds saw on the old desk
+    write_json(seen, {"2026-12-19: open": 0})
     assert run("openclaw-setup", HOME, "--fresh", *spaces(host)) == 0
-    assert not (host / "spaces" / HOME / "messages.json").exists()
+    assert not (host / "spaces" / HOME / "messages.json").exists() and not seen.exists()
+
+
+def test_the_model_of_a_home_is_the_one_it_was_set_up_with(host: Path, run: Run) -> None:
+    with pytest.raises(SetupError, match="openclaw-setup"):
+        openclaw_setup.model_in_use(HOME)
+    assert run("openclaw-setup", HOME, *spaces(host)) == 0
+    assert openclaw_setup.model_in_use(HOME) == "scripted/scripted-1"
+    assert run("openclaw-setup", HOME, "--models", "vendor/model", *spaces(host)) == 0
+    assert openclaw_setup.model_in_use(HOME) == "relay/vendor/model"
 
 
 class Jobs:

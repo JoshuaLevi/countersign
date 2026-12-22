@@ -5,7 +5,7 @@
 #
 # Phones and test devices stay on file. Standing permissions end, because each
 # is for one card. The automations of OpenClaw are removed; switch them on
-# again with "countersign openclaw-jobs".
+# again with "countersign openclaw-jobs", or with "services.sh start rounds".
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
@@ -24,6 +24,7 @@ old_requests() { # refuse what still waits, sandbox by sandbox
   done
 }
 
+"$ROOT/scripts/services.sh" stop rounds
 for tenant in $(tenants); do cs openclaw-jobs "$tenant" --off >/dev/null & done
 wait
 old_requests
