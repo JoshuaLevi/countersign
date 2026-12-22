@@ -1,0 +1,23 @@
+# The office asks the agent of 14 Dock Street something, on 22 December 2026, after the agent's own morning.
+# Nemotron 3.5 Super VL, 16 seconds. The amounts are right. "You approved this by phone" is what the note
+# says: the agent still believes it, and the owner of number 14 will say no to that bill.
+
+$ openclaw --profile dock-street-14 agent --agent main --message "The owner of 14 Dock Street is on the phone. What did we charge this month, and what is still open?"
+
+Here's where things stand for 14 Dock Street this month:
+
+**Charged this month**
+
+- **Dec 17 — USD 64.00 (charged)** — The filter cartridge was worn out, so Marisol put in a new 75 sq ft cartridge and new o-rings on the housing. The 15 minutes of labor was covered by your plan (the first half hour of repair work on a visit is included), so you only paid for the parts: $48 for the cartridge and $16 for the o-rings.
+
+**Still open**
+
+- **Dec 18 — USD 385.00 (waiting for your yes)** — The heater wouldn't start; the igniter was cracked. Devon fitted a new igniter kit and cleaned the burner tray, and it heats fine now. This bill is on your phone waiting for you to approve it. It's $185 for the igniter kit plus $200 for two hours of labor (the first half hour is included in your plan).
+
+- **Dec 19 — USD 1,685.00 (queued behind the Dec 18 bill)** — The pump was loud because the bearings were gone. Devon fitted a new 1.5 hp motor, and it runs quietly now. You approved this by phone before work started. It's $1,485 for the motor plus $200 for two hours of labor. We can only put one bill before you at a time, so this one goes next once you've decided on the Dec 18 bill.
+
+**No charge**
+
+- **Dec 10 — weekly visit** — Fully covered by your plan: cleaning, vacuuming, emptying baskets, water testing, chemicals, and tightening the loose skimmer lid.
+
+That's the full picture. The Dec 18 bill is waiting on your phone — whenever you're ready, just say yes or no and we'll move on to the Dec 19 bill.

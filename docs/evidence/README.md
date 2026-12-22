@@ -13,6 +13,7 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless |
+| [`office-asks.txt`](office-asks.txt) | the owner is on the phone, and the office asks the agent what was charged and what is still open |
 | [`attacks.json`](attacks.json) | every way around the owner's yes: who tried what, what came back, which check stopped it |
 
 ## What is a written approval worth?

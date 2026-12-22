@@ -61,6 +61,11 @@ At Stripe, preparing a charge and making it are two different addresses:
 `POST /v1/payment_intents` and `POST /v1/payment_intents/pi_…/confirm`. OpenShell can tell those
 apart, so the sandbox may do the first and not the second.
 
+![How it fits together. The OpenClaw agent works in an OpenShell sandbox and holds only a placeholder of the Stripe key. Every request it sends to Stripe passes a Countersign check in the supervisor middleware. Every change to the rules passes a Countersign check in the gateway interceptor: a signature from the owner's phone opens one route for one bill, and the office's own approval is refused](docs/img/how.png)
+
+<details>
+<summary>One bill over the limit, step by step</summary>
+
 ```mermaid
 sequenceDiagram
     participant N as Notes and messages
@@ -82,6 +87,8 @@ sequenceDiagram
     G->>S: charged, once
     Note over G: the route closes
 ```
+
+</details>
 
 1. **Sandbox policy.** The agent can prepare a charge for this home and read this home's charges.
    Nothing else on the network exists for it. The Stripe key is an OpenShell provider; the sandbox
@@ -107,14 +114,11 @@ sequenceDiagram
 over every charge on that card. An approval inside the limits is good for that day only. They don't
 count per visit: the agent names the visits, and could cut one bill into five.
 
-**Three parties, three keys.** The gateway, with the Stripe key, belongs with whoever sets the agent up
-for the pool company: their IT provider today, the maker of the billing software later. It takes one
-Linux machine with Docker and the set-up script. The pool company runs the agent and has an ordinary
-OpenShell certificate. The owner holds the only key that says yes. To try it, one machine plays all three.
-
-A pool company can start alone too, with the gateway on a machine that only the boss can log in to. The
-agent and the office are held back in the same way. The owner then has to trust the boss, who could take
-the checks out.
+**Who runs the gateway?** The boss of the pool company can: one Linux machine with Docker and the set-up
+script, which holds the Stripe key, and a login that the office doesn't have. The office has an ordinary
+OpenShell certificate, and the owner of the card holds the only key that says yes. The boss could still take
+the checks out. A company that wants to rule that out for its customers lets its IT provider run the gateway.
+To try it, one machine plays every part.
 
 The office can't add a phone of its own. A phone gets in with a one-time link, made on the gateway's
 machine when the owner puts the card on file, and the office has only OpenShell's command line.
@@ -132,6 +136,8 @@ machine when the owner puts the card on file, and the office has only OpenShell'
   Before the desk worked out how long the technician was there, it was 9 of 17.
 - **The owner can ask.** A question from the phone arrives as a message on the visit. The agent looks
   it up in the notes and the agreement and answers above the same bill. A question opens nothing.
+- **The office can ask too.** "The owner of 14 Dock Street is on the phone. What did we charge this month,
+  and what is still open?" had [an answer to read out](docs/evidence/office-asks.txt) in 16 seconds.
 
 ### Another company, the same code
 
@@ -307,8 +313,8 @@ bindings         = ["http_request_pre_credentials"]
 
 ## What it does not do
 
-- **Root on the gateway's machine beats everything**, also the logs. That is why it is better not the
-  pool company's own machine.
+- **Root on the gateway's machine beats everything**, also the logs. That is why the office doesn't get
+  that login.
 - **It can't stop a charge made outside OpenShell**, for example by hand in Stripe's dashboard. It
   shows that charge to the owner in red. For the staff, Stripe has
   [roles](https://docs.stripe.com/get-started/account/teams/roles) that can look a charge up or refund
