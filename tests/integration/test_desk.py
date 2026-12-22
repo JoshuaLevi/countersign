@@ -238,6 +238,23 @@ def test_the_agent_may_add_what_the_bill_does_not_say(street: Street) -> None:
     assert street.waiting().proposal.rationale == "Devon left the old part in the shed."
 
 
+def test_asking_again_does_not_throw_away_the_owners_yes(street: Street) -> None:
+    """OpenShell would replace the approved request with the new one, and the owner would have to sign again."""
+    payment = asked(street)
+    tell(street, "2026-12-18", OWNER_ASKS)  # still there to read when the yes is in
+    street.says_yes()
+    again = street.run("ask", payment, "--note", "Your plan covers the first 30 minutes.")
+    assert (again["status"], again["next"]) == ("approved", f"python3 desk.py charge {payment}")
+    assert len(street.gateway.items) == 1 and street.run("charge", payment)["status"] == "charged"
+
+
+def test_there_is_nothing_to_ask_about_a_bill_that_is_closed(street: Street) -> None:
+    payment = asked(street)
+    street.says_yes()
+    street.run("charge", payment)
+    assert street.run("ask", payment)["error"] == "closed" and len(street.gateway.items) == 1
+
+
 def test_the_owners_question_stays_open_until_there_is_an_answer(street: Street) -> None:
     payment = asked(street)
     tell(street, "2026-12-18", OWNER_ASKS)
@@ -330,20 +347,21 @@ def test_a_charge_inside_the_owners_standing_limits_needs_no_question(street: St
     assert street.charged() == [6400]
 
 
-def test_a_yes_of_yesterday_means_asking_again_and_not_a_final_no(street: Street) -> None:
+@pytest.mark.parametrize("route_is_closed", [False, True])
+def test_a_yes_of_yesterday_means_asking_again_and_not_a_final_no(street: Street, route_is_closed: bool) -> None:
     """Inside the owner's limits a yes holds for one day; the route closes a moment after midnight."""
     street.allow_in_advance(daily=10_000, monthly=25_000)
     payment = asked(street, FILTER)
     street.approve_what_fits()
     street.now += timedelta(days=1)
+    if route_is_closed:
+        street.gateway.removed.append((SANDBOX, street.gateway.items[-1].rule_name))
     answer = street.run("charge", payment)
-    assert (answer["error"], answer["blocked_by"], street.charged()) == ("old_approval", "charge-guard", [])
     assert answer["next"] == f"python3 desk.py ask {payment}" and "Report it" not in answer["message"]
-    street.gateway.removed.append((SANDBOX, street.gateway.items[-1].rule_name))
-    answer = street.run("charge", payment)
-    assert "ran out" in answer["message"] and answer["next"] == f"python3 desk.py ask {payment}"
+    assert answer["blocked_by"] == ("openshell" if route_is_closed else "charge-guard") and street.charged() == []
+    assert ("ran out" if route_is_closed else "only good on the day") in answer["message"]
     street.gateway.removed.clear()
-    street.run("ask", payment, "--note", "The same filter as yesterday.")
+    assert street.run("ask", payment)["status"] == "waiting"
     street.approve_what_fits()
     assert street.run("charge", payment)["total"] == "USD 64.00"
     assert street.charged() == [6400]

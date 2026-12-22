@@ -418,7 +418,7 @@ def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
             return why_blocked(home, args.payment)
         if problem.answer["error"] == "old_approval":  # given yesterday, within the owner's limits for that day
             message = "This approval was only good on the day it was given. Nothing was charged. Ask once more."
-            return {**problem.answer, "message": message, "next": ask_step(args.payment)}
+            return {**problem.answer, "message": message, "next": ask_again(args.payment)}
         if problem.answer["error"] != "no_connection":
             raise
         # Never send a charge twice: Stripe knows whether it went through.
@@ -447,10 +447,13 @@ def why_blocked(home: dict[str, str], payment: str) -> dict[str, Any]:
         return {**blocked, "message": f"The owner was asked and has not answered yet. {GO_ON}"}
     ran_out = "The approval for this charge ran out before it was used."
     unasked = "Not allowed: the owner of the card has not said yes to this charge."
-    return {**blocked, "message": ran_out if state == "approved" else unasked, "next": ask_step(payment)}
+    return {**blocked, "message": ran_out if state == "approved" else unasked, "next": ask_again(payment)}
 
 
-def ask_step(payment: str) -> str:
+def ask_again(payment: str) -> str:
+    """The step to a new request. What was asked before is used up, so it no longer counts as a yes."""
+    if payment in load_notebook()["asked"]:
+        remember("asked", payment, "")
     return f"{RUN} ask {payment}"
 
 
@@ -482,6 +485,12 @@ def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
     home = load_home()
     draft = own_payment(home, args.payment)
     payment, visit = draft["id"], str((draft.get("metadata") or {}).get("visit"))
+    if draft["status"] != "requires_confirmation":
+        raise Problem("closed", f"There is nothing to ask: this payment is {draft['status']}.")
+    chunk = load_notebook()["asked"].get(payment)
+    if chunk and decision(chunk)[0] in ("approved", "approved_loading"):  # a new request would replace the yes
+        message = "The owner has said yes to this bill already. Do not ask again."
+        return {"ok": True, "status": "approved", "payment": payment, "message": message, "next": f"{RUN} charge {payment}"}
     note = note_with(draft, visit, args.note)
     # OpenShell keeps one request per destination: a second one would push the first off the phone.
     first = still_waiting(home, payment)
