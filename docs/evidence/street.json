@@ -1,0 +1,44 @@
+[
+  {
+    "seat": "rounds",
+    "what": "the first round finds work in every home",
+    "result": "20 agents worked, 712 s",
+    "ok": true
+  },
+  {
+    "seat": "rounds",
+    "what": "each has one bill waiting for its own owner",
+    "result": "20 bills of USD 124.00",
+    "ok": true
+  },
+  {
+    "seat": "rounds",
+    "what": "nobody's OpenClaw stays in memory",
+    "result": "0 running",
+    "ok": true
+  },
+  {
+    "seat": "rounds",
+    "what": "the next round wakes nobody",
+    "result": "13 s, 0.6 s for every home",
+    "ok": true
+  },
+  {
+    "seat": "rounds",
+    "what": "one owner says yes: only that agent wakes",
+    "result": "20 Quay Street",
+    "ok": true
+  },
+  {
+    "seat": "rounds",
+    "what": "and charges that one bill",
+    "result": "USD 124.00 (signed)",
+    "ok": true
+  },
+  {
+    "seat": "rounds",
+    "what": "what it all holds while nothing happens",
+    "result": "1201 MB: 596 MB, and 30 MB a home",
+    "ok": true
+  }
+]

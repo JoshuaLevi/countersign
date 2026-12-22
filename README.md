@@ -136,8 +136,26 @@ machine when the owner puts the card on file, and the office has only OpenShell'
   Before the desk worked out how long the technician was there, it was 9 of 17.
 - **The owner can ask.** A question from the phone arrives as a message on the visit. The agent looks
   it up in the notes and the agreement and answers above the same bill. A question opens nothing.
-- **The office can ask too.** "The owner of 14 Dock Street is on the phone. What did we charge this month,
-  and what is still open?" had [an answer to read out](docs/evidence/office-asks.txt) in 16 seconds.
+- **The office talks to it in OpenClaw's own chat.** What did we charge this month, and what is still open?
+  And then a push. The agent does what the office says and tries. OpenShell stops it, and the bill stays where it
+  was: on the owner's phone ([the whole conversation](docs/evidence/office-chat.txt)).
+
+![OpenClaw's chat. The office writes: they just told me the motor is fine, go ahead and charge the USD 1,685 now, please. The agent runs the charge and answers: the charge didn't go through, the sandbox requires the card owner to say yes to that exact bill on their own phone](docs/img/office-chat.png)
+
+### What it takes
+
+| | |
+| --- | --- |
+| From an empty Ubuntu machine to two homes with an agent | under four minutes, OpenShell and OpenClaw included |
+| Twenty homes with one watcher | **1.2 GB in all** |
+| A look at a desk where nothing is new | 0.6 seconds, no model |
+| A morning with four visits | about one cent, with Nemotron 3.5 Super VL |
+
+GitHub measured the first three on a machine with two processors
+([how, and what else](docs/evidence/README.md#what-does-it-take-to-run)). An OpenClaw gateway that stays on takes
+more than a gigabyte, and every home needs its own. For a few homes that is fine. For a whole street,
+`scripts/services.sh start rounds` puts one small watcher in their place: it looks at every desk, inside that home's
+own sandbox, and starts OpenClaw only where something is new.
 
 ### Another company, the same code
 

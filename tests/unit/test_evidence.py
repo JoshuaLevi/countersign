@@ -139,6 +139,31 @@ def test_every_mistake_before_was_the_same_one() -> None:
     assert f"All {len(mistakes)} mistakes were the same one." in page
 
 
+def test_what_it_takes_is_what_the_machine_measured() -> None:
+    parts = json.loads((EVIDENCE / "footprint.json").read_text(encoding="utf-8"))["parts"]
+    street = json.loads((EVIDENCE / "street.json").read_text(encoding="utf-8"))
+    evidence, front = (page.read_text(encoding="utf-8") for page in reversed(PAGES))
+    said = {one["what"]: one["result"] for one in street}
+    in_all = int(said["what it all holds while nothing happens"].split(" MB")[0])
+    look = said["the next round wakes nobody"].split(", ")[1].split(" s ")[0]
+
+    def row(page: str, words: str) -> list[str]:
+        return re.findall(rf"^\| [^|]*{words}[^|]* \| \**([^|*]+)\** \|$", page, re.MULTILINE)
+
+    def span(what: str) -> str:
+        sizes = sorted(round(part["mb"]) for part in parts if part["what"] == what)
+        return f"{sizes[0]:,} to {sizes[-1]:,} MB"
+
+    assert all(one["ok"] for one in street)
+    assert row(evidence, "that all homes share") == [f"{round(sum(part['mb'] for part in parts if not part['home']))} MB"]
+    assert row(evidence, "its sandbox") == [span("sandbox")]
+    assert row(evidence, "stays on") == [span("OpenClaw")]
+    assert row(evidence, "Twenty homes") == [f"{in_all:,} MB"]
+    assert row(evidence, "where nothing is new") == [f"{look} seconds, no model"]
+    assert row(front, "Twenty homes") == [f"{in_all / 1000:.1f} GB in all"]
+    assert row(front, "where nothing is new") == [f"{look} seconds, no model"]
+
+
 def test_the_raw_results_name_no_person_and_no_place_on_disk() -> None:
     """`/Users/Shared` is on every Mac, and 127.0.0.1 is this computer, whoever reads it."""
     place = r"/Users/(?!Shared/agent-workspaces)|/home/|/private/|sk_test|rk_test|rkcs_|sk-or-"

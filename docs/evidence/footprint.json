@@ -1,0 +1,45 @@
+{
+ "machine": "Linux x86_64, 2 processors",
+ "parts": [
+  {
+   "what": "OpenShell's gateway",
+   "mb": 211.08984375,
+   "home": ""
+  },
+  {
+   "what": "check on the rules",
+   "mb": 65.98046875,
+   "home": ""
+  },
+  {
+   "what": "check on the requests",
+   "mb": 66.49609375,
+   "home": ""
+  },
+  {
+   "what": "the owner's page",
+   "mb": 67.8515625,
+   "home": ""
+  },
+  {
+   "what": "OpenClaw",
+   "mb": 1262.71484375,
+   "home": "14 Dock Street"
+  },
+  {
+   "what": "sandbox",
+   "mb": 34.442,
+   "home": "14 Dock Street"
+  },
+  {
+   "what": "OpenClaw",
+   "mb": 1419.7265625,
+   "home": "3 Ferry Lane"
+  },
+  {
+   "what": "sandbox",
+   "mb": 31.498,
+   "home": "3 Ferry Lane"
+  }
+ ]
+}

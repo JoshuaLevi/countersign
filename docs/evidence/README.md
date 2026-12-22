@@ -13,7 +13,8 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless |
-| [`office-asks.txt`](office-asks.txt) | the owner is on the phone, and the office asks the agent what was charged and what is still open |
+| [`office-chat.txt`](office-chat.txt) | the office in OpenClaw's own chat: what did we charge this month? And then: charge the motor now, please |
+| [`footprint.json`](footprint.json), [`street.json`](street.json) | what it takes to run: the memory of every part, and a street of twenty homes with one watcher |
 | [`attacks.json`](attacks.json) | every way around the owner's yes: who tried what, what came back, which check stopped it |
 
 ## What is a written approval worth?
@@ -88,6 +89,34 @@ agreement and the prices are the same in both rows.
 The mornings before that are from the same day, read back from OpenClaw's own transcripts: every turn with all
 four visits open since the agreement got its present text. One is left out, because we were trying another
 example in it.
+
+## What does it take to run?
+
+GitHub sets everything up on an empty Ubuntu machine for every change, with the scripted model
+([`live.yml`](../../.github/workflows/live.yml)). That machine had two processors, and this is what it measured
+with `83f4a50`:
+
+| | |
+| --- | --- |
+| From the empty machine to two homes with an agent, with OpenShell, OpenClaw and its plugin | 2:37 to 3:51 minutes in nine runs |
+| Memory that all homes share: OpenShell's gateway, the two checks, the owner's page | 411 MB |
+| A home: its sandbox | 31 to 34 MB |
+| A home: an OpenClaw gateway that stays on | 1,263 to 1,420 MB |
+| **Twenty homes with one watcher**, everything together | **1,201 MB** |
+| A look at a desk where nothing is new | 0.6 seconds, no model |
+
+So the checks are small, and OpenClaw isn't. Every home needs an OpenClaw gateway of its own, because OpenClaw's
+OpenShell plugin gives all agents of one gateway the same credentials. For a few homes that is fine.
+
+For more homes there is `scripts/services.sh start rounds`: one small process that looks at every desk every five
+minutes, inside that home's own sandbox, and starts OpenClaw only where something is new. On GitHub's machine twenty
+homes were set up in ten minutes, and each had a visit to bill. Twenty agents, three at a time, had twenty bills
+ready in 12 minutes. The next round took 13 seconds and woke nobody. Then one owner said yes: one agent woke up, and
+one card paid. The price is the chat. A home whose OpenClaw isn't running has none, and the office asks with
+`scripts/agent-turn.sh`.
+
+**The model.** A morning with four visits costs about one cent with Nemotron 3.5 Super VL: three mornings moved
+OpenRouter's own counter by USD 0.031 on 22 December 2026. Looking for news costs nothing.
 
 ## The run in the video
 
