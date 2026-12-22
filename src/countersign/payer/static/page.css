@@ -1,18 +1,25 @@
-/* Customer page. One job: let someone read a charge like a paper slip and say yes or no. */
+/* The owner's page is their front door: their own house number on a tiled wall, and
+   the bill that somebody holds out to them. One job: read it, and say yes or no. */
 
 :root {
-  --paper: #f4f1ea;
-  --slip: #fffdf8;
-  --ink: #17130f;
-  --ink-soft: #5d554b;
-  --rule: #cfc7b8;
-  --go: #0d5f38;
-  --go-ink: #ffffff;
-  --stop: #9b1c1c;
-  --stop-tint: #f7e9e6;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --gap: 1rem;
+  color-scheme: light;
+  --air: #eef3f4;
+  --tile: #dfeaec;
+  --grout: #d0dee1;
+  --paper: #ffffff;
+  --enamel: #143a80;
+  --enamel-edge: #0b2658;
+  --ink: #0f1a2b;
+  --soft: #4d5b72;
+  --rule: #d3dce3;
+  --go: #0a6a45;
+  --go-tint: #e5f1ec;
+  --stop: #b0231c;
+  --stop-tint: #fbe9e7;
+  --number: "DIN Alternate", Bahnschrift, "Roboto Condensed", sans-serif-condensed, system-ui, sans-serif;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --code: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --side: 0.875rem;
 }
 
 *,
@@ -28,200 +35,150 @@ html {
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--air);
   color: var(--ink);
-  font: 400 1rem/1.45 var(--sans);
+  font: 400 1.0625rem/1.42 var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+dl {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
 }
 
 .sheet {
   max-width: 34rem;
+  min-height: 100vh;
   margin: 0 auto;
-  padding: max(1.25rem, env(safe-area-inset-top)) 1.1rem max(2.5rem, env(safe-area-inset-bottom));
+  padding: 0 var(--side) max(2.5rem, env(safe-area-inset-bottom));
 }
 
-/* Masthead */
+/* The wall, with the plate */
 
-.masthead {
-  padding-bottom: 1rem;
-  border-bottom: 2px solid var(--ink);
+.door {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 calc(-1 * var(--side));
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.125rem 1.25rem;
+  /* The lowest row of tiles is a whole one, however long the name is. */
+  background:
+    linear-gradient(var(--grout) 2px, transparent 2px) left bottom / 2.75rem 2.75rem,
+    linear-gradient(90deg, var(--grout) 2px, transparent 2px) left bottom / 2.75rem 2.75rem,
+    var(--tile);
 }
 
-.masthead__company {
-  margin: 0;
-  font: 600 0.8rem/1.2 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.plate {
+  flex: none;
+  padding: 0 0.8rem 0.125rem;
+  border-radius: 0.75rem;
+  outline: 2.5px solid #fff;
+  outline-offset: -0.45rem;
+  background: var(--enamel);
+  box-shadow: 0 1px 0 var(--enamel-edge), 0 0.4rem 0.75rem -0.25rem rgb(15 26 43 / 45%);
+  color: #fff;
+  font: 700 4rem/4.75rem var(--number);
 }
 
-.masthead__customer {
-  margin: 0.35rem 0 0.5rem;
-  font-size: 1.55rem;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+.plate--long {
+  font-size: 2.4rem;
+  line-height: 3.25rem;
+}
+
+.plate[hidden] {
+  display: none;
+}
+
+.door__words {
+  min-width: 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.door h1 {
+  color: var(--ink);
+  font-size: 1.7rem;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
-.masthead__rule {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 0.95rem;
-}
-
-/* Signing device */
-
-.device {
-  margin: 1.5rem 0 var(--gap);
-  font-size: 0.9rem;
-}
-
-.device__line {
-  margin: 0;
-  color: var(--ink-soft);
-}
-
-.device__line strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.device__line + .setup {
-  margin-top: 0.8rem;
-}
-
-.setup button + button {
-  margin-top: 0.6rem;
-}
-
-.setup {
-  padding: 1rem;
-  border: 2px solid var(--ink);
-  background: var(--slip);
-}
-
-.setup h2 {
-  margin: 0 0 0.4rem;
-  font-size: 1.1rem;
-}
-
-.setup p {
-  margin: 0 0 0.8rem;
-  color: var(--ink-soft);
-}
-
-.field {
-  display: block;
-  margin-bottom: 0.8rem;
-}
-
-.field span {
-  display: block;
-  margin-bottom: 0.25rem;
-  font: 600 0.75rem/1.2 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.field input,
-.field textarea {
-  width: 100%;
-  padding: 0.7rem 0.75rem;
-  border: 1.5px solid var(--ink);
-  border-radius: 0;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-}
-
-.field textarea {
-  min-height: 4.5rem;
-  resize: vertical;
-}
-
-/* Notices */
+/* Words from the page itself */
 
 .notice {
-  margin: var(--gap) 0;
-  padding: 0.75rem 0.9rem;
-  border-left: 4px solid var(--ink);
-  background: var(--slip);
+  margin: 0 calc(-1 * var(--side));
+  padding: 0.8rem 1.125rem;
+  background: var(--paper);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .notice--good {
-  border-left-color: var(--go);
+  background: var(--go);
+  color: #fff;
 }
 
 .notice--bad {
-  border-left-color: var(--stop);
   background: var(--stop-tint);
+  color: var(--stop);
 }
 
 .empty {
-  margin: 2rem 0;
-  color: var(--ink-soft);
+  margin: 1.75rem 0;
+  color: var(--soft);
   text-align: center;
 }
 
-/* The charge slip */
+/* The bill */
 
 .slip {
-  position: relative;
-  margin: var(--gap) 0 1.5rem;
-  padding: 1.1rem 1rem 1rem;
-  border: 1.5px solid var(--ink);
-  background: var(--slip);
+  margin: 0 0 1.25rem;
+  padding: 1.125rem 1rem 1rem;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgb(15 26 43 / 14%), 0 0.75rem 1.5rem -1rem rgb(15 26 43 / 45%);
 }
 
-.slip::before {
-  /* torn edge of a receipt */
-  position: absolute;
-  top: -7px;
-  left: -1.5px;
-  right: -1.5px;
-  height: 7px;
-  background:
-    linear-gradient(135deg, var(--paper) 50%, transparent 50%) 0 0 / 10px 7px repeat-x,
-    linear-gradient(225deg, var(--paper) 50%, transparent 50%) 0 0 / 10px 7px repeat-x,
-    var(--ink);
-  content: "";
-}
-
-.slip__kicker {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin: 0 0 0.6rem;
-  font: 600 0.72rem/1.3 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.slip__by {
-  margin: 0 0 0.8rem;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
+.slip__when,
+.slip__by,
+.slip__card {
+  color: var(--soft);
+  font-size: 0.9375rem;
 }
 
 .slip__what {
-  margin: 0 0 0.25rem;
-  font-size: 1.05rem;
+  margin: 0.2rem 0 0.15rem;
+  font-size: 1.1875rem;
   font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-.lines {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px dashed var(--rule);
+.slip__by {
+  margin-bottom: 0.8rem;
+}
+
+.line,
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
 }
 
 .line {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.15rem 0.75rem;
-  padding: 0.6rem 0;
-  border-bottom: 1px dashed var(--rule);
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--rule);
 }
 
 .line__name {
@@ -230,135 +187,134 @@ body {
 
 .line__amount,
 .total__amount {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .total {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.75rem;
-  margin: 0.7rem 0 0.9rem;
-  padding-bottom: 0.7rem;
-  border-bottom: 2px solid var(--ink);
-  font-size: 1.05rem;
+  padding: 0.6rem 0 0;
+  border-top: 2px solid var(--ink);
   font-weight: 700;
 }
 
 .total__amount {
-  font-size: 1.6rem;
-  letter-spacing: -0.02em;
+  font-size: 2.125rem;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.35rem 0.9rem;
-  margin: 0 0 0.9rem;
-}
-
-.facts dt {
-  color: var(--ink-soft);
-  font: 600 0.72rem/1.6 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
+/* Said by the agent, asked by the owner */
 
 .talk {
-  margin: 0 0 1rem;
-}
-
-.talk__wait {
-  margin: 0;
-  padding: 0.2rem 0.75rem;
-  color: var(--ink-soft);
-  font-size: 0.88rem;
-  font-style: italic;
+  display: grid;
+  gap: 0.625rem;
+  margin-top: 1rem;
 }
 
 .claim {
-  margin: 0 0 0.6rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px dashed var(--rule);
-  color: var(--ink-soft);
-  font-size: 0.88rem;
+  max-width: 94%;
+  padding: 0.55rem 0.8rem 0.65rem;
+  border-radius: 0.25rem 0.875rem 0.875rem;
+  background: var(--air);
   overflow-wrap: anywhere;
 }
 
 .claim b {
   display: block;
-  margin-bottom: 0.15rem;
-  color: var(--ink);
-  font: 600 0.7rem/1.3 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--soft);
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 .claim--you {
-  margin-left: 2rem;
-  border-style: solid;
-  border-color: var(--ink);
-  color: var(--ink);
+  justify-self: end;
+  border-radius: 0.875rem 0.25rem 0.875rem 0.875rem;
+  background: var(--enamel);
+  color: #fff;
+}
+
+.claim--you b {
+  color: #c9d8f5;
+}
+
+.talk__wait {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+/* Why this one asks, or why it doesn't */
+
+.flag {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.flag b {
+  display: block;
+}
+
+.flag--inside b {
+  color: var(--go);
 }
 
 .route {
-  margin-top: 1rem;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
+  margin-top: 0.75rem;
+  color: var(--soft);
+  font-size: 0.875rem;
 }
 
-.route summary {
+.route summary,
+.permit__boundary summary {
   padding: 0.35rem 0;
   cursor: pointer;
 }
 
 .route p {
-  margin: 0.3rem 0 0.5rem;
+  margin: 0.25rem 0 0.4rem;
 }
 
 .route code {
   color: var(--ink);
-  font: 0.8rem/1.5 var(--mono);
+  font: 0.8rem/1.5 var(--code);
   overflow-wrap: anywhere;
 }
 
-/* Buttons */
+/* Buttons are enamel too: round corners, where paper has none */
 
 .actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
+  gap: 0.5rem;
+  margin-top: 1rem;
 }
 
 .actions > .button--sign,
 .actions > .button--quiet,
+.actions > .button--refuse:not(:has(+ .button--ask)),
 .actions > .writing {
   grid-column: 1 / -1;
 }
 
 button {
-  min-height: 3.1rem;
+  min-height: 3.25rem;
   padding: 0.7rem 1rem;
   border: 2px solid var(--ink);
-  border-radius: 0;
-  background: transparent;
+  border-radius: 0.75rem;
+  background: var(--paper);
   color: var(--ink);
-  font: 600 1rem/1.2 var(--sans);
+  font: 600 1.0625rem/1.2 var(--text);
   cursor: pointer;
   touch-action: manipulation;
 }
 
+button:active {
+  transform: scale(0.98);
+}
+
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
-  outline: 3px solid var(--go);
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--enamel);
   outline-offset: 2px;
 }
 
@@ -370,8 +326,8 @@ button[disabled] {
 .button--sign {
   border-color: var(--go);
   background: var(--go);
-  color: var(--go-ink);
-  font-size: 1.1rem;
+  color: #fff;
+  font-size: 1.1875rem;
 }
 
 .button--refuse {
@@ -380,232 +336,234 @@ button[disabled] {
 }
 
 .button--quiet {
-  min-height: 2.6rem;
   border-width: 1.5px;
   font-weight: 500;
 }
 
-.button--ask {
-  background: var(--slip);
-}
+/* Writing back, and setting up a device */
 
 .writing {
   margin-top: 0.5rem;
 }
 
-.writing button {
+.writing button,
+.setup button {
   width: 100%;
 }
 
-/* Blocked requests */
+.setup button + button {
+  margin-top: 0.5rem;
+}
+
+.field {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.field span {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.field textarea {
+  min-height: 4.75rem;
+  resize: vertical;
+}
+
+.device {
+  margin: 1.5rem 0 1rem;
+}
+
+.device__line {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.device__line strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.setup {
+  padding: 1.125rem 1rem 1rem;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgb(15 26 43 / 14%), 0 0.75rem 1.5rem -1rem rgb(15 26 43 / 45%);
+}
+
+.device__line + .setup {
+  margin-top: 0.75rem;
+}
+
+.setup h2 {
+  margin-bottom: 0.3rem;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.setup p {
+  margin-bottom: 0.9rem;
+  color: var(--soft);
+}
+
+/* Asked for too much */
 
 .blocked {
-  margin: var(--gap) 0;
-  padding: 0.85rem 0.9rem;
-  border: 1.5px solid var(--stop);
+  margin: 0 calc(-1 * var(--side)) 1.25rem;
+  padding: 0.875rem 1.125rem;
   background: var(--stop-tint);
 }
 
 .blocked h2 {
-  margin: 0 0 0.3rem;
   color: var(--stop);
-  font: 700 0.75rem/1.3 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 1.0625rem;
 }
 
 .blocked p {
-  margin: 0;
   overflow-wrap: anywhere;
 }
 
 .blocked .blocked__detail {
-  margin-top: 0.5rem;
-  color: var(--ink-soft);
-  font: 0.78rem/1.4 var(--mono);
+  margin-top: 0.4rem;
+  color: var(--soft);
+  font: 0.8rem/1.45 var(--code);
 }
 
-/* Standing permission */
+/* What goes through without asking: a request for it is a paper, once signed it is a fact */
 
-.permit {
-  margin: var(--gap) 0;
-  padding: 0.95rem 0.9rem 1rem;
-  border: 1.5px solid var(--ink);
-  background: var(--slip);
+.permit--draft h2 {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
-.permit--active {
-  border-color: var(--go);
-}
-
+.permit--active,
 .permit--over {
-  border-style: dashed;
-  color: var(--ink-soft);
+  margin: 1.75rem 0;
 }
 
-.permit__kicker {
-  margin: 0 0 0.5rem;
-  font: 700 0.72rem/1.3 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.permit--active .permit__kicker {
-  color: var(--go);
-}
-
-.permit__lead {
-  margin: 0 0 0.7rem;
-  font-size: 1.02rem;
+.permit h2,
+.history h2 {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 .permit__left {
-  margin: 0 0 0.6rem;
-  color: var(--ink-soft);
+  margin-top: 0.2rem;
 }
 
 .permit__left strong {
-  color: var(--ink);
-  font: 700 1.35rem/1.2 var(--mono);
+  color: var(--go);
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
 }
 
 .permit__terms {
-  margin: 0 0 0.8rem;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--rule);
+  margin-bottom: 0.75rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
 }
 
-.permit__terms li {
+.permit__list {
+  margin: 0.6rem 0 0.8rem;
+}
+
+.permit__list li {
   padding: 0.5rem 0;
-  border-bottom: 1px solid var(--rule);
+  border-top: 1px solid var(--rule);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.permit__note {
-  margin: 0 0 0.8rem;
-  color: var(--ink-soft);
-  font-size: 0.9rem;
-}
-
+.permit__note,
 .permit__boundary {
-  margin: 0 0 1rem;
-  font-size: 0.88rem;
-}
-
-.permit__boundary summary {
-  padding: 0.35rem 0;
-  cursor: pointer;
-  font-weight: 600;
+  margin-bottom: 0.6rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
 }
 
 .permit__boundary p {
-  margin: 0.3rem 0 0.5rem;
-  color: var(--ink-soft);
-}
-
-.permit__rules {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  margin: 0.25rem 0 0.5rem;
 }
 
 .permit__rules li {
   display: grid;
   gap: 0.1rem;
   padding: 0.4rem 0;
-  border-top: 1px dotted var(--rule);
+  border-top: 1px solid var(--rule);
+  color: var(--ink);
 }
 
 .permit__rules code,
 .permit__boundary .permit__fingerprint {
-  color: var(--ink-soft);
-  font: 0.74rem/1.35 var(--mono);
+  color: var(--soft);
+  font: 0.76rem/1.4 var(--code);
   overflow-wrap: anywhere;
-}
-
-/* On a charge slip: does the standing permission cover it */
-
-.flag {
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.75rem;
-  border-left: 4px solid var(--ink);
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
-}
-
-.flag--inside {
-  border-left-color: var(--go);
-  color: var(--ink-soft);
-}
-
-.flag b {
-  display: block;
-  margin-bottom: 0.2rem;
-  font: 700 0.7rem/1.3 var(--mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.flag--inside b {
-  color: var(--go);
 }
 
 /* What was really charged on the card */
 
 .history {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--rule);
+  margin-top: 1.75rem;
 }
 
-.history__title {
-  margin: 0 0 0.3rem;
-  font: 600 0.75rem/1.3 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.history__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.history h2 {
+  margin-bottom: 0.4rem;
 }
 
 .charge {
   display: grid;
   grid-template-columns: 3.4rem 1fr auto;
-  gap: 0.1rem 0.75rem;
+  gap: 0 0.6rem;
   padding: 0.65rem 0;
-  border-bottom: 1px solid var(--rule);
+  border-top: 1px solid var(--rule);
 }
 
 .charge__when,
 .charge__amount {
-  font: 0.88rem/1.6 var(--mono);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .charge__when {
-  color: var(--ink-soft);
+  color: var(--soft);
+}
+
+.charge__amount {
+  font-weight: 600;
 }
 
 .charge__what {
   overflow-wrap: anywhere;
 }
 
+.charge__item {
+  display: block;
+}
+
 .charge__yes {
   grid-column: 2 / -1;
   color: var(--go);
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
 }
 
 .charge--nobody {
-  margin: 0 -0.6rem;
-  padding-right: 0.6rem;
-  padding-left: 0.6rem;
+  margin: 0 calc(-1 * var(--side));
+  padding-right: var(--side);
+  padding-left: var(--side);
   background: var(--stop-tint);
 }
 
@@ -615,24 +573,24 @@ button[disabled] {
 }
 
 .colophon {
-  margin-top: 2.5rem;
-  color: var(--ink-soft);
-  font-size: 0.8rem;
-}
-
-.colophon p {
-  margin: 0;
+  margin-top: 2rem;
+  color: var(--soft);
+  font-size: 0.875rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .slip {
-    animation: arrive 180ms ease-out;
+  button {
+    transition: transform 120ms ease-out;
   }
 
-  @keyframes arrive {
+  .slip {
+    animation: hand-over 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @keyframes hand-over {
     from {
       opacity: 0;
-      transform: translateY(6px);
+      transform: translateY(-10px);
     }
   }
 }

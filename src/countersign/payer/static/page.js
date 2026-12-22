@@ -15,7 +15,7 @@ const KEY_ALGORITHM = { name: "ECDSA", namedCurve: "P-256" };
 
 const base = location.pathname.replace(/\/$/, "");
 const view = Object.fromEntries(
-  ["sheet", "company", "customer", "rule", "device", "notice", "waiting", "blocked", "colophon"].map((id) => [
+  ["sheet", "plate", "company", "customer", "card", "device", "notice", "waiting", "blocked", "colophon"].map((id) => [
     id,
     document.getElementById(id),
   ])
@@ -57,15 +57,23 @@ function parseStatement(encoded) {
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytesFromBase64Url(encoded)));
 }
 
+// Only a currency whose sign nobody else uses here; any other keeps its three letters.
+const SIGNS = { USD: "$" };
+
 function money(minor, currency) {
   const whole = Math.floor(minor / 100).toLocaleString("en-US");
-  return `${currency.toUpperCase()} ${whole}.${String(minor % 100).padStart(2, "0")}`;
+  return withSigns(`${currency.toUpperCase()} ${whole}.${String(minor % 100).padStart(2, "0")}`);
+}
+
+// Amounts in sentences that come from the server read "USD 100.00".
+function withSigns(text) {
+  return text.replace(/\b([A-Z]{3}) (?=\d)/g, (found, code) => SIGNS[code] || found);
 }
 
 function visitName(visit) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(visit) ? new Date(`${visit}T12:00:00`) : null;
   if (!date || Number.isNaN(date.getTime())) return `Visit ${visit}`;
-  return `Visit of ${date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`;
+  return `Visit on ${date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}`;
 }
 
 function notify(text, kind) {
@@ -235,10 +243,6 @@ function renderDevice(passkeyOrigins) {
 
 // --- charges waiting for a yes -------------------------------------------------
 
-function fact(list, name, value) {
-  list.append(el("dt", "", name), el("dd", "", value));
-}
-
 function chargeLines(charge) {
   const lines = el("ul", "lines");
   for (const item of charge.items) {
@@ -247,13 +251,6 @@ function chargeLines(charge) {
     lines.append(line);
   }
   return lines;
-}
-
-function chargeFacts(statement) {
-  const facts = el("dl", "facts");
-  fact(facts, "Card", statement.charge.card);
-  fact(facts, "Your yes", "allows this one charge, once");
-  return facts;
 }
 
 // For whoever wants to know exactly what is signed.
@@ -298,16 +295,15 @@ function renderCharge(entry, canSign) {
   slip.dataset.chunk = statement.chunk_id;
   slip.dataset.shown = shownContent(statement);
 
-  const kicker = el("p", "slip__kicker");
-  kicker.append(el("span", "", "Charge request"), el("span", "", visitName(charge.visit)));
   const total = el("p", "total");
   total.append(el("span", "", "Total"), el("span", "total__amount", amount));
   slip.append(
-    kicker,
+    el("p", "slip__when", visitName(charge.visit)),
     el("p", "slip__what", charge.description),
     el("p", "slip__by", "Written by the agent, from the notes of the visit."),
     chargeLines(charge),
-    total
+    total,
+    el("p", "slip__card", `One charge, on ${charge.card}.`)
   );
 
   const flag = mandateFlag(entry.mandate);
@@ -315,7 +311,8 @@ function renderCharge(entry, canSign) {
     slip.append(flag); // nothing to decide: the owner said yes to this in advance
     return slip;
   }
-  slip.append(chargeFacts(statement), talk(entry, charge.description));
+  const said = talk(entry, charge.description);
+  if (said.childElementCount) slip.append(said);
   if (flag) slip.append(flag);
   slip.append(chargeActions(charge, amount, canSign, entry.may_ask), routeDetails(statement.route));
   return slip;
@@ -438,7 +435,7 @@ function renderBlocked(items) {
       box.append(
         el("h2", "", "Blocked"),
         el("p", "", `The agent asked for more than one specific charge. Nobody can approve that: not you, not ${company}.`),
-        el("p", "blocked__detail", item.reason)
+        el("p", "blocked__detail", withSigns(item.reason))
       );
       return box;
     })
@@ -447,11 +444,30 @@ function renderBlocked(items) {
 
 // --- keeping the page up to date ---------------------------------------------------
 
+// A 1 has more air on one side than a 4. How far to move a number so that it hangs in the middle.
+function offCentre(number) {
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = getComputedStyle(view.plate).font;
+  const ink = pen.measureText(number);
+  return ink.width - ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft;
+}
+
+// A house number belongs on the plate. A customer without one just has a name.
+function showName(title) {
+  const [, number, street] = /^(\d{1,4}[A-Za-z]?) (.+)$/.exec(title) || [title, "", title];
+  view.plate.textContent = number;
+  view.plate.hidden = !number;
+  view.plate.classList.toggle("plate--long", number.length > 3);
+  view.plate.style.textIndent = `${offCentre(number)}px`;
+  view.customer.textContent = street;
+  view.customer.setAttribute("aria-label", title);
+}
+
 function render(state, force) {
   ({ company, card, devices: enrolled } = state);
   view.company.textContent = company;
-  view.customer.textContent = state.customer.title;
-  view.rule.textContent = `A charge on ${card} needs your yes. One made without it shows up below in red.`;
+  showName(state.customer.title);
+  view.card.textContent = `Your ${card}`;
   document.title = `${state.customer.title} · ${company}`;
   latest = new Map(state.waiting.map((entry) => [entry.chunk_id, entry.statement]));
   const canSign = Boolean(signingMeans(device, enrolled));
@@ -468,7 +484,8 @@ function render(state, force) {
   renderDevice(state.passkey_origins);
   renderMandate(state.mandate, canSign, company);
   view.waiting.replaceChildren(...state.waiting.map((entry) => renderCharge(entry, canSign)));
-  if (!state.waiting.length && canSign) view.waiting.append(el("p", "empty", "Nothing is waiting for your yes."));
+  const quiet = !state.waiting.length && !state.mandate.draft;
+  if (quiet && canSign) view.waiting.append(el("p", "empty", "Nothing is waiting for your yes."));
   renderBlocked(state.blocked);
 }
 

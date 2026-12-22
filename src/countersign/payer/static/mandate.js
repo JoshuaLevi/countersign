@@ -14,7 +14,7 @@ function longDate(text) {
 }
 
 function termList(items) {
-  const list = el("ul", "permit__terms");
+  const list = el("ul", "permit__list");
   for (const text of items) list.append(el("li", "", text));
   return list;
 }
@@ -42,10 +42,9 @@ function boundaryDetails(rules, fingerprint) {
 
 function renderDraft(draft, canSign, company) {
   const terms = parseStatement(draft.statement);
-  const card = el("article", "permit permit--draft");
-  card.append(
-    el("p", "permit__kicker", "Standing permission requested"),
-    el("p", "permit__lead", `${company} asks: may small charges go through without asking you each time?`),
+  const paper = el("article", "slip permit--draft");
+  paper.append(
+    el("h2", "", `${company} asks: may small charges go through without asking you each time?`),
     termList([
       `Up to ${money(terms.daily_minor, terms.currency)} a day`,
       `Up to ${money(terms.monthly_minor, terms.currency)} a month`,
@@ -64,21 +63,27 @@ function renderDraft(draft, canSign, company) {
   decline.type = "button";
   decline.addEventListener("click", () => mandateAction("/mandate/decline", "Declined. You will be asked about every charge."));
   actions.append(sign, decline);
-  card.append(actions);
-  return card;
+  paper.append(actions);
+  return paper;
 }
 
 function renderActive(active) {
-  const card = el("article", active.expired ? "permit permit--over" : "permit permit--active");
-  card.append(el("p", "permit__kicker", active.expired ? "Standing permission ended" : "Standing permission in force"));
+  const limits = withSigns(`Up to ${active.daily} a day and ${active.monthly} a month, on ${active.card}`);
+  const until = longDate(active.expires_at);
+  if (active.expired) {
+    const over = el("article", "permit permit--over");
+    over.append(el("h2", "", "Every charge needs your yes again"), el("p", "permit__terms", `${limits}: that ended on ${until}.`));
+    return over;
+  }
+  const box = el("article", "permit permit--active");
   const left = el("p", "permit__left");
-  left.append(el("strong", "", active.left), ` left of ${active.monthly} this month`);
-  card.append(left, termList([`Up to ${active.daily} a day, on ${active.card}`, `Until ${longDate(active.expires_at)}`]));
-  const withdraw = el("button", "button--quiet", "Withdraw permission");
+  left.append(el("strong", "", `${withSigns(active.left)} left`), " this month");
+  const withdraw = el("button", "button--quiet", "Ask me every time again");
   withdraw.type = "button";
   withdraw.addEventListener("click", () => mandateAction("/mandate/withdraw", "Withdrawn. Every charge needs your yes again."));
-  card.append(withdraw);
-  return card;
+  const terms = el("p", "permit__terms", `${limits}, until ${until}.`);
+  box.append(el("h2", "", "Small charges go through by themselves"), left, terms, withdraw);
+  return box;
 }
 
 function renderMandate(mandate, canSign, company) {
@@ -86,7 +91,7 @@ function renderMandate(mandate, canSign, company) {
   host.replaceChildren();
   shownMandate = "";
   if (mandate.problem) {
-    const sentence = `${mandate.problem[0].toUpperCase()}${mandate.problem.slice(1)}.`;
+    const sentence = withSigns(`${mandate.problem[0].toUpperCase()}${mandate.problem.slice(1)}.`);
     host.append(el("p", "notice notice--bad", sentence));
   }
   if (mandate.active) host.append(renderActive(mandate.active));
@@ -104,10 +109,10 @@ function mandateFlag(assessment) {
     const what = assessment.by_itself
       ? "It goes through without asking you."
       : "The gateway did not let it through by itself, so it is up to you.";
-    box.append(el("b", "", "Inside your standing permission"), what);
+    box.append(el("b", "", "Inside the limits you signed"), what);
     return box;
   }
-  box.append(el("b", "", "Why you are asked"), assessment.reasons[0]);
+  box.append(el("b", "", "Why you are asked"), `${withSigns(assessment.reasons[0])}.`);
   return box;
 }
 

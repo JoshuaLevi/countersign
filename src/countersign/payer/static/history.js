@@ -7,7 +7,7 @@
 
 const YES_WORDS = {
   signed: (line) => `You approved this · ${line.by}`,
-  standing: (line) => `Inside your standing permission · ${line.by}`,
+  standing: (line) => `Inside the limits you signed · ${line.by}`,
   nobody: () => "Nobody approved this",
 };
 
@@ -19,12 +19,13 @@ function historyLine(line) {
   const row = el("li", `charge charge--${line.yes}`);
   row.dataset.payment = line.payment_id;
   // A bill has lines from the price list. A charge made by hand has at most a description.
-  const words = line.items.join(", ") || line.description || "Charge without a description";
-  const what = el("span", "charge__what", words);
+  const words = line.items.length ? line.items : [line.description || "Charge without a description"];
+  const what = el("span", "charge__what");
+  what.append(...words.map((text) => el("span", "charge__item", text)));
   row.append(
     el("time", "charge__when", shortDate(line.at)),
     what,
-    el("span", "charge__amount", line.total),
+    el("span", "charge__amount", withSigns(line.total)),
     el("span", "charge__yes", YES_WORDS[line.yes](line))
   );
   return row;

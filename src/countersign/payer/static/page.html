@@ -4,16 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#f4f1ea">
+  <meta name="theme-color" content="#dfeaec">
   <title>Countersign</title>
   <link rel="stylesheet" href="/static/page.css">
 </head>
 <body>
   <main class="sheet" id="sheet">
-    <header class="masthead">
-      <p class="masthead__company" id="company">&nbsp;</p>
-      <h1 class="masthead__customer" id="customer">&nbsp;</h1>
-      <p class="masthead__rule" id="rule">&nbsp;</p>
+    <header class="door">
+      <span class="plate" id="plate" aria-hidden="true" hidden></span>
+      <div class="door__words">
+        <p id="company">&nbsp;</p>
+        <h1 id="customer">&nbsp;</h1>
+        <p id="card">&nbsp;</p>
+      </div>
     </header>
 
     <p class="notice" id="notice" role="status" hidden></p>
@@ -22,10 +25,10 @@
 
     <section id="blocked" aria-label="Requests that were blocked"></section>
 
-    <section id="mandate" aria-label="Standing permission"></section>
+    <section id="mandate" aria-label="What goes through without asking you"></section>
 
     <section class="history" id="history" aria-label="Charges on your card" hidden>
-      <h2 class="history__title">On your card</h2>
+      <h2>On your card</h2>
       <p class="notice notice--bad" id="history-alarm" hidden></p>
       <ol class="history__list" id="history-list"></ol>
     </section>
@@ -33,7 +36,7 @@
     <section class="device" id="device" aria-live="polite"></section>
 
     <footer class="colophon" id="colophon">
-      <p>Your approval is checked by the gateway that holds the key, not by the AI agent and not by the office.</p>
+      <p>The gateway that holds the key to your card checks every yes. The AI agent and the office can't give one.</p>
     </footer>
   </main>
   <script src="/static/passkey.js"></script>
