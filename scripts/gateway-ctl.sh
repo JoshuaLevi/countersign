@@ -13,15 +13,19 @@
 set -eu
 . "$(dirname "$0")/common.sh"
 
+# The configuration this computer's gateway reads, and the command that restarts it.
+{ read -r GATEWAY_TOML; read -r RESTART; } <<PLACE
+$(cs gateway-block where)
+PLACE
 BACKUP="$GATEWAY_TOML.bak-countersign"
 LOADED="$RUN_DIR/gateway-loaded"
+mkdir -p "$RUN_DIR" "$LOG_DIR"
 
 is_registered() { cs gateway-block check <"$GATEWAY_TOML"; }
 
 preflight() {
   # The gateway's preflight rejects files that select the Docker driver, so
   # check our block on its own under a minimal header.
-  mkdir -p "$RUN_DIR" "$LOG_DIR"
   { printf '[openshell]\nversion = 2\n\n[openshell.gateway]\n\n'; cs gateway-block only --socket "$SOCKET" </dev/null; } \
     >"$RUN_DIR/preflight.toml"
   if ! openshell-gateway config preflight --config "$RUN_DIR/preflight.toml" --config-dir "" \
@@ -38,6 +42,11 @@ replace() { # replace FILE: keeps the configuration's own permissions
 }
 
 register() {
+  if [ ! -f "$GATEWAY_TOML" ]; then # the gateway runs on its defaults, and still will with this file
+    mkdir -p "$(dirname "$GATEWAY_TOML")"
+    printf '[openshell]\nversion = 2\n\n[openshell.gateway]\n' >"$GATEWAY_TOML"
+    log "made $GATEWAY_TOML"
+  fi
   [ -f "$BACKUP" ] || { cp -p "$GATEWAY_TOML" "$BACKUP"; log "backup written to $BACKUP"; }
   preflight
   cs gateway-block add --socket "$SOCKET" <"$GATEWAY_TOML" >"$RUN_DIR/gateway.toml.new"
@@ -63,8 +72,8 @@ fingerprint() { # of what the gateway reads once, when it starts: its configurat
 }
 
 restart() {
-  log "restarting $GATEWAY_LABEL"
-  launchctl kickstart -k "$GATEWAY_LABEL"
+  log "restarting the gateway: $RESTART"
+  sh -c "$RESTART"
   fingerprint >"$LOADED"
   sleep 1 # the old process can still answer for a moment
 }

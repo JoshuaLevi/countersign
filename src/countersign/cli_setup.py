@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shlex
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ from countersign.cards import CardStore
 from countersign.cli_common import CliError, tenant_named
 from countersign.config import Settings
 from countersign.gateway import GatewayAddress
+from countersign.gateway_place import find_gateway
 from countersign.guard.certs import own_address
 from countersign.guard.setup import current, set_up
 from countersign.guard.trust import fetch_trust
@@ -139,6 +141,10 @@ def guard_endpoint(settings: Settings) -> GuardEndpoint:
 
 def cmd_gateway_block(settings: Settings, args: argparse.Namespace) -> int:
     """Print the gateway's TOML with our block added or removed (stdin to stdout)."""
+    if args.action == "where":
+        place = find_gateway(os.environ, Path.home(), sys.platform)
+        print(place.file, place.restart, sep="\n")
+        return 0
     if args.action == "check":
         return 0 if is_registered(sys.stdin.read()) else 1
     if args.action == "remove":
@@ -176,6 +182,6 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
         command.add_argument("tenant")
         command.set_defaults(handler=handler)
     block = commands.add_parser("gateway-block", help="our part of the gateway's configuration file")
-    block.add_argument("action", choices=["add", "remove", "only", "check"])
+    block.add_argument("action", choices=["add", "remove", "only", "check", "where"])
     block.add_argument("--socket", default=DEFAULT_SOCKET)
     block.set_defaults(handler=cmd_gateway_block)

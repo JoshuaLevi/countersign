@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 from countersign import wiring
@@ -13,6 +14,7 @@ from countersign.cli_common import CliError, gateway_client
 from countersign.cli_setup import DEFAULT_SOCKET, guard_endpoint
 from countersign.config import Settings
 from countersign.gateway import GatewayAddress
+from countersign.gateway_place import find_gateway
 from countersign.guard.trust import TrustError, fetch_trust, load_trust
 from countersign.preflight import (
     Check,
@@ -28,9 +30,6 @@ from countersign.preflight import (
 from countersign.provision import OpenShell
 from countersign.scope import GatewayScope
 
-GATEWAY_TOML = Path.home() / ".local" / "state" / "openshell" / "manual" / "gateway.toml"
-GATEWAY_TOML_VARIABLE = "OPENSHELL_GATEWAY_TOML"
-
 
 def _trust_check(settings: Settings) -> Check:
     name = f"{settings.guard.name} answers to this gateway only"
@@ -42,7 +41,7 @@ def _trust_check(settings: Settings) -> Check:
 
 
 def cmd_preflight(settings: Settings, args: argparse.Namespace) -> int:
-    toml = args.gateway_toml or Path(os.environ.get(GATEWAY_TOML_VARIABLE) or GATEWAY_TOML)
+    toml = args.gateway_toml or find_gateway(os.environ, Path.home(), sys.platform).file
     try:
         text = toml.read_text(encoding="utf-8")
     except OSError as exc:

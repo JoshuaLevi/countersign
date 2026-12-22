@@ -12,8 +12,6 @@ RUN_DIR="$ROOT/run"
 LOG_DIR="$ROOT/logs"
 RUNS_DIR="$ROOT/runs"
 SOCKET="$RUN_DIR/interceptor.sock"
-GATEWAY_TOML="${OPENSHELL_GATEWAY_TOML:-$HOME/.local/state/openshell/manual/gateway.toml}"
-GATEWAY_LABEL="${OPENSHELL_GATEWAY_LABEL:-gui/$(id -u)/ai.openshell.gateway.manual}"
 
 log() { printf '%s: %s\n' "$(basename "$0" .sh)" "$*" >&2; }
 

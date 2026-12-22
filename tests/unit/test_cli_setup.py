@@ -128,6 +128,15 @@ def test_the_gateway_block_is_added_once_and_removed_cleanly(
     assert only in once and "compute_driver" not in only
 
 
+def test_the_scripts_ask_where_the_gateway_is(
+    config: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("OPENSHELL_GATEWAY_TOML", "/srv/gateway.toml")
+    monkeypatch.setenv("OPENSHELL_GATEWAY_RESTART", "service gateway restart")
+    assert run(config, "gateway-block", "where") == 0
+    assert capsys.readouterr().out == "/srv/gateway.toml\nservice gateway restart\n"
+
+
 def test_show_prints_what_the_scripts_need_and_no_key(
     config: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
