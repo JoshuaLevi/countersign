@@ -12,6 +12,9 @@
 //   setup-passkey=DIGITS   set this device up with a passkey (the URL must be a set-up link)
 //   setup-browser-key=DIGITS  set it up with a key kept in the browser instead
 //   setup-fails=DIGITS     try it with these digits; it must NOT go through
+//   invite=CODE            open another set-up link where the page already is
+//   buttons | notice       print the buttons that can be pressed now, or what the page says about the last thing done
+//   takes=SECONDS          the owner takes this long to show a face when a passkey is made
 //   wait-charge[=SECONDS]  wait until a charge is waiting for a yes
 //   approve                press "Approve ..." on the first charge; it must be accepted
 //   approve-fails          press it; it must NOT go through
@@ -262,6 +265,16 @@ async function saveAuthenticator(cdp, authenticatorId, storeFile) {
   chmodSync(storeFile, 0o600);
 }
 
+// The virtual device answers at once. A person first has to look at the phone.
+const slowOwner = (ms) => `(() => {
+  const ask = navigator.credentials.create.bind(navigator.credentials);
+  navigator.credentials.create = async (request) => {
+    const made = await ask(request);
+    await new Promise((done) => setTimeout(done, ${ms}));
+    return made;
+  };
+})()`;
+
 // --- actions ------------------------------------------------------------------------------
 
 async function perform(cdp, action, context) {
@@ -275,6 +288,17 @@ async function perform(cdp, action, context) {
       return setUp(cdp, "browser key", context.label, value);
     case "setup-fails":
       return setUp(cdp, "passkey", context.label, value, expectBad);
+    case "invite":
+      await evaluate(cdp, `location.hash = ${quote(`invite=${value}`)}`);
+      await waitFor(cdp, present("form.setup"), "the set-up form");
+      return "the set-up form is there";
+    case "buttons":
+      return evaluate(cdp, `[...document.querySelectorAll("button:enabled")].map((button) => button.textContent).join(" | ")`);
+    case "notice":
+      return evaluate(cdp, `document.getElementById("notice").textContent`);
+    case "takes":
+      await evaluate(cdp, slowOwner(Number(value) * 1000));
+      return `the owner needs ${Number(value)} seconds to show a face`;
     case "wait-charge":
       await waitFor(cdp, present("#waiting .slip"), "a charge", Number(value) || CHARGE_WAIT_SECONDS);
       return evaluate(cdp, `document.querySelector("#waiting .slip .total__amount").textContent`);

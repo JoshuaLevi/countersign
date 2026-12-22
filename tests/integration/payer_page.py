@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -28,12 +29,13 @@ from .serving import serving
 class Page(Office):
     base = ""
 
-    def __init__(self, state: Path) -> None:
-        super().__init__(state)
+    def __init__(self, state: Path, **overrides: Any) -> None:
+        super().__init__(state, **overrides)
         self.links = LinkStore(state / "links.json")
         self.token = self.links.page_token(TENANT_A.name)
         self.closed: list[tuple[str, str]] = []
         self.delivered: list[tuple[str, str]] = []
+        self.visits: list[tuple[str, float]] = []  # what the browser asked for, and when it got its answer
         self.page = CustomerPage(
             settings=self.settings,
             links=self.links,
@@ -48,6 +50,9 @@ class Page(Office):
             ),
             close_route=lambda tenant, approved: self.closed.append((tenant.name, approved.payment_id)),
         )
+
+    def visited(self, line: Mapping[str, Any]) -> None:
+        self.visits.append((line["path"].rpartition("/")[2], time.monotonic()))
 
     def call(
         self, path: str, body: Any = None, token: str = "", origin: str = ""
@@ -95,8 +100,9 @@ def as_sent(envelope: Envelope) -> dict[str, str]:
 
 
 @contextmanager
-def running(state: Path) -> Iterator[Page]:
-    page = Page(state)
-    with serving(make_server(("127.0.0.1", 0), page.page.router(), max_body_bytes=65536)) as url:
+def running(state: Path, port: int = 0, **overrides: Any) -> Iterator[Page]:
+    page = Page(state, **overrides)
+    server = make_server(("127.0.0.1", port), page.page.router(), max_body_bytes=65536, access_log=page.visited)
+    with serving(server) as url:
         page.base = url
         yield page

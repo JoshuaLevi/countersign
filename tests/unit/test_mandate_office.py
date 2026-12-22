@@ -38,8 +38,8 @@ TERMS = {"daily_minor": 10_000, "monthly_minor": 25_000, "days": 30}
 
 
 class Office(Desk):
-    def __init__(self, state: Path) -> None:
-        super().__init__(state)
+    def __init__(self, state: Path, **overrides: Any) -> None:
+        super().__init__(state, **overrides)
         self.office = MandateOffice(
             gate=self.gate, drafts=self.drafts, gateway=self.gateway, pending=self.service.pending,
             sandboxes_of=self.sandboxes_of, ledger=Ledger(self.ledger_path), new_id=self._new_id,

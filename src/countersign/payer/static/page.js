@@ -170,6 +170,7 @@ async function setUpPasskey(label, digits) {
   madeHere = madeHere || (await createPasskey(company, customer));
   const passkey = { credential_id: madeHere.credentialId, origin: location.origin };
   await api("/enroll", { jwk: madeHere.jwk, label, invite: inviteCode(), digits, passkey });
+  madeHere = null; // on file now; the next set-up link asks the device again
 }
 
 // --- setting up ---------------------------------------------------------------
@@ -216,7 +217,6 @@ function setUpForm(passkeys) {
   const [label, labelField] = inputField("Name for this device", { name: "label", maxLength: 60, value: guessLabel() });
   form.append(digitsField, help, labelField);
   form.append(submitButton("button--sign", "Turn on approvals", passkeys ? "passkey" : "browser key"));
-  if (passkeys) form.append(submitButton("button--quiet", "Use a key kept in this browser instead", "browser key"));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (form.reportValidity()) setUp(form, label.value.trim(), digits.value, event.submitter);
@@ -224,19 +224,32 @@ function setUpForm(passkeys) {
   return form;
 }
 
+// This key never asks for a face, so nobody is offered it before their device failed to make a passkey.
+function offerBrowserKey(form) {
+  if (form.querySelector('[data-means="browser key"]')) return;
+  form.append(submitButton("button--quiet", "Use a key kept in this browser instead", "browser key"));
+}
+
 async function setUp(form, label, digits, pressed) {
-  const buttons = form.querySelectorAll("button");
-  buttons.forEach((button) => (button.disabled = true));
+  if (busy) return;
+  busy = true;
+  const passkey = Boolean(pressed) && pressed.dataset.means === "passkey";
+  form.querySelectorAll("button").forEach((button) => (button.disabled = true));
   try {
-    if (pressed && pressed.dataset.means === "passkey") await setUpPasskey(label, digits);
+    if (passkey) await setUpPasskey(label, digits);
     else await setUpBrowserKey(label, digits);
     history.replaceState(null, "", location.pathname);
     notify(`Approvals are on. ${card} now waits for your yes.`, "good");
-    await refresh(true);
   } catch (error) {
+    // Keep the form, with what was typed, so it can be sent again.
     notify(`Set-up failed: ${error.message}`, "bad");
-    buttons.forEach((button) => (button.disabled = false));
+    if (passkey && !madeHere) offerBrowserKey(form);
+    form.querySelectorAll("button").forEach((button) => (button.disabled = false));
+    return;
+  } finally {
+    busy = false;
   }
+  await refresh(true);
 }
 
 function renderDevice(passkeyOrigins) {
@@ -533,5 +546,8 @@ async function loop() {
 }
 
 // A set-up link that is opened where this page already is only changes the part after the "#".
-window.addEventListener("hashchange", () => refresh(true));
+window.addEventListener("hashchange", () => {
+  notify("");
+  refresh(true);
+});
 loop();
