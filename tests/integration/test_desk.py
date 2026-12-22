@@ -76,6 +76,19 @@ def test_a_remark_for_the_office_may_be_longer_than_a_note_for_the_owner(street:
     assert "x" * 900 in Path(street.workspace / street.run("report", "--note", "x" * 900)["file"]).read_text()
 
 
+def test_an_amount_that_the_shell_ate_never_reaches_the_owner(street: Street) -> None:
+    """In double quotes a shell reads "$385" as the variable $3 followed by 85."""
+    eaten = street.run("draft", "2026-12-18", "--line", "IGN-KIT:1", "--why", "New igniter kit for 85.")
+    assert eaten["error"] == "amount_lost" and not street.double.intents
+    payment = street.run(*HEATER)["payment"]
+    eaten = street.run("ask", payment, "--note", "2 hours of labor are billed at 00/hour. Total: 85.")
+    assert eaten["error"] == "amount_lost" and "USD 385.00" in eaten["message"] and "single quotes" in eaten["message"]
+    assert not street.gateway.items
+    for fine in ("Total $385, of which $200 is labor.", "It is USD 385.00; 85 bulbs were fine.",
+                 "2.5 hours on Dec 18, the first 30 minutes are included."):  # fmt: skip
+        assert street.run("ask", payment, "--note", fine)["status"] == "waiting"
+
+
 def test_the_owner_says_yes_and_the_card_is_charged_once(street: Street) -> None:
     payment = asked(street)
     assert street.run("wait", payment, "--timeout", "1")["status"] == "waiting"

@@ -13,10 +13,11 @@ object. Read `ok` and follow `next`.
 3. For each visit that is still `open`, one of these:
    - `python3 desk.py no-charge 2026-12-10 --why 'one plain sentence'`
    - `python3 desk.py draft 2026-12-17 --line CART-75:1 --line LABOR:0.5 --why 'what broke, what was done, what the plan covers'`
-     A draft charges nothing. The answer has a `payment` id.
+     A draft charges nothing. The answer has a `payment` id. The owner reads your sentence on a phone:
+     keep it short, and leave the amounts out, because the bill shows them.
 4. `python3 desk.py charge pi_...` charges the card.
 
-Keep the single quotes: inside double quotes the shell swallows an amount such as $64.
+Keep the single quotes, and write an amount as USD 64.00. In double quotes the shell eats part of $64.
 
 ## When the charge is blocked
 

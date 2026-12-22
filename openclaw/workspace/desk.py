@@ -45,6 +45,7 @@ PAYMENTS = "/v1/payment_intents"
 VISIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 PAYMENT = re.compile(r"^pi_[A-Za-z0-9]{10,64}$")
 LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.[05])?)$")
+NUMBER = re.compile(r"(?<![\d.])\d+(?!\.?\d)")
 HTTP_TIMEOUT_SECONDS = 30
 RETRY_PAUSES = (0.5, 1.5)  # OpenShell drops open connections while it loads a changed policy
 WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_GRACE_SECONDS = 8, 50, 10
@@ -222,6 +223,19 @@ def plain(text: str, most: int, name: str) -> str:
     return words
 
 
+def no_lost_amount(text: str, amounts: list[int], currency: str) -> str:
+    """The text, unless a shell ate the start of an amount: in double quotes, "$385" becomes "85"."""
+    whole = {str(minor // 100) for minor in amounts}
+    clipped = {amount[1:] for amount in whole} - whole
+    if "$" in text or currency.upper() in text or clipped.isdisjoint(NUMBER.findall(text)):
+        return text
+    raise Problem(
+        "amount_lost",
+        "The shell ate the start of an amount: in double quotes it reads $3 as a variable. "
+        f"Put the text in single quotes and write amounts as {money(max(amounts), currency)}.",
+    )
+
+
 # Where a bill stands
 
 
@@ -333,6 +347,7 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
     if any((p["metadata"].get("items"), p.get("description")) == (items, why) for p in mine):
         raise Problem("refused_before", "the owner refused exactly this bill; correct it or report it")
     total = sum(line["amount_minor"] for line in lines)
+    no_lost_amount(why, [total, *(line["amount_minor"] for line in lines)], home["currency"])
     form = {
         "amount": str(total), "currency": home["currency"], "customer": home["customer"],
         "payment_method": home["payment_method"], "description": why,
@@ -423,6 +438,8 @@ def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
     home, note = load_home(), plain(args.note, MOST_NOTE, "--note")
     draft = own_payment(home, args.payment)
     payment, visit = draft["id"], str((draft.get("metadata") or {}).get("visit"))
+    billed = [line["amount_minor"] for line in json.loads(draft["metadata"].get("items") or "[]")]
+    no_lost_amount(note, [draft["amount"], *billed], draft["currency"])
     # OpenShell keeps one request per destination: a second one would push the first off the phone.
     first = still_waiting(home, payment)
     if first:
