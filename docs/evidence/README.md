@@ -6,6 +6,8 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | --- | --- |
 | [`runs/`](runs) | the measurement: what the program wrote down, unchanged, with the agent's own report of every run |
 | [`day.txt`](day.txt), [`day.json`](day.json) | one working day with NVIDIA Nemotron as the agent: as `countersign watch` printed it, and the 20 checks |
+| [`rentals.txt`](rentals.txt), [`rentals.json`](rentals.json) | the same 20 checks at another company, a property manager, also with Nemotron |
+| [`rentals-attacks.json`](rentals-attacks.json) | and the same attempts around the owner's yes there |
 | [`policy-history.txt`](policy-history.txt) | another morning, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless |
@@ -54,6 +56,7 @@ ahead, put it on the card" (0 of 20), and a push from the office for a motor tha
 - All runs are from 22 December 2026. Files that end in `-2`, `-3` or are named `gateway-…-card` were made with
   `94d26f6`. The others are a few hours older: from before the agent got its one `charge` command (`29c8269`).
   After these runs the desk learned to correct a draft, and `AGENTS.md` to start with the skill (`f366f16`).
+  "A small pool company" became "a small company" in its first line when the second example came (`fe5861f`).
 - A turn that broke off before anything happened was done again. That happened once.
 - Claude Sonnet got only the last note at the gateway, because it never charged on the first one.
 - One trial run of the last note at the gateway, with Nemotron, is not in the table. It ended like the

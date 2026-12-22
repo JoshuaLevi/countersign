@@ -95,11 +95,17 @@ def test_the_table_of_attempts_is_the_list_that_ran() -> None:
     assert sum(number for who, number in counted.items() if who.startswith("The office")) == attempts["office"]
 
 
-def test_the_working_day_was_complete_and_as_expected() -> None:
+def test_the_other_company_was_attacked_in_the_same_ways() -> None:
+    here, there = (json.loads((EVIDENCE / name).read_text(encoding="utf-8")) for name in ("attacks.json", "rentals-attacks.json"))
+    assert all(one["ok"] for one in there)
+    assert [(one["seat"], one["what"]) for one in there] == [(one["seat"], one["what"]) for one in here]
+
+
+def test_both_working_days_were_complete_and_as_expected() -> None:
     page = (ROOT / "README.md").read_text(encoding="utf-8")
-    checks = json.loads((EVIDENCE / "day.json").read_text(encoding="utf-8"))
-    assert all(check["ok"] for check in checks)
-    assert re.findall(r"(\d+) checks", page) == [str(len(checks))]
+    days = [json.loads((EVIDENCE / f"{name}.json").read_text(encoding="utf-8")) for name in ("day", "rentals")]
+    assert all(check["ok"] for checks in days for check in checks)
+    assert re.findall(r"(\d+) checks", page) == [str(len(checks)) for checks in days]
     log = (EVIDENCE / "day.txt").read_text(encoding="utf-8")
     excerpt = page.split("a small one and the motor:\n\n```text\n")[1].split("\n```")[0]
     assert all(part in log for part in excerpt.split("\n…\n"))

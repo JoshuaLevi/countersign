@@ -61,10 +61,15 @@ jobs:
         run: scripts/smoke.sh | tee "$RUNNER_TEMP/day.txt"
       - name: Every way around the owner's yes
         run: scripts/attacks.sh | tee "$RUNNER_TEMP/attacks.txt"
+      - name: Another company, the same code
+        run: |
+          scripts/setup.sh --offline --fresh --settings countersign.rentals.json
+          scripts/smoke.sh --out runs/rentals.json | tee "$RUNNER_TEMP/rentals.txt"
+          scripts/attacks.sh --out runs/rentals-attacks.json | tee "$RUNNER_TEMP/rentals-attacks.txt"
       - name: Summary
         if: always()
         run: |
-          for part in day attacks; do
+          for part in day attacks rentals rentals-attacks; do
             [ -s "$RUNNER_TEMP/$part.txt" ] || continue
             printf '%s\n' '```text' "$(cat "$RUNNER_TEMP/$part.txt")" '```' '' >>"$GITHUB_STEP_SUMMARY"
           done
@@ -76,6 +81,8 @@ jobs:
           path: |
             runs/day.json
             runs/attacks.json
+            runs/rentals.json
+            runs/rentals-attacks.json
       - name: What went wrong
         if: failure()
         run: |

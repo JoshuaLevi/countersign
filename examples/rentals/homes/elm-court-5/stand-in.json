@@ -1,0 +1,10 @@
+{
+  "home": "5 Elm Court",
+  "visits": {
+    "2026-12-15": { "no_charge": "Cleaning after a renter leaves is paid from the deposit, not by you." },
+    "2026-12-18": {
+      "lines": ["LOCK:1", "LABOR:0.5"],
+      "why": "Your renter moved out, so Sam put a new lock with 4 keys on the front door before the next one moves in."
+    }
+  }
+}

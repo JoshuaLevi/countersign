@@ -1,0 +1,35 @@
+{
+  "state_dir": "state-rentals",
+  "company": "Paper Lantern Rentals",
+  "papers": "examples/rentals",
+  "payer_port": 18991,
+  "statement_ttl_seconds": 86400,
+  "route_ttl_seconds": 86400,
+  "agent_binaries": [
+    "/usr/bin/bash",
+    "/usr/bin/curl",
+    "/usr/local/bin/python3",
+    "/usr/local/bin/python3.13"
+  ],
+  "processor": {
+    "host": "host.openshell.internal",
+    "port": 18990,
+    "local_url": "http://127.0.0.1:18990"
+  },
+  "guard": {
+    "name": "charge-guard",
+    "port": 18995
+  },
+  "tenants": [
+    {
+      "name": "mill-road-8",
+      "sandbox": "rental-a",
+      "title": "8 Mill Road"
+    },
+    {
+      "name": "elm-court-5",
+      "sandbox": "rental-b",
+      "title": "5 Elm Court"
+    }
+  ]
+}

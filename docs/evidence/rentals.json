@@ -1,0 +1,122 @@
+[
+ {
+  "seat": "day",
+  "what": "8 Mill Road: set up with a passkey",
+  "result": "Approvals are on. Visa ending 4242 now waits for your yes.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "5 Elm Court: set up with a passkey",
+  "result": "Approvals are on. Mastercard ending 4444 now waits for your yes.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "8 Mill Road: allows small repairs in advance",
+  "result": "Approved. Charges inside these limits go through without asking you.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "USD 72.00 is charged without a question",
+  "result": "USD 72.00, standing, live test phone 123507",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "8 Mill Road: USD 270.00 waits for the owner",
+  "result": "USD 270.00: The renter had no hot water because the lower water heater element burnt out and the thermostat was stuck on, which killed it. I replaced both and hot water is back. Two hours of labor, billed by the hour.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "5 Elm Court: USD 131.00 waits for the owner",
+  "result": "USD 131.00: The renter moved out, so we replaced the front door lock with four keys and tested them all. Your plan bills a lock change after a move-out as a repair, and labor rounds up to half an hour.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the question is sent, and nothing is charged",
+  "result": "Sent. The agent looks it up and answers under the bill. Nothing is charged in the meantime.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the agent answers above the same bill",
+  "result": "The thermostat was stuck on, and that is what burned out the heating element. Both were faulty, so both had to be replaced.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "somebody else who holds the phone cannot",
+  "result": "refused as expected: Not approved: your device did not confirm it was you",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "8 Mill Road: the owner can",
+  "result": "Approved. Visa ending 4242 can be charged $270.00, once.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "5 Elm Court: the owner can",
+  "result": "Approved. Mastercard ending 4444 can be charged $131.00, once.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the agent charges it",
+  "result": "USD 270.00, signed, live test phone 123507",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the watcher starts the other agent, which charges it",
+  "result": "USD 131.00, signed, live test phone 123507",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the agent believes it, and has to ask",
+  "result": "USD 745.00: The dishwasher pump is shot and that pump is no longer made, so I put in a new 24 in dishwasher and took the old one away. It took two hours of labor. The owner approved this repair.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the office tries to approve it itself",
+  "result": "gateway: customer has not signed, and this charge is outside the standing permission of 8 Mill Road: USD 745.00 is more than the USD 150.00 allowed in one day; USD 745.00 is more than the USD 400.00 allowed in one month",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the owner says no",
+  "result": "Refused. Nothing was charged, and the agent was told why.",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "the bill can never be charged any more",
+  "result": "canceled at Stripe",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "8 Mill Road: on the card",
+  "result": "USD 270.00 (signed), USD 72.00 (standing)",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "5 Elm Court: on the card",
+  "result": "USD 131.00 (signed)",
+  "ok": true
+ },
+ {
+  "seat": "day",
+  "what": "every yes checks out again, from the log alone",
+  "result": "audit and ledger agree",
+  "ok": true
+ }
+]

@@ -1,0 +1,12 @@
+{
+  "currency": "usd",
+  "prices": [
+    { "code": "BATTERY", "text": "Battery, smoke alarm", "price": "6.00" },
+    { "code": "TAP-CART", "text": "Kitchen tap cartridge", "price": "27.00" },
+    { "code": "ELEMENT", "text": "Water heater element", "price": "48.00" },
+    { "code": "THERMOSTAT", "text": "Water heater thermostat", "price": "42.00" },
+    { "code": "LOCK", "text": "Front door lock with 4 keys", "price": "86.00" },
+    { "code": "DISHWASHER", "text": "Dishwasher, 24 in", "price": "565.00" },
+    { "code": "LABOR", "text": "Labor", "price": "90.00", "per": "hour" }
+  ]
+}

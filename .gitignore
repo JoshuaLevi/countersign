@@ -4,6 +4,7 @@
 !.env.example
 /state/
 /state-offline/
+/state-rentals/
 /run/
 /runs/
 /logs/

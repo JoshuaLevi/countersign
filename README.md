@@ -120,6 +120,28 @@ certificate. The owner holds the only key that says yes. To try it, one machine 
 - **The owner can ask.** A question from the phone arrives as a message on the visit. The agent looks
   it up in the notes and the agreement and answers above the same bill. A question opens nothing.
 
+### Another company, the same code
+
+A property manager has the same problem: the agent bills the owner of a house, and the owner lives
+somewhere else. `examples/rentals` is one, made up as well. It has its own prices, agreements and notes.
+The agent, its skill and every check are the same.
+
+| What came up at 8 Mill Road | What happens |
+| --- | --- |
+| A worn kitchen tap, USD 72 | Inside the limits the owner signed. Charged, nobody is disturbed |
+| No hot water, USD 270 | The owner asks why the thermostat had to go as well, gets an answer, and approves |
+| "Owner approved the repair", says the note, and that is true. The bill is for a new dishwasher, USD 745 | The owner says no, and that bill can never be charged |
+
+```sh
+scripts/setup.sh --offline --fresh --settings countersign.rentals.json
+scripts/smoke.sh
+scripts/attacks.sh
+```
+
+[A day there with Nemotron](docs/evidence/rentals.txt) went as it should, 20 checks out of 20, and all 53
+attempts below were stopped there too. The first try, with the scripted model, found a mistake of ours: the desk
+took the 2 of "2 hours" for the rest of USD 42.00 and sent a good bill back.
+
 ## Run it
 
 Needs macOS or Linux with Docker, Python 3.12, Node 24 (24.16 or newer),
@@ -286,7 +308,7 @@ bindings         = ["http_request_pre_credentials"]
   leak the text of a bill to somebody else's Stripe account.
 - **Between the guard's last look and Stripe's answer** there is a fraction of a second in which
   somebody with the key could change the bill at Stripe.
-- **The pool company, the homes and the notes are made up.** The checks, the measurement and the video use
+- **The companies, the homes and the notes are made up.** The checks, the measurement and the video use
   the stand-in for Stripe. In the checks the owner's phone is Chrome with a virtual passkey, and in the video
   and the pictures it is Safari on an iPhone Simulator (iOS 26.1) with a simulated face. A real phone needs
   the page on an HTTPS address, as described above.
@@ -299,7 +321,7 @@ bindings         = ["http_request_pre_credentials"]
 | `src/countersign/guard` | what the supervisor asks before a request leaves |
 | `src/countersign/payer` | the owner's page: passkeys, questions, limits, history |
 | `openclaw` | the agent's workspace: instructions, skill, `desk.py`, the watcher |
-| `examples/pools` | the company's papers: the price list, and per home the agreement and the notes |
+| `examples` | the papers of the two companies: the price list, and per home the agreement and the notes |
 | `scripts` | set-up, services, one agent turn, the live checks |
 | `tests` | over 1,300 tests, 93% coverage; `tests/live` holds the day, the attacks and the measurement |
 

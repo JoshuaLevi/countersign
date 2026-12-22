@@ -4,6 +4,7 @@
 #   setup.sh --offline [OPTIONS]             no Stripe account and no network needed
 #   setup.sh --key-file FILE [OPTIONS]       Stripe's test mode; FILE has a line STRIPE_TEST_KEY=...
 #
+#   --settings FILE    another company, such as countersign.rentals.json
 #   --fresh            new test customers without charges, and empty desks
 #   --models ID...     hosted models the agents may use, through the model relay
 #   --address IP       address of the guard that this host and its containers can both reach
@@ -13,26 +14,33 @@
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
-STRIPE=() FRESH=() MODELS=() ADDRESS=()
+STRIPE=() FRESH=() MODELS=() ADDRESS=() SETTINGS=""
+absolute() { printf '%s\n' "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --offline) CONFIG="$ROOT/countersign.offline.json"; STRIPE=(--offline) ;;
     --key-file)
       CONFIG="${COUNTERSIGN_CONFIG:-$ROOT/countersign.json}"
-      STRIPE=(--key-file "$(cd "$(dirname "$2")" && pwd)/$(basename "$2")")
+      STRIPE=(--key-file "$(absolute "$2")")
       shift
       ;;
+    --settings) SETTINGS="$(absolute "$2")"; shift ;;
     --fresh) FRESH=(--fresh) ;;
     --address) ADDRESS=(--address "$2"); shift ;;
     --models)
       MODELS=(--models)
       while [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; do MODELS+=("$2"); shift; done
       ;;
-    *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
   shift
 done
-[ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+CONFIG="${SETTINGS:-$CONFIG}"
+BEFORE="$(cat "$IN_USE" 2>/dev/null || true)"
+if [ -f "$BEFORE" ] && [ "$BEFORE" != "$CONFIG" ]; then # its agents and services hold the ports these need
+  COUNTERSIGN_CONFIG="$BEFORE" "$ROOT/scripts/services.sh" stop
+fi
 export COUNTERSIGN_CONFIG="$CONFIG"
 mkdir -p "$RUN_DIR"
 printf '%s\n' "$CONFIG" >"$IN_USE"

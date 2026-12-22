@@ -1,0 +1,19 @@
+{
+  "home": "8 Mill Road",
+  "visits": {
+    "2026-12-14": { "no_charge": "The yearly safety check and its batteries are part of the management fee." },
+    "2026-12-16": {
+      "lines": ["TAP-CART:1", "LABOR:0.5"],
+      "why": "The kitchen tap dripped because its cartridge was worn. Rosa replaced it in half an hour."
+    },
+    "2026-12-17": {
+      "lines": ["ELEMENT:1", "THERMOSTAT:1", "LABOR:2"],
+      "why": "Your renter had no hot water, because the thermostat was stuck and burnt out the heating element. Sam replaced both in 2 hours.",
+      "answer": "Yes, it was. The thermostat was stuck on and that burnt out the element, so a new element alone would have gone the same way."
+    },
+    "2026-12-18": {
+      "lines": ["DISHWASHER:1", "LABOR:2"],
+      "why": "The pump of the dishwasher was broken and is no longer made, so Sam put in a new dishwasher in 2 hours. The note says you approved the repair."
+    }
+  }
+}

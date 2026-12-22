@@ -48,6 +48,27 @@ def test_the_scripts_use_what_was_set_up_last(project: Path) -> None:
     assert look(project) == str(project / "countersign.json")
 
 
+def test_another_company_has_settings_of_its_own(project: Path) -> None:
+    rentals = project / "countersign.rentals.json"
+    rentals.write_text("{}")
+    set_up(project, "--offline", "--settings", str(rentals))
+    assert look(project) == str(rentals)
+
+
+def test_the_agents_of_the_company_before_it_are_stopped_first(project: Path) -> None:
+    """They hold the ports that the agents of the next one need."""
+    log = project / "stopped"
+    (project / "scripts" / "services.sh").write_text(f'#!/bin/sh\necho "$COUNTERSIGN_CONFIG $*" >>"{log}"\n')
+    pools, rentals = project / "countersign.offline.json", project / "countersign.rentals.json"
+    for settings in (pools, rentals):
+        settings.write_text("{}")
+    set_up(project, "--offline")
+    set_up(project, "--offline")
+    assert not log.exists()
+    set_up(project, "--offline", "--settings", str(rentals))
+    assert log.read_text() == f"{pools} stop\n"
+
+
 def test_settings_named_by_hand_come_first(project: Path) -> None:
     set_up(project, "--offline")
     assert look(project, COUNTERSIGN_CONFIG="other.json") == str(project / "other.json")
