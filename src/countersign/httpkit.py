@@ -1,7 +1,7 @@
 """A very small JSON-over-HTTP layer on the standard library.
 
-Used by the mock supplier and the payer page so the project runs without a web
-framework. Every JSON response uses one envelope: ``{ok, data, error}``.
+Used by the payer page and the offline stand-in for Stripe, so the project runs
+without a web framework. Every JSON response uses one envelope: ``{ok, data, error}``.
 """
 
 from __future__ import annotations
@@ -105,6 +105,8 @@ def _handle(router: Router, request: Request) -> Response:
     try:
         return router.dispatch(request)
     except HttpError as exc:
+        if exc.status >= 500 and exc.__cause__ is not None:  # the visitor gets plain words, the log the reason
+            print(f"{exc.code}: {exc.__cause__}", file=sys.stderr, flush=True)
         return failure(exc.status, exc.code, exc.message)
     except Exception:  # noqa: BLE001 - last line of defence; details stay server-side
         traceback.print_exc(file=sys.stderr)

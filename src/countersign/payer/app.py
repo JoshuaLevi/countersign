@@ -44,6 +44,7 @@ CHUNK_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 MAX_LABEL = 60
 MAX_REASON = 300
 MAX_QUESTION = 300
+CARD_UNAVAILABLE = "the charges on this card cannot be read right now; this page keeps trying"
 SECURITY_HEADERS = (
     (
         "Content-Security-Policy",
@@ -155,7 +156,7 @@ class CustomerPage:
             except StorageError as exc:
                 raise HttpError(503, "storage_unavailable", "records are unreadable") from exc
             except (HistoryError, Refused) as exc:
-                raise HttpError(503, "card_unavailable", f"the card cannot be read now: {exc}") from exc
+                raise HttpError(503, "card_unavailable", CARD_UNAVAILABLE) from exc
 
         return wrapped
 

@@ -68,6 +68,8 @@ class Street(Desk):
         self.refused: list[str] = []
         self.sent: list[tuple[str, str]] = []
         self.loses: list[str] = []  # methods whose next answer never reaches the sandbox
+        self.too_busy = 0  # how many of the next requests Stripe turns away for coming too fast
+        self.guard_restarts = 0  # how many of the next requests find no guard, so OpenShell stops them
 
     # what the sandbox's network does
 
@@ -85,6 +87,9 @@ class Street(Desk):
         allowed = any(r["method"] == request.method and _fits(r["path"], request.path) for r in self._open_routes())
         if not allowed:
             return self._no({"error": "policy_denied", "next_steps": "submit a proposal"})
+        if self.guard_restarts:
+            self.guard_restarts -= 1
+            return self._no({"error": "middleware_failed"})
         headers = tuple((k, v) for k, v in request.headers.items() if k != "authorization")
         asked = Asked(request.method, request.path, urllib.parse.urlencode(request.query), headers, request.body)
         try:
@@ -92,6 +97,9 @@ class Street(Desk):
         except Refused as refused:
             return self._no({"error": "middleware_denied", "reason_code": refused.code})
         self.sent.append((request.method, request.path))
+        if self.too_busy:
+            self.too_busy -= 1
+            return Response(429, json.dumps({"error": {"code": "rate_limit", "message": "Slow down."}}).encode())
         query = f"?{urllib.parse.urlencode(request.query)}" if request.query else ""
         out = urllib.request.Request(
             f"{self.stripe_url}{request.path}{query}", data=forward.body, method=request.method,

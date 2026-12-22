@@ -107,8 +107,10 @@ class FakePayments:
     def __init__(self) -> None:
         self.known: dict[str, Payment] = {}
         self.down = False
+        self.asked = 0
 
     def payment(self, payment_id: str) -> Payment:
+        self.asked += 1
         if self.down:
             raise StripeError("unreachable", "Stripe could not be read: timed out")
         if payment_id not in self.known:

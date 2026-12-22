@@ -7,6 +7,8 @@ for itself.
 
 from __future__ import annotations
 
+from functools import partial
+
 from countersign.approvals import ApprovalService
 from countersign.boundary import PolicyReader, Prover
 from countersign.cards import CardStore
@@ -16,7 +18,9 @@ from countersign.drafts import Drafts
 from countersign.enrolment import Devices
 from countersign.evidence import Evidence
 from countersign.gateway import GatewayClient
+from countersign.guard import log as guard_log
 from countersign.guard.judge import ChargeGuard
+from countersign.guard.service import LEDGER_NAME as GUARD_LEDGER_NAME
 from countersign.history import CardHistory
 from countersign.ledger import Ledger
 from countersign.mandate_decisions import MandateGate
@@ -36,6 +40,7 @@ from countersign.storage import (
 )
 from countersign.stripe.client import StripeClient
 from countersign.stripe.keys import load_key
+from countersign.stripe.recent import RecentPayments, Stripe
 
 # The gateway waits five seconds for an answer; these lookups together must stay inside that.
 GATEWAY_LOOKUP_SECONDS = 1.5
@@ -48,6 +53,11 @@ def stripe_client(settings: Settings, timeout_seconds: float = STRIPE_LOOKUP_SEC
     return StripeClient(settings.processor.host_side_url(), load_key(settings.state_dir), timeout_seconds)
 
 
+def shown_payments(settings: Settings) -> RecentPayments:
+    """For what is only shown or watched. Whoever decides leaves this out and asks Stripe itself."""
+    return RecentPayments(stripe_client(settings))
+
+
 def payer_keys(settings: Settings) -> PayerKeyStore:
     return PayerKeyStore(settings.state_dir / "payers")
 
@@ -56,8 +66,8 @@ def signatures(settings: Settings) -> SignatureStore:
     return SignatureStore(settings.state_dir / "signatures")
 
 
-def drafts(settings: Settings) -> Drafts:
-    return Drafts(stripe_client(settings), CardStore(settings.state_dir))
+def drafts(settings: Settings, stripe: Stripe | None = None) -> Drafts:
+    return Drafts(stripe or stripe_client(settings), CardStore(settings.state_dir))
 
 
 def evidence(settings: Settings) -> Evidence:
@@ -106,16 +116,17 @@ def roster(settings: Settings, gateway: GatewayClient) -> GatewayScope:
     return GatewayScope(settings, gateway)
 
 
-def approvals(settings: Settings, gateway: GatewayClient) -> ApprovalService:
+def approvals(settings: Settings, gateway: GatewayClient, stripe: Stripe | None = None) -> ApprovalService:
     return ApprovalService(
         settings=settings,
         gateway=gateway,
-        drafts=drafts(settings),
+        drafts=drafts(settings, stripe),
         keys=payer_keys(settings),
         signatures=signatures(settings),
         ledger=payer_ledger(settings),
         sandboxes_of=roster(settings, gateway).sandboxes_of,
         clock=now_utc,
+        let_through=partial(guard_log.let_through, settings.state_dir / GUARD_LEDGER_NAME),
     )
 
 
@@ -135,21 +146,21 @@ def questions(settings: Settings, service: ApprovalService) -> QuestionDesk:
     return QuestionDesk(store, service.pending, _to_the_agent(settings), payer_ledger(settings), now_utc)
 
 
-def mandate_office(settings: Settings, gateway: GatewayClient) -> MandateOffice:
+def mandate_office(settings: Settings, gateway: GatewayClient, stripe: Stripe | None = None) -> MandateOffice:
     return MandateOffice(
         gate=mandate_gate(settings),
-        drafts=drafts(settings),
+        drafts=drafts(settings, stripe),
         gateway=gateway,
-        pending=approvals(settings, gateway).pending,
+        pending=approvals(settings, gateway, stripe).pending,
         sandboxes_of=GatewayScope(settings, gateway).sandboxes_of,
         ledger=payer_ledger(settings),
     )
 
 
-def card_history(settings: Settings) -> CardHistory:
+def card_history(settings: Settings, stripe: Stripe | None = None) -> CardHistory:
     return CardHistory(
-        stripe_client(settings),
-        drafts(settings),
+        stripe or stripe_client(settings),
+        drafts(settings, stripe),
         settings.state_dir / PAYER_LEDGER_NAME,
         SpendBook(settings.state_dir / SPEND_LEDGER_NAME),
     )

@@ -55,15 +55,16 @@ def _close_leftovers(settings: Settings, gateway: GatewayClient, close: RouteClo
 
 
 def customer_page(settings: Settings, gateway: GatewayClient) -> tuple[CustomerPage, RouteCloser]:
-    service = wiring.approvals(settings, gateway)
-    close = RouteCloser(service, _say)
+    shown = wiring.shown_payments(settings)
+    service = wiring.approvals(settings, gateway, shown)
+    close = RouteCloser(wiring.approvals(settings, gateway), _say, shown.forget)
     page = CustomerPage(
         settings=settings,
         links=LinkStore(settings.state_dir / LINKS_FILE_NAME),
         devices=wiring.devices(settings),
         approvals=service,
-        office=wiring.mandate_office(settings, gateway),
-        history=wiring.card_history(settings),
+        office=wiring.mandate_office(settings, gateway, shown),
+        history=wiring.card_history(settings, shown),
         questions=wiring.questions(settings, service),
         close_route=close,
     )

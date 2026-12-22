@@ -17,6 +17,8 @@ from countersign.stripe.client import MISSING, StripeError
 from countersign.stripe.payments import CANCELED, Payment, charge_of
 from countersign.verdicts import Refused
 
+STRIPE_UNREACHABLE = "stripe_unreachable"  # says nothing about the payment; ask again later
+
 
 class Payments(Protocol):
     def payment(self, payment_id: str) -> Payment: ...
@@ -46,7 +48,7 @@ class Drafts:
         except StripeError as exc:
             if exc.code == MISSING:
                 raise _unknown(tenant, payment_id) from exc
-            raise Refused("stripe_unreachable", str(exc)) from exc
+            raise Refused(STRIPE_UNREACHABLE, str(exc)) from exc
         if payment.customer != card.customer:
             raise _unknown(tenant, payment_id)
         return payment
@@ -72,7 +74,7 @@ class Drafts:
         try:
             self.payments.cancel(payment_id)
         except StripeError as exc:
-            raise Refused("stripe_unreachable", str(exc)) from exc
+            raise Refused(STRIPE_UNREACHABLE, str(exc)) from exc
 
 
 def _unknown(tenant: Tenant, payment_id: str) -> Refused:

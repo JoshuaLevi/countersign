@@ -16,6 +16,7 @@ from countersign.ledger import Ledger, verify
 from countersign.signing import SoftwareSigner, b64url_decode, payer_key_from_jwk
 from countersign.statements import ChargeStatement
 from countersign.stripe.payments import CANCELED, WAITING
+from countersign.verdicts import Refused
 
 from .factories import (
     CARD_B,
@@ -43,10 +44,11 @@ class Desk(World):
         super().__init__(state, settings=replace(make_settings(state), **overrides), payments=payments)
         self.ledger_path = state / "ledger-payer.jsonl"
         self.waits: list[float] = []
+        self.let_through = ""  # when the guard last let the charge out, as its log says
         self.service = ApprovalService(
             settings=self.settings, gateway=self.gateway, drafts=self.drafts, keys=self.keys,
             signatures=self.signatures, ledger=Ledger(self.ledger_path), sandboxes_of=self.sandboxes_of,
-            clock=self.clock, sleep=self.pause,
+            clock=self.clock, sleep=self.pause, let_through=lambda _: self.let_through,
         )  # fmt: skip
 
     def pause(self, seconds: float) -> None:
@@ -206,6 +208,7 @@ def test_the_route_closes_as_soon_as_the_card_was_charged(desk: Desk) -> None:
     desk.propose(make_charge())
     approved = desk.yes()
     desk.payments.charge(PAYMENT_ID)
+    desk.let_through = "2026-12-21T10:05:00.000+00:00"
     assert desk.service.close_route(TENANT_A, approved) == "used"
     assert desk.gateway.removed == [(TENANT_A.sandbox, approved.rule_name)] and desk.waits == []
     assert desk.records()[-1] == (
@@ -222,13 +225,58 @@ def test_a_route_that_is_not_used_closes_when_its_time_is_up_even_without_stripe
     assert sum(desk.waits) >= desk.settings.route_ttl_seconds and len(desk.gateway.removed) == 1
 
 
-def test_a_route_can_stay_open_for_a_day_without_asking_stripe_every_second(tmp_path: Path) -> None:
+def test_a_route_can_stay_open_for_a_day_and_hardly_ask_stripe_anything(tmp_path: Path) -> None:
+    """The guard writes down every charge it lets out, so its log says when there is something to ask."""
     desk = Desk(tmp_path, route_ttl_seconds=86_400)
     desk.propose(make_charge())
     approved = desk.yes()
+    before = desk.payments.asked
     assert desk.service.close_route(TENANT_A, approved) == "expired"
-    assert sum(desk.waits) >= 86_400 and len(desk.waits) < 3_100
-    assert max(desk.waits[:60]) <= 1  # right after the yes the agent is usually there, so look often
+    assert sum(desk.waits) >= 86_400 and max(desk.waits) <= 1
+    assert desk.payments.asked - before <= 290  # once in five minutes, in case the guard's log is lost
+
+
+def test_a_charge_that_left_is_followed_until_stripe_has_it(desk: Desk) -> None:
+    desk.propose(make_charge())
+    approved = desk.yes()
+    before = desk.payments.asked
+
+    def pause(seconds: float) -> None:
+        desk.pause(seconds)
+        if len(desk.waits) == 60:
+            desk.let_through = desk.now.isoformat()
+        if len(desk.waits) == 63:
+            desk.payments.charge(PAYMENT_ID)
+
+    desk.service._sleep = pause
+    assert desk.service.close_route(TENANT_A, approved) == "used"
+    assert len(desk.waits) == 63 and desk.payments.asked - before <= 5
+
+
+def test_a_declined_card_does_not_keep_the_closer_asking(desk: Desk) -> None:
+    desk.propose(make_charge())
+    approved = desk.yes()
+    desk.let_through = desk.now.isoformat()
+    before = desk.payments.asked
+    assert desk.service.close_route(TENANT_A, approved) == "expired"
+    assert desk.payments.asked - before <= 31 + desk.settings.route_ttl_seconds // 300
+
+
+def test_a_charge_that_cannot_be_read_now_is_not_called_impossible(desk: Desk) -> None:
+    """Stripe being away for a moment says nothing about the request."""
+    desk.propose(make_charge())
+    desk.payments.down = True
+    with pytest.raises(Refused, match="could not be read") as caught:
+        desk.service.pending(TENANT_A)
+    assert caught.value.code == "stripe_unreachable"
+    desk.payments.down = False
+    assert desk.waiting().statement.charge == make_charge()
+
+
+def test_requests_that_need_no_second_look_are_not_read_again(desk: Desk) -> None:
+    desk.propose(make_charge())
+    before = desk.payments.asked
+    assert desk.service.pending(TENANT_A, skip={CHUNK}) == ((), ()) and desk.payments.asked == before
 
 
 def test_an_unreachable_gateway_is_reported_not_hidden(desk: Desk) -> None:

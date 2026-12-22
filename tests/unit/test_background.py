@@ -36,13 +36,15 @@ class Routes:
 
 def test_a_route_is_closed_in_the_background_and_reported() -> None:
     routes, said = Routes(), []
-    RouteCloser(routes, said.append)(TENANT_A, APPROVED).join(5)
+    fresh: list[str] = []
+    RouteCloser(routes, said.append, lambda: fresh.append("look again"))(TENANT_A, APPROVED).join(5)
     assert routes.closed == [(TENANT_A.name, PAYMENT_ID)] and said == [f"route for {PAYMENT_ID} closed (used)"]
+    assert fresh == ["look again"]  # so the owner sees the charge in the history at once
 
 
 def test_a_route_that_stays_open_is_reported_loudly() -> None:
     said: list[str] = []
-    RouteCloser(Routes("gateway down"), said.append)(TENANT_A, APPROVED).join(5)
+    RouteCloser(Routes("gateway down"), said.append, lambda: None)(TENANT_A, APPROVED).join(5)
     assert said == [f"route for {PAYMENT_ID} is STILL OPEN: gateway down"]
 
 
@@ -69,6 +71,24 @@ def test_the_clerk_survives_one_customers_trouble() -> None:
     closed, said = [], []
     Clerk(Troubled(), (TENANT_A, TENANT_B), lambda t, a: closed.append(t.name), said.append).round()
     assert closed == [TENANT_B.name] and said[0] == "clerk: dock-street-14: no luck"
+
+
+def test_the_clerk_reports_the_same_trouble_once_and_again_when_it_comes_back() -> None:
+    answers: list[Exception | None] = [RuntimeError("Stripe is away")] * 3 + [None, RuntimeError("Stripe is away")]
+
+    class Shaky:
+        def approve_inside(self, _: Any) -> tuple[Approved, ...]:
+            if (answer := answers.pop(0)) is not None:
+                raise answer
+            return ()
+
+    said: list[str] = []
+    clerk = Clerk(Shaky(), (TENANT_A,), lambda *_: None, said.append)
+    for _ in range(5):
+        clerk.round()
+    assert said == ["clerk: dock-street-14: Stripe is away", "clerk: dock-street-14: works again"] + [
+        "clerk: dock-street-14: Stripe is away"
+    ]
 
 
 def test_the_clerk_works_until_it_is_told_to_stop() -> None:

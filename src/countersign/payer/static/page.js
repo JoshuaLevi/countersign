@@ -30,6 +30,7 @@ let latest = new Map(); // chunk id -> latest statement (base64url) from the ser
 let shownKey = "";
 let polls = 0;
 let busy = false;
+let troubled = false; // the notice says that the page cannot be brought up to date
 
 // --- small helpers ---------------------------------------------------------
 
@@ -481,8 +482,11 @@ async function refresh(force) {
     render(state, force);
     if (force || polls % HISTORY_EVERY === 0) renderHistory((await api("/history")).charges, company);
     polls += 1;
+    if (troubled) notify("");
+    troubled = false;
   } catch (error) {
-    notify(`Cannot load this page: ${error.message}`, "bad");
+    troubled = true;
+    notify(`${customer ? "This page is not up to date" : "This page cannot be loaded"}: ${error.message}.`, "bad");
   }
 }
 

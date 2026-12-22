@@ -43,6 +43,7 @@ class Terminal(Office):
     def pause(self, seconds: float) -> None:
         super().pause(seconds)
         if self.charged_while_waiting:
+            self.let_through = self.now.isoformat()
             self.payments.charge(self.charged_while_waiting)
 
 
@@ -112,6 +113,15 @@ def test_requests_nobody_can_sign_are_shown_as_refused(
     assert terminal.run("pending", A, "--json") == 0
     views = json.loads(capsys.readouterr().out)
     assert views["payable"] == [] and len(views["unpayable"]) == 1
+
+
+def test_while_stripe_is_away_the_terminal_says_so(
+    terminal: Terminal, capsys: pytest.CaptureFixture[str]
+) -> None:
+    terminal.propose(make_charge())
+    terminal.payments.down = True
+    assert terminal.run("pending", A) == 1
+    assert "error: Stripe could not be read" in capsys.readouterr().err
 
 
 def test_a_refusal_reaches_the_gateway_with_its_reason(terminal: Terminal) -> None:

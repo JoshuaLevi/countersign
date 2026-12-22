@@ -9,14 +9,14 @@ call it makes is the one an operator can type, and it is judged the same way.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
 from countersign.charges import format_money
 from countersign.config import Settings, Tenant
-from countersign.drafts import Drafts
+from countersign.drafts import STRIPE_UNREACHABLE, Drafts
 from countersign.gateway import NOT_FOUND, GatewayError, Proposal
 from countersign.ledger import Ledger
 from countersign.reach import rule_reaches
@@ -28,11 +28,11 @@ from countersign.storage import PayerKeyStore, SignatureStore, StorageError
 from countersign.verdicts import Refused
 
 PENDING = "pending"
-# The agent usually waits for the answer, so the first minutes matter; after that the
-# route may stay open for hours until the agent's next run.
+# An open route is watched in the guard's log, which costs nothing. Stripe is asked when the
+# guard let the charge out, and now and then in case that log is lost.
 ROUTE_POLL_SECONDS = 1.0
-SLOW_POLL_SECONDS = 30.0
-SLOW_AFTER_SECONDS = 120.0
+FOLLOW_SECONDS = 30.0
+SLOW_POLL_SECONDS = 300.0
 CLOSED_AFTER_USE = "used"
 CLOSED_AFTER_TIMEOUT = "expired"
 NO_DRAFT = "none"
@@ -115,6 +115,7 @@ class ApprovalService:
         ledger: Ledger,
         sandboxes_of: Callable[[Tenant], Sequence[str]],
         clock: Callable[[], datetime],
+        let_through: Callable[[str], str],
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._settings = settings
@@ -125,6 +126,7 @@ class ApprovalService:
         self._ledger = ledger
         self._sandboxes_of = sandboxes_of
         self._clock = clock
+        self._let_through = let_through  # when the guard last let a payment's charge out, or ""
         self._sleep = sleep
 
     def _payment_of(self, proposal: Proposal) -> str:
@@ -152,6 +154,8 @@ class ApprovalService:
         except NotSignable as exc:
             return Unpayable(proposal, f"no signature can approve this: {exc}")
         except (Refused, StatementError) as exc:
+            if isinstance(exc, Refused) and exc.code == STRIPE_UNREACHABLE:
+                raise
             return Unpayable(proposal, f"the charge behind this request cannot be shown: {exc}")
         return PendingCharge(proposal, statement)
 
@@ -170,9 +174,15 @@ class ApprovalService:
         except (GatewayError, ScopeError) as exc:
             raise ApprovalError(f"the gateway could not list what is waiting: {exc}") from exc
 
-    def pending(self, tenant: Tenant) -> tuple[tuple[PendingCharge, ...], tuple[Unpayable, ...]]:
-        """Everything waiting for this customer, split into signable and not."""
-        items = [self._classify(tenant, proposal) for proposal in self._proposals(tenant)]
+    def pending(
+        self, tenant: Tenant, skip: Collection[str] = ()
+    ) -> tuple[tuple[PendingCharge, ...], tuple[Unpayable, ...]]:
+        """What waits for this customer, split into signable and not. Requests in ``skip`` are not read.
+
+        Raises ``Refused`` while Stripe cannot be read: that says nothing about what is waiting.
+        """
+        waiting = [proposal for proposal in self._proposals(tenant) if proposal.chunk_id not in skip]
+        items = [self._classify(tenant, proposal) for proposal in waiting]
         payable = tuple(item for item in items if isinstance(item, PendingCharge))
         unpayable = tuple(item for item in items if isinstance(item, Unpayable))
         return payable, unpayable
@@ -265,15 +275,24 @@ class ApprovalService:
         except Refused:
             return False  # keep waiting; the route still closes when its time is up
 
+    def _worth_asking(self, payment_id: str, now: float, asked: float) -> bool:
+        """Stripe has news shortly after the guard let the charge out, and hardly ever otherwise."""
+        if now - asked >= SLOW_POLL_SECONDS:
+            return True
+        left = self._let_through(payment_id)
+        return bool(left) and now - datetime.fromisoformat(left).timestamp() < FOLLOW_SECONDS
+
     def close_route(self, tenant: Tenant, approved: Approved) -> str:
         """Remove the route once the card was charged, or when its time is up."""
-        opened = self._clock().timestamp()
+        opened, asked = self._clock().timestamp(), float("-inf")
         outcome = CLOSED_AFTER_TIMEOUT
-        while (open_for := self._clock().timestamp() - opened) < self._settings.route_ttl_seconds:
-            if self._charged(tenant, approved.payment_id):
-                outcome = CLOSED_AFTER_USE
-                break
-            self._sleep(ROUTE_POLL_SECONDS if open_for < SLOW_AFTER_SECONDS else SLOW_POLL_SECONDS)
+        while (now := self._clock().timestamp()) - opened < self._settings.route_ttl_seconds:
+            if self._worth_asking(approved.payment_id, now, asked):
+                asked = now
+                if self._charged(tenant, approved.payment_id):
+                    outcome = CLOSED_AFTER_USE
+                    break
+            self._sleep(ROUTE_POLL_SECONDS)
         try:
             self._gateway.remove_rule(approved.sandbox, approved.rule_name)
         except GatewayError as exc:

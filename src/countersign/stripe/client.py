@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
@@ -21,20 +22,26 @@ from countersign.stripe.forms import FORM_TYPE, encode_form
 from countersign.stripe.payments import Payment, PaymentError, read_payment
 
 DEFAULT_TIMEOUT_SECONDS = 4.0
+FIRST_PAUSE_SECONDS = 0.25  # doubles after every "too many requests"
+TOO_MANY = 429
 USER_AGENT = "countersign"
 MISSING = "resource_missing"
+RATE_LIMITED = "rate_limit"
 KEY_TEXT = re.compile(r"\b(?:sk|rk|rkcs)_(?:test|live)_[\w*]+")
 
 
 class StripeError(Exception):
     """Stripe refused, could not be reached or gave an unusable answer."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, status: int = 0) -> None:
         super().__init__(KEY_TEXT.sub("[key]", message))
         self.code = code
+        self.status = status  # 0 when there was no answer
 
 
 class StripeClient:
+    """``timeout_seconds`` covers a whole question, with the times it has to be asked again."""
+
     def __init__(
         self, base_url: str, key: str, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     ) -> None:
@@ -43,6 +50,18 @@ class StripeClient:
         self._timeout = timeout_seconds
 
     def _call(self, method: str, path: str, form: Mapping[str, str] | None = None) -> Any:
+        """Stripe's answer. What it turned away for coming too fast was not carried out, so it is sent again."""
+        deadline, pause = time.monotonic() + self._timeout, FIRST_PAUSE_SECONDS
+        while True:
+            try:
+                return self._once(method, path, form, deadline - time.monotonic())
+            except StripeError as exc:
+                if exc.status != TOO_MANY or time.monotonic() + pause >= deadline:
+                    raise
+            time.sleep(pause)
+            pause *= 2
+
+    def _once(self, method: str, path: str, form: Mapping[str, str] | None, timeout: float) -> Any:
         request = urllib.request.Request(self._base_url + path, method=method)
         request.add_header("Authorization", f"Bearer {self._key}")
         request.add_header("Stripe-Version", API_VERSION)
@@ -51,7 +70,7 @@ class StripeClient:
             request.data = encode_form(form)
             request.add_header("Content-Type", FORM_TYPE)
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read())
         except urllib.error.HTTPError as exc:
             raise _refusal(exc) from exc
@@ -104,4 +123,4 @@ def _refusal(exc: urllib.error.HTTPError) -> StripeError:
     except (ValueError, OSError, AttributeError):
         error = {}
     code = str(error.get("code") or error.get("type") or f"http_{exc.code}")
-    return StripeError(code, f"Stripe refused ({exc.code}, {code}): {error.get('message', '')}")
+    return StripeError(code, f"Stripe refused ({exc.code}, {code}): {error.get('message', '')}", exc.code)

@@ -78,6 +78,31 @@ def _last_entry(handle: BinaryIO) -> tuple[int, str]:
     return 0, GENESIS_HASH
 
 
+def recent_entries(path: Path, most_bytes: int = TAIL_BYTES) -> tuple[dict[str, Any], ...]:
+    """The end of a ledger that another process writes, oldest entry first.
+
+    For keeping an eye on it, not for proof: nothing is verified, and lines that are cut off are skipped.
+    """
+    try:
+        with path.open("rb") as handle:
+            offset = max(0, handle.seek(0, os.SEEK_END) - most_bytes)
+            handle.seek(offset)
+            lines = handle.read().splitlines()[1 if offset else 0 :]
+    except FileNotFoundError:
+        return ()
+    except OSError as exc:
+        raise LedgerError(f"cannot read ledger {path}: {exc}") from exc
+    return tuple(entry for line in lines if (entry := _entry(line)) is not None)
+
+
+def _entry(line: bytes) -> dict[str, Any] | None:
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return None
+    return entry if isinstance(entry, dict) and isinstance(entry.get("record"), dict) else None
+
+
 class Ledger:
     """One hash-chained JSONL file.
 

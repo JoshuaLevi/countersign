@@ -47,7 +47,9 @@ PAYMENT = re.compile(r"^pi_[A-Za-z0-9]{10,64}$")
 LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.[05])?)$")
 NUMBER = re.compile(r"(?<![\d.])\d+(?!\.?\d)")
 HTTP_TIMEOUT_SECONDS = 30
-RETRY_PAUSES = (0.5, 1.5)  # OpenShell drops open connections while it loads a changed policy
+# OpenShell drops open connections while it loads a changed policy, and Stripe turns away what comes too fast.
+RETRY_PAUSES = (0.5, 1.5, 3)
+PASSING_TROUBLE = ("no_connection", "busy")
 WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_GRACE_SECONDS = 8, 50, 10
 MOST_TEXT, MOST_NOTE, MOST_REMARK, MOST_PAYMENTS = 300, 200, 1000, 99
 MOST_REFUSALS = 2
@@ -95,13 +97,13 @@ def remember(section: str, name: str, value: str) -> None:
 # Talking to Stripe and to OpenShell
 
 
-def patiently(attempt: Callable[[], tuple[int, Any]]) -> tuple[int, Any]:
-    """Again after a lost connection. Only for requests that may safely arrive twice."""
+def patiently(attempt: Callable[[], tuple[int, Any]], after: tuple[str, ...] = PASSING_TROUBLE) -> tuple[int, Any]:
+    """Again after trouble that passes. After a lost connection only what may safely arrive twice."""
     for pause in RETRY_PAUSES:
         try:
             return attempt()
         except Problem as problem:
-            if problem.answer["error"] != "no_connection":
+            if problem.answer["error"] not in after:
                 raise
             time.sleep(pause)
     return attempt()
@@ -128,7 +130,13 @@ def stripe(home: dict[str, str], method: str, path: str, form: dict[str, str] | 
     if form is not None:
         headers["Content-Type"] = "application/x-www-form-urlencoded"
         body = urllib.parse.urlencode(form).encode("ascii")
-    return http(method, home["stripe_url"].rstrip("/") + path, body, headers, HTTP_TIMEOUT_SECONDS)
+    status, doc = http(method, home["stripe_url"].rstrip("/") + path, body, headers, HTTP_TIMEOUT_SECONDS)
+    # Stripe asks for a pause, or the guard is away or cannot read Stripe and so lets nothing through.
+    no_guard = doc.get("error") == "middleware_failed" or doc.get("reason_code") == "stripe_unreachable"
+    if status == 429 or (status == 403 and no_guard):
+        message = "Stripe cannot be reached for a moment. Nothing was changed or charged. Stop here and report "
+        raise Problem("busy", message + "it; the next run goes on where this one stopped.")
+    return status, doc
 
 
 def accepted(status: int, doc: Any) -> Any:
@@ -385,7 +393,7 @@ def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
         raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
     path = f"{PAYMENTS}/{args.payment}/confirm"
     try:
-        doc = accepted(*stripe(home, "POST", path, {"off_session": "true"}))
+        doc = accepted(*patiently(lambda: stripe(home, "POST", path, {"off_session": "true"}), after=("busy",)))
     except Problem as problem:
         if problem.answer["error"] == "policy_denied":
             return why_blocked(home, args.payment)

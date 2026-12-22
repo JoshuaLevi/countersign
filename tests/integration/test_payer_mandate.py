@@ -86,7 +86,7 @@ def test_declining_and_withdrawing(page: Page) -> None:
     assert page.state_doc()["mandate"] == NONE
     asked(page)
     sign_shown(page, phone)
-    assert page.call("/mandate/withdraw", {})[1]["data"] == {"withdrawn": "m-test"}
+    assert page.call("/mandate/withdraw", {})[1]["data"] == {"withdrawn": "m-test2"}
     assert page.state_doc()["mandate"] == NONE
     assert page.call("/mandate/withdraw", {})[1]["data"] == {"withdrawn": None}
 

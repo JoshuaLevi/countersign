@@ -65,6 +65,7 @@ from countersign.registration import RegistrationError
 from countersign.storage import StorageError
 from countersign.stripe.client import StripeError
 from countersign.stripe.keys import KeyFileError
+from countersign.verdicts import Refused
 
 DEFAULT_CONFIG = Path("countersign.json")
 DESCRIPTION = "Card charges that only the owner of the card can approve, enforced by OpenShell"
@@ -72,8 +73,8 @@ MODULES = (cli_setup, cli_preflight, cli_openclaw, cli_charges, cli_devices, cli
 HANDLED_ERRORS = (
     CliError, ConfigError, ApprovalError, AuditError, CardError, CertificateError, EnrolmentError,
     GatewayError, GuardSetupError, HistoryError, KeyFileError, LedgerError, LinkError,
-    MandateOfficeError, ProvisionError, RegistrationError, SetupError, StorageError, StripeError,
-    TrustError,
+    MandateOfficeError, ProvisionError, Refused, RegistrationError, SetupError, StorageError,
+    StripeError, TrustError,
 )  # fmt: skip
 
 

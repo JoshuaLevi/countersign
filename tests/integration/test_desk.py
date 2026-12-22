@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from countersign.verdicts import Refused
 from tests.unit.factories import CARD_B, TENANT_A
 
 from .street import SANDBOX, Street, open_street
@@ -344,6 +345,43 @@ def test_a_charge_whose_answer_was_lost_is_looked_up_and_never_repeated(street: 
     answer = street.run("charge", payment)
     assert (answer["status"], answer["total"]) == ("charged", "USD 385.00")
     assert street.sent.count(("POST", f"/v1/payment_intents/{payment}/confirm")) == 1 and street.charged() == [38500]
+
+
+def test_a_busy_stripe_is_asked_again_and_charges_once(street: Street) -> None:
+    street.too_busy = 2
+    payment = street.run(*HEATER)["payment"]
+    assert street.run("ask", payment, "--note", "The heater works again.")["status"] == "waiting"
+    street.says_yes()
+    street.too_busy = 1
+    assert street.run("charge", payment)["status"] == "charged"
+    # Stripe did not carry out the first one, so sending it again is safe.
+    assert street.sent.count(("POST", f"/v1/payment_intents/{payment}/confirm")) == 2 and street.charged() == [38500]
+
+
+def test_a_stripe_that_stays_busy_is_reported_and_nothing_happened(street: Street) -> None:
+    street.too_busy = 1_000
+    answer = street.run("today")
+    assert (answer["error"], "blocked_by" in answer) == ("busy", False)
+    assert "Nothing was changed or charged" in answer["message"] and "Slow down" not in answer["message"]
+
+
+def test_a_guard_that_cannot_read_stripe_is_trouble_and_not_a_final_no(street: Street) -> None:
+    class Away:
+        def judge(self, *_: object) -> None:
+            raise Refused("stripe_unreachable", "Stripe could not be read")
+
+    street.guard = Away()
+    answer = street.run("today")
+    assert (answer["error"], "blocked_by" in answer) == ("busy", False)
+    assert street.refused.count("stripe_unreachable") >= 3
+
+
+def test_a_guard_that_restarts_costs_the_agent_a_moment_and_not_the_bill(street: Street) -> None:
+    payment = asked(street)
+    street.says_yes()
+    street.guard_restarts = 2
+    assert street.run("charge", payment)["status"] == "charged"
+    assert street.refused.count("middleware_failed") == 2 and street.charged() == [38500]
 
 
 def test_waiting_once_is_enough_because_the_answer_starts_the_next_run(street: Street) -> None:

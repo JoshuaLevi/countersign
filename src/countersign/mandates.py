@@ -150,8 +150,13 @@ class Passed:
     charge: Charge
 
 
+def month_of(now: datetime) -> str:
+    """The calendar month a limit counts in, for example 2026-12."""
+    return format_time(now)[:7]
+
+
 def spent_in_month(passed: Sequence[Passed], now: datetime) -> int:
-    month = format_time(now)[:7]
+    month = month_of(now)
     return sum(item.charge.amount_minor for item in passed if item.at[:7] == month)
 
 

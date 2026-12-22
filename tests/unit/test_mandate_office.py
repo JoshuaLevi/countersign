@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +30,13 @@ class Office(Desk):
         super().__init__(state)
         self.office = MandateOffice(
             gate=self.gate, drafts=self.drafts, gateway=self.gateway, pending=self.service.pending,
-            sandboxes_of=self.sandboxes_of, ledger=Ledger(self.ledger_path), new_id=lambda: "m-test",
+            sandboxes_of=self.sandboxes_of, ledger=Ledger(self.ledger_path), new_id=self._new_id,
         )  # fmt: skip
+
+    def _new_id(self) -> str:
+        """The first is ``m-test``; a permission never gets the name of an earlier one."""
+        self.permissions = getattr(self, "permissions", 0) + 1
+        return "m-test" if self.permissions == 1 else f"m-test{self.permissions}"
 
     def in_force(self, **terms: Any) -> Mandate:
         draft = self.office.draft(TENANT_A, **{**TERMS, **terms})
@@ -146,6 +152,31 @@ def test_the_clerk_asks_the_gateway_only_for_charges_that_fit(desk: Office) -> N
     assert desk.gateway.approved == [(TENANT_A.sandbox, CHUNK, TOKEN)]
     assert (approved.chunk_id, approved.payment_id, approved.policy_version) == (CHUNK, PAYMENT_ID, 7)
     assert desk.records()[-1][0] == "mandate_charge" and desk.records()[-1][1]["total"] == "USD 64.00"
+
+
+def test_the_clerk_reads_a_charge_outside_the_limits_once_until_something_can_have_changed(desk: Office) -> None:
+    """A bill may wait on the owner's phone for hours. That must not cost a question to Stripe every two seconds."""
+    desk.in_force()
+    desk.propose(make_charge(IGNITER))
+    for _ in range(50):
+        assert desk.office.approve_inside(TENANT_A) == ()
+    assert desk.payments.asked == 1
+    desk.now += timedelta(days=11)  # a new month: the monthly room is back
+    desk.office.approve_inside(TENANT_A)
+    assert desk.payments.asked == 2
+    desk.office.withdraw(TENANT_A)
+    desk.in_force(max_charge_minor=50_000, monthly_minor=50_000)
+    assert [approved.payment_id for approved in desk.office.approve_inside(TENANT_A)] == [PAYMENT_ID]
+
+
+def test_trouble_with_the_records_is_not_remembered_as_outside_the_limits(desk: Office) -> None:
+    desk.in_force()
+    desk.propose(make_charge(FILTER))
+    spend = desk.state / "ledger-mandate.jsonl"
+    spend.write_text("not a record\n")
+    assert desk.office.approve_inside(TENANT_A) == ()
+    spend.unlink()
+    assert [approved.payment_id for approved in desk.office.approve_inside(TENANT_A)] == [PAYMENT_ID]
 
 
 def test_after_a_refusal_the_clerk_asks_again_only_once_the_sandbox_has_changed(desk: Office) -> None:

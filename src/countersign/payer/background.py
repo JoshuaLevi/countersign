@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from countersign.approvals import ApprovalError, Approved
@@ -38,6 +38,7 @@ class RouteCloser:
 
     service: Routes
     report: Report
+    look_again: Callable[[], None]  # what the page knows about the card is out of date now
 
     def __call__(self, tenant: Tenant, approved: Approved) -> threading.Thread:
         thread = threading.Thread(target=self._close, args=(tenant, approved), daemon=True)
@@ -50,6 +51,7 @@ class RouteCloser:
         except ApprovalError as exc:
             self.report(f"route for {approved.payment_id} is STILL OPEN: {exc}")
         else:
+            self.look_again()
             self.report(f"route for {approved.payment_id} closed ({outcome})")
 
 
@@ -61,15 +63,20 @@ class Clerk:
     tenants: Sequence[Tenant]
     close: Close
     report: Report
+    _trouble: dict[str, str] = field(default_factory=dict)
 
     def round(self) -> None:
         for tenant in self.tenants:
+            trouble = ""
             try:
                 for approved in self.office.approve_inside(tenant):
                     self.report(f"{approved.payment_id} approved inside the standing permission of {tenant.title}")
                     self.close(tenant, approved)
             except Exception as exc:  # noqa: BLE001 - one customer's trouble must not stop the others
-                self.report(f"clerk: {tenant.name}: {exc}")
+                trouble = str(exc)
+            if trouble != self._trouble.get(tenant.name, ""):
+                self.report(f"clerk: {tenant.name}: {trouble or 'works again'}")
+                self._trouble[tenant.name] = trouble
 
     def run(self, stop: threading.Event, seconds: float = CLERK_SECONDS) -> None:
         while not stop.wait(seconds):

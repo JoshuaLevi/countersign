@@ -154,10 +154,21 @@ def test_the_history_shows_who_said_yes(page: Page) -> None:
     assert other["data"]["charges"] == []
 
 
-def test_when_stripe_is_down_the_page_says_so(page: Page) -> None:
+def test_when_stripe_is_away_the_owner_reads_plain_words_and_the_details_stay_here(
+    page: Page, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page.propose(make_charge())
     page.payments.down = True
-    status, doc, _ = page.call("/history")
-    assert status == 503 and doc["error"]["code"] == "card_unavailable"
+    for path in ("/history", "/state"):
+        status, doc, _ = page.call(path)
+        assert status == 503 and doc["error"] == {
+            "code": "card_unavailable",
+            "message": "the charges on this card cannot be read right now; this page keeps trying",
+        }
+    logged = capsys.readouterr().err
+    assert logged.count("card_unavailable: ") == 2 and "timed out" in logged and page.token not in logged
+    page.payments.down = False
+    assert len(page.state_doc()["waiting"]) == 1
 
 
 def test_the_access_log_never_contains_the_page_token(page: Page) -> None:

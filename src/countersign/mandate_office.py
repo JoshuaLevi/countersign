@@ -10,7 +10,7 @@ the gateway interceptor judges every approval again on its own.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -31,7 +31,14 @@ from countersign.drafts import Drafts
 from countersign.gateway import GatewayError
 from countersign.ledger import Ledger
 from countersign.mandate_decisions import MandateGate
-from countersign.mandates import Mandate, MandateError, Passed, new_mandate, spent_in_month
+from countersign.mandates import (
+    Mandate,
+    MandateError,
+    Passed,
+    month_of,
+    new_mandate,
+    spent_in_month,
+)
 from countersign.routes import CONFIRM_METHOD, PAYMENTS_PATH
 from countersign.scope import ScopeError
 from countersign.signing import Envelope, SignatureError, b64url_encode, verify_envelope
@@ -57,6 +64,12 @@ class Approver(Protocol):
     def approve(self, sandbox: str, chunk_id: str, review_token: str) -> tuple[int, str]: ...
 
 
+class Pending(Protocol):
+    def __call__(
+        self, tenant: Tenant, skip: Collection[str] = ()
+    ) -> tuple[Sequence[PendingCharge], Sequence[Any]]: ...
+
+
 def describe_boundary(boundary: Mapping[str, Any]) -> list[dict[str, str]]:
     """The network rules of a boundary, each with a plain reading where one is known."""
     rules: list[str] = []
@@ -74,12 +87,14 @@ class MandateOffice:
     gate: MandateGate
     drafts: Drafts
     gateway: Approver
-    pending: Callable[[Tenant], tuple[Sequence[PendingCharge], Sequence[Any]]]
+    pending: Pending
     sandboxes_of: Callable[[Tenant], Sequence[str]]
     ledger: Ledger
     new_id: Callable[[], str] = lambda: "m-" + secrets.token_hex(ID_BYTES)
     # chunk id -> fingerprint of the sandbox policy the gateway refused it under
     _refused: dict[str, str] = field(default_factory=dict)
+    # chunk id -> the permission and the month it does not fit
+    _outside: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def _boundary(self, tenant: Tenant) -> str:
         """Store what the agent may do today, plus charging a draft; returns its hash."""
@@ -245,18 +260,28 @@ class MandateOffice:
     def approve_inside(self, tenant: Tenant) -> tuple[Approved, ...]:
         """Ask the gateway to approve every waiting charge that fits the mandate.
 
-        Returns what the gateway accepted, so the caller can close each route after use.
+        Returns what the gateway accepted, so the caller can close each route after use. A charge that
+        does not fit is read once; it only gets another look with a new mandate or in a new month.
         """
-        if self._in_force(tenant)[0] is None:
+        mandate, _ = self._in_force(tenant)
+        if mandate is None:
             return ()
-        waiting, _ = self.pending(tenant)
-        return tuple(done for item in waiting if (done := self._try(tenant, item)) is not None)
+        terms = (mandate.mandate_id, month_of(self.gate.standing.clock()))
+        settled = {chunk for chunk, seen in self._outside.items() if seen == terms}
+        fitting = []
+        for item in self.pending(tenant, skip=settled)[0]:
+            try:
+                reasons = self.gate.standing.outside(mandate, item.statement.charge)
+            except Refused:
+                continue  # what was spent cannot be read now; the owner can still sign for this one
+            if reasons:
+                self._outside[item.proposal.chunk_id] = terms
+            else:
+                fitting.append(item)
+        return tuple(done for item in fitting if (done := self._try(tenant, item)) is not None)
 
     def _try(self, tenant: Tenant, item: PendingCharge) -> Approved | None:
         proposal, charge = item.proposal, item.statement.charge
-        verdict = self.assess(tenant, charge)
-        if verdict is None or not verdict["inside"]:
-            return None
         if self._still_refused(proposal.sandbox, proposal.chunk_id):
             return None
         record = {"tenant": tenant.name, "chunk_id": proposal.chunk_id, "payment_id": charge.payment_id}
