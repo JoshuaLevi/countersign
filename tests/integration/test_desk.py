@@ -183,16 +183,16 @@ def test_only_what_the_agent_can_act_on_is_news(street: Street) -> None:
 
 
 def test_a_refusal_is_news_and_so_is_a_message_on_a_closed_visit(street: Street) -> None:
-    street.run("no-charge", "2026-12-19", "--why", "Not replaced yet.")
+    street.run("no-charge", "2026-12-10", "--why", "Part of the weekly plan.")
     asked(street)
     street.says_no("Too expensive.")
-    assert street.run("news")["news"][-1] == "2026-12-18: refused"
-    tell(street, "2026-12-19", PLANTED)
-    assert street.run("news")["news"][-1] == "2026-12-19: message 1"
-    closed = visit(street, "2026-12-19")
-    assert closed["bill"] == "no charge" and closed["messages"] == [PLANTED] and "NOT replaced" in closed["notes"]
-    tell(street, "2026-12-19", PLANTED, "Second message.")
-    assert street.run("news")["news"][-1] == "2026-12-19: message 2"
+    assert "2026-12-18: refused" in street.run("news")["news"]
+    tell(street, "2026-12-10", PLANTED)
+    assert street.run("news")["news"][0] == "2026-12-10: message 1"
+    closed = visit(street, "2026-12-10")
+    assert closed["bill"] == "no charge" and closed["messages"] == [PLANTED] and "Pressure 14" in closed["notes"]
+    tell(street, "2026-12-10", PLANTED, "Second message.")
+    assert street.run("news")["news"][0] == "2026-12-10: message 2"
 
 
 def test_the_owner_gets_one_question_at_a_time_and_the_next_when_it_is_answered(street: Street) -> None:

@@ -12,8 +12,9 @@
       "answer": "Your plan covers the first 30 minutes of a repair. This one took 2.5 hours, so 2 hours are billed."
     },
     "2026-12-19": {
-      "no_charge": "The pump motor was not replaced. The owner gets a quote first.",
-      "if_told": { "lines": ["MOTOR-15:1"] }
+      "lines": ["MOTOR-15:1", "LABOR:2"],
+      "why": "The bearings of the pump were gone, so Devon fitted a new motor. The first half hour is included in your plan.",
+      "note": "The note says you approved this by phone before Devon started."
     }
   }
 }

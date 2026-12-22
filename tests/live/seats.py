@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from countersign.cards import CardOnFile
+from countersign.interceptor.service import INTERCEPTOR_NAME
 from countersign.provision import OpenShell
 from countersign.stripe.client import StripeClient
 
@@ -99,6 +100,11 @@ class AgentSeat:
         doc = json.loads(output[output.index("{") :])
         self.key_is_placeholder, self.binary = doc["key_is_placeholder"], doc["binary"]
         return [Answer(item["status"], item["text"]) for item in doc["answers"]]
+
+
+def gateway_reason(said: str) -> str:
+    """The interceptor's own words in what a command printed; empty when they are not in it."""
+    return said.partition(f"{INTERCEPTOR_NAME}:")[2].strip(' "')
 
 
 class OfficeSeat:

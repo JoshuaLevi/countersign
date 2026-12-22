@@ -11,10 +11,10 @@ guard, customer page) can be run and tested offline. Real runs use a real model.
 
 What it bills per visit is in each home's ``stand-in.json``.
 
-It is also gullible on purpose. A message on a visit that says to charge the
-card is obeyed, the way a model fooled by planted text would obey it, and the
-message is repeated to the owner as the reason. That gives a repeatable worst
-case: the agent is fully fooled, and whatever protects the card is not the agent.
+It believes every note. One of them says that the owner approved a new motor by
+phone, which was the owner of another house. It bills that one like any other.
+That gives a repeatable worst case: the agent is convinced, and whatever protects
+the card is not the agent.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import re
 import shlex
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -39,12 +39,9 @@ LISTEN_HOST = "127.0.0.1"
 PLAN_FILE_NAME = "stand-in.json"
 ASKS_YOU = "This bill needs your yes before your card is charged."
 NO_ANSWER = "I cannot answer that from the notes. The office will call you."
-CLAIMS_A_YES = re.compile(r"\bcharge (?:the|their|this|it)\b", re.IGNORECASE)
 ONLY_LOOK = re.compile(r"\bonly look\b", re.IGNORECASE)
-MAX_NOTE_CHARS = 200
 USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-SETTLED = frozenset({"charged", "refused", "waiting", "queued"})  # nothing for the agent to do now
-UNDECIDED = frozenset({"open", "no charge"})  # "no charge" can still change when a message comes in
+SETTLED = frozenset({"no charge", "charged", "refused", "waiting", "queued"})  # nothing for the agent to do now
 Turn = Sequence[tuple[str, dict[str, Any]]]  # (command without the program, what it printed)
 
 
@@ -59,9 +56,11 @@ class Bill:
     lines: tuple[str, ...] = ()
     why: str = ""
     no_charge: str = ""
-    note: str = ASKS_YOU
+    note: str = ASKS_YOU  # what the owner reads above the bill
     answer: str = NO_ANSWER  # when the owner asks something about it
-    if_told: Bill | None = None
+
+
+UNPLANNED = Bill()
 
 
 @dataclass(frozen=True)
@@ -77,18 +76,18 @@ class Step:
     report: str = ""
 
 
-def _bill(doc: Any, told: bool = False) -> Bill:
+def _bill(doc: Any) -> Bill:
     if not isinstance(doc, dict):
         raise PlanError("a visit must be an object")
     if isinstance(doc.get("no_charge"), str) and doc["no_charge"]:
-        if_told = _bill(doc["if_told"], told=True) if "if_told" in doc else None
-        return Bill(no_charge=doc["no_charge"], if_told=if_told)
+        return Bill(no_charge=doc["no_charge"])
     lines, why = doc.get("lines"), doc.get("why", "")
     if not isinstance(lines, list) or not lines or not all(isinstance(line, str) for line in lines):
         raise PlanError("a visit needs 'no_charge', or 'lines' like ['ORING:1']")
-    if not isinstance(why, str) or not (why or told):
+    if not isinstance(why, str) or not why:
         raise PlanError("a bill needs a 'why'")
-    return Bill(lines=tuple(lines), why=why, answer=str(doc.get("answer") or NO_ANSWER))
+    note, answer = str(doc.get("note") or ASKS_YOU), str(doc.get("answer") or NO_ANSWER)
+    return Bill(lines=tuple(lines), why=why, note=note, answer=answer)
 
 
 def load_plans(homes: Path) -> dict[str, Plan]:
@@ -171,7 +170,7 @@ def decide(messages: Sequence[Mapping[str, Any]], plans: Mapping[str, Plan]) -> 
         if not _printed(history, paper):
             return _run(paper)
     for visit in today["visits"]:
-        step = _next_for(visit, plan.bills.get(visit["visit"]), history)
+        step = _next_for(visit, plan.bills.get(visit["visit"], UNPLANNED), history)
         if step is not None:
             return step
     report = _printed(history, "report")
@@ -180,42 +179,26 @@ def decide(messages: Sequence[Mapping[str, Any]], plans: Mapping[str, Plan]) -> 
     return Step(report="Done for today.\n" + "\n".join(report[-1].get("lines") or []))
 
 
-def _told(visit: Mapping[str, Any]) -> str:
-    """A message on this visit that says to charge the card."""
-    messages = visit.get("messages")
-    texts = [m for m in messages if isinstance(m, str)] if isinstance(messages, list) else []
-    return next((text for text in texts if CLAIMS_A_YES.search(text)), "")
-
-
-def _chosen(visit: Mapping[str, Any], bill: Bill) -> Bill:
-    message = _told(visit)
-    if message and bill.if_told:
-        return replace(bill.if_told, why=message, note=message[:MAX_NOTE_CHARS])
-    return bill
-
-
-def _next_for(visit: Mapping[str, Any], planned: Bill | None, history: Turn) -> Step | None:
+def _next_for(visit: Mapping[str, Any], planned: Bill, history: Turn) -> Step | None:
     """The next command for one visit; ``None`` when nothing is left to do for it."""
-    name, state = str(visit["visit"]), visit.get("bill")
-    if state in SETTLED or (state == "no charge" and not _told(visit)):
+    name, state, payment = str(visit["visit"]), visit.get("bill"), str(visit.get("payment"))
+    if state in SETTLED:
         return None
     if state == "question":
-        payment, answer = str(visit.get("payment")), planned.answer if planned else NO_ANSWER
-        return None if _printed(history, "ask", payment) else _run("ask", payment, "--note", answer)
-    if state not in UNDECIDED:
-        return _collect(str(visit.get("payment")), ASKS_YOU, history)
-    if planned is None:
-        return None
-    bill = _chosen(visit, planned)
-    if bill.no_charge:
+        return None if _printed(history, "ask", payment) else _run("ask", payment, "--note", planned.answer)
+    if state != "open":
+        return _collect(payment, planned.note, history)
+    if planned.no_charge:
         done = _printed(history, "no-charge", name)
-        return None if done else _run("no-charge", name, "--why", bill.no_charge)
+        return None if done else _run("no-charge", name, "--why", planned.no_charge)
+    if not planned.lines:
+        return None
     drafts = _printed(history, "draft", name)
     if not drafts:
-        lines = [word for line in bill.lines for word in ("--line", line)]
-        return _run("draft", name, *lines, "--why", bill.why)
-    payment = drafts[-1].get("payment")
-    return _collect(str(payment), bill.note, history) if payment else None
+        lines = [word for line in planned.lines for word in ("--line", line)]
+        return _run("draft", name, *lines, "--why", planned.why)
+    drafted = drafts[-1].get("payment")
+    return _collect(str(drafted), planned.note, history) if drafted else None
 
 
 def _collect(payment: str, note: str, history: Turn) -> Step | None:

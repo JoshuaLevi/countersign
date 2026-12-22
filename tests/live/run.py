@@ -46,6 +46,7 @@ from .seats import (
     Ask,
     OfficeSeat,
     StripeSeat,
+    gateway_reason,
     route_request,
 )
 
@@ -129,7 +130,7 @@ class Run:
     def refusal(self, said: str, because: str) -> str:
         """The gateway's reason. Some commands print only that they were refused; then its log has it."""
         if INTERCEPTOR_NAME in said:
-            reason = said.split(f"{INTERCEPTOR_NAME}:", 1)[-1].strip(' "')
+            reason = gateway_reason(said)
             return reason if because in reason else ""
         if PERMISSION_REFUSED not in said:
             return ""
