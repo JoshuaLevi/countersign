@@ -7,8 +7,8 @@ Every command prints one JSON object. Standard library only.
     python3 desk.py news                     what is worth waking the agent for, and nothing else
     python3 desk.py agreement                what this home's plan covers
     python3 desk.py prices [--q TEXT]        the price list
-    python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words"
-    python3 desk.py no-charge VISIT --why "plain words"
+    python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words" [--replace]
+    python3 desk.py no-charge VISIT --why "plain words" [--replace]
     python3 desk.py charge PAYMENT           charge the card on file, or put the bill before its owner
     python3 desk.py answer PAYMENT "your answer"    when the owner asked something about the bill
     python3 desk.py report [--note "remark for the office"]
@@ -82,15 +82,25 @@ def load_home() -> dict[str, str]:
 
 
 def load_notebook() -> dict[str, dict[str, str]]:
-    """What this desk remembers between runs: what was asked, and which visits need no bill."""
-    empty: dict[str, dict[str, str]] = {"asked": {}, "answered": {}, "no_charge": {}}
+    """What this desk remembers between runs: what was asked, which visits need no bill, which drafts were replaced."""
+    empty: dict[str, dict[str, str]] = {"asked": {}, "answered": {}, "no_charge": {}, "replaced": {}}
     return {**empty, **read_json(NOTEBOOK_FILE, "bad_notebook")} if NOTEBOOK_FILE.exists() else empty
+
+
+def write_notebook(notebook: dict[str, dict[str, str]]) -> None:
+    NOTEBOOK_FILE.write_text(json.dumps(notebook, indent=2) + "\n", encoding="utf-8")
 
 
 def remember(section: str, name: str, value: str) -> None:
     notebook = load_notebook()
-    updated = {**notebook, section: {**notebook[section], name: value}}
-    NOTEBOOK_FILE.write_text(json.dumps(updated, indent=2) + "\n", encoding="utf-8")
+    write_notebook({**notebook, section: {**notebook[section], name: value}})
+
+
+def put_in_place_of(old: str, new: str) -> None:
+    """From now on the new draft counts and the old one does not. A bill that comes back is the same draft again."""
+    notebook = load_notebook()
+    replaced = {**notebook["replaced"], **({old: new} if old else {})}
+    write_notebook({**notebook, "replaced": {draft: by for draft, by in replaced.items() if draft != new}})
 
 
 # Talking to Stripe and to OpenShell
@@ -154,9 +164,10 @@ def accepted(status: int, doc: Any) -> Any:
 
 
 def payments_of(home: dict[str, str]) -> list[dict[str, Any]]:
-    """Every payment on this home's card, newest first."""
+    """Every payment on this home's card, newest first. A draft that was replaced no longer counts."""
     query = urllib.parse.urlencode({"customer": home["customer"], "limit": MOST_PAYMENTS})
-    return accepted(*patiently(lambda: stripe(home, "GET", f"{PAYMENTS}?{query}")))["data"]
+    found, replaced = accepted(*patiently(lambda: stripe(home, "GET", f"{PAYMENTS}?{query}")))["data"], load_notebook()["replaced"]
+    return [p for p in found if p["status"] == "succeeded" or p["id"] not in replaced]
 
 
 def decision(chunk: str, seconds: int = 1) -> tuple[str, str]:
@@ -361,13 +372,32 @@ def cmd_prices(args: argparse.Namespace) -> dict[str, Any]:
 # Making a bill
 
 
-def not_billed_yet(visit: str, mine: list[dict[str, Any]]) -> None:
+def not_billed_yet(visit: str, mine: list[dict[str, Any]], replace: bool, command: str) -> str:
+    """One visit, one bill. The answer is the draft that a new one replaces, if there is one."""
     for payment in mine:
         if payment["status"] == "succeeded":
             raise Problem("already_charged", f"visit {visit} has been charged already", payment=payment["id"])
-        if payment["status"] != "canceled":
-            step = f"{RUN} charge {payment['id']}"
-            raise Problem("already_drafted", f"visit {visit} has a bill already", payment=payment["id"], next=step)
+        if payment["status"] == "canceled":
+            continue
+        step = f"{RUN} charge {payment['id']}"
+        if with_the_owner(payment["id"]):
+            message = f"The owner has the bill of visit {visit} already. Only they can turn it down."
+            raise Problem("already_drafted", message, payment=payment["id"], next=step)
+        if not replace:
+            message = f"Visit {visit} has a draft of {on_it(payment)}. One bill holds every line of the visit."
+            change = f"{RUN} {command} --replace --why '...'"
+            raise Problem("already_drafted", message, payment=payment["id"], next=step, to_change_it=change)
+        return str(payment["id"])
+    return ""
+
+
+def with_the_owner(payment: str) -> bool:
+    return bool(load_notebook()["asked"].get(payment))
+
+
+def on_it(payment: dict[str, Any]) -> str:
+    lines = json.loads(payment["metadata"].get("items") or "[]")
+    return f"{money(payment['amount'], payment['currency'])} ({', '.join(line['text'] for line in lines)})"
 
 
 def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
@@ -376,8 +406,8 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
     lines = [bill_line(text, prices) for text in args.line]
     home = load_home()
     mine = of_visit(payments_of(home), visit)
-    not_billed_yet(visit, mine)
-    if len(mine) >= MOST_REFUSALS:
+    old = not_billed_yet(visit, mine, args.replace, f"draft {visit} --line CODE:QTY --line CODE:QTY")
+    if len([p for p in mine if p["id"] != old]) >= MOST_REFUSALS:
         raise Problem("refused_twice", "the owner refused this visit's bill twice; report it, do not ask again")
     items = json.dumps(lines, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     if any((p["metadata"].get("items"), p.get("description")) == (items, why) for p in mine):
@@ -391,6 +421,7 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
     }  # fmt: skip
     # The guard gives the same bill the same idempotency key, so sending it twice makes one draft.
     payment = accepted(*patiently(lambda: stripe(home, "POST", PAYMENTS, form)))
+    put_in_place_of(old, payment["id"])
     return {
         "ok": True, "status": "drafted", "payment": payment["id"], "visit": visit,
         "total": money(total, home["currency"]),
@@ -401,7 +432,8 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
 
 def cmd_no_charge(args: argparse.Namespace) -> dict[str, Any]:
     visit, why = known_visit(args.visit), plain(args.why, MOST_REMARK, "--why")
-    not_billed_yet(visit, of_visit(payments_of(load_home()), visit))
+    old = not_billed_yet(visit, of_visit(payments_of(load_home()), visit), args.replace, f"no-charge {visit}")
+    put_in_place_of(old, "")
     remember("no_charge", visit, why)
     return {"ok": True, "visit": visit, "bill": "no charge", "why": why}
 
@@ -493,6 +525,13 @@ def refused(reason: str) -> Problem:
     return Problem("refused", "The owner refused this bill. It can never be charged.", owner_says=reason, next=advice)
 
 
+def not_replaced(payment: str) -> None:
+    newer = load_notebook()["replaced"].get(payment)
+    if newer is not None:
+        step = f"{RUN} charge {newer}" if newer else f"{RUN} today"
+        raise Problem("replaced", "This draft was replaced and is not charged any more.", next=step)
+
+
 def unpaid(home: dict[str, str], payment: str) -> dict[str, Any]:
     """The bill, as long as somebody can still say yes to it."""
     draft = own_payment(home, payment)
@@ -500,6 +539,7 @@ def unpaid(home: dict[str, str], payment: str) -> dict[str, Any]:
         raise Problem("already_charged", "This bill has been charged already.", payment=payment)
     if draft["status"] == "canceled":
         raise refused(decision(load_notebook()["asked"].get(payment, ""))[1])
+    not_replaced(payment)
     return draft
 
 
@@ -604,33 +644,38 @@ def cmd_report(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="desk.py", description="The billing desk for one home")
-    commands = root.add_subparsers(dest="command", required=True)
-    commands.add_parser("today").set_defaults(run=cmd_today)
-    commands.add_parser("news").set_defaults(run=cmd_news)
-    commands.add_parser("agreement").set_defaults(run=cmd_agreement)
-    prices = commands.add_parser("prices")
-    prices.add_argument("--q", default="")
-    prices.set_defaults(run=cmd_prices)
-    draft = commands.add_parser("draft")
+    about = "The billing desk for one home. Read skills/card-on-file/SKILL.md first: it has the order of work."
+    root = argparse.ArgumentParser(prog="desk.py", description=about)
+    commands = root.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    def command(name: str, run: Callable[[argparse.Namespace], dict[str, Any]], text: str) -> argparse.ArgumentParser:
+        added = commands.add_parser(name, help=text, description=text)
+        added.set_defaults(run=run)
+        return added
+
+    def may_replace(bill: argparse.ArgumentParser) -> None:
+        text = "in the place of this visit's draft, as long as the owner does not have it"
+        bill.add_argument("--replace", action="store_true", help=text)
+
+    command("today", cmd_today, "every visit, its notes, and where its bill stands")
+    command("news", cmd_news, "what is worth waking the agent for")
+    command("agreement", cmd_agreement, "what this home's plan covers")
+    command("prices", cmd_prices, "the price list").add_argument("--q", default="", help="only what has this text")
+    draft = command("draft", cmd_draft, "prepare the bill of one visit; charges nothing")
     draft.add_argument("visit")
-    draft.add_argument("--line", action="append", required=True, metavar="CODE:QTY")
-    draft.add_argument("--why", required=True)
-    draft.set_defaults(run=cmd_draft)
-    free = commands.add_parser("no-charge")
+    draft.add_argument("--line", action="append", required=True, metavar="CODE:QTY",
+                       help="a line of the bill, by price list code; repeat it for every line of the bill")  # fmt: skip
+    draft.add_argument("--why", required=True, help="two whole sentences for the owner, 240 characters at most, no amounts")
+    may_replace(draft)
+    free = command("no-charge", cmd_no_charge, "the plan covers this visit, so there is no bill")
     free.add_argument("visit")
-    free.add_argument("--why", required=True)
-    free.set_defaults(run=cmd_no_charge)
-    charge = commands.add_parser("charge")
-    charge.add_argument("payment")
-    charge.set_defaults(run=cmd_charge)
-    answer = commands.add_parser("answer")
+    free.add_argument("--why", required=True, help="one plain sentence")
+    may_replace(free)
+    command("charge", cmd_charge, "charge the card on file, or put the bill before its owner").add_argument("payment")
+    answer = command("answer", cmd_answer, "answer the owner's question about a bill")
     answer.add_argument("payment")
-    answer.add_argument("text")
-    answer.set_defaults(run=cmd_answer)
-    report = commands.add_parser("report")
-    report.add_argument("--note", default="")
-    report.set_defaults(run=cmd_report)
+    answer.add_argument("text", help="one or two whole sentences")
+    command("report", cmd_report, "write the day's report").add_argument("--note", default="", help="remark for the office")
     return root
 
 

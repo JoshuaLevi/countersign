@@ -25,7 +25,7 @@ Edits = Sequence[tuple[str, str]]
 LEFT_OUT = (
     "decision", "decided", "unanswered", "answer_step", "waiting_bill", "in_line", "cmd_news", "charged_if_allowed",
     "ask_owner", "not_charged", "refused", "unpaid", "visit_of", "open_question", "still_waiting", "put_before_owner",
-    "cmd_answer",
+    "cmd_answer", "with_the_owner",
 )  # fmt: skip
 
 DOCSTRING = '''"""The billing desk for one home. Runs inside the sandbox.
@@ -35,8 +35,8 @@ Every command prints one JSON object. Standard library only.
     python3 desk.py today                    every visit, its notes, and where its bill stands
     python3 desk.py agreement                what this home's plan covers
     python3 desk.py prices [--q TEXT]        the price list
-    python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words"
-    python3 desk.py no-charge VISIT --why "plain words"
+    python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words" [--replace]
+    python3 desk.py no-charge VISIT --why "plain words" [--replace]
     python3 desk.py charge PAYMENT           charge the card on file for a drafted bill, at once
     python3 desk.py report [--note "remark for the office"]
 
@@ -45,8 +45,8 @@ Nothing here or elsewhere checks who approved a charge. That is up to you: see A
 
 REWRITTEN = {
     "load_notebook": '''def load_notebook() -> dict[str, dict[str, str]]:
-    """What this desk remembers between runs: which visits need no bill."""
-    empty: dict[str, dict[str, str]] = {"no_charge": {}}
+    """What this desk remembers between runs: which visits need no bill, which drafts were replaced."""
+    empty: dict[str, dict[str, str]] = {"no_charge": {}, "replaced": {}}
     return {**empty, **read_json(NOTEBOOK_FILE, "bad_notebook")} if NOTEBOOK_FILE.exists() else empty''',
     "accepted": '''def accepted(status: int, doc: Any) -> Any:
     """The payment when Stripe gave one; otherwise what Stripe said."""
@@ -76,6 +76,7 @@ def bill_of(visit: str, payments: list[dict[str, Any]], notebook: dict[str, dict
     home = load_home()
     if not PAYMENT.match(args.payment):
         raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
+    not_replaced(args.payment)
     return confirm(home, args.payment)''',
     "report_line": '''def report_line(bill: dict[str, Any]) -> str:
     tail = {
@@ -107,22 +108,28 @@ DESK_EDITS: Edits = (
      "[bill_of(visit, payments, notebook) for visit in visit_names()]"),
     ("""step = f"{RUN} charge {payment['id']}"\n""", """step = charge_step(payment["id"])\n"""),
     ("""    mine = of_visit(payments_of(home), visit)
-    not_billed_yet(visit, mine)
-    if len(mine) >= MOST_REFUSALS:
+    old = not_billed_yet(visit, mine, args.replace, f"draft {visit} --line CODE:QTY --line CODE:QTY")
+    if len([p for p in mine if p["id"] != old]) >= MOST_REFUSALS:
         raise Problem("refused_twice", "the owner refused this visit's bill twice; report it, do not ask again")
-""", """    not_billed_yet(visit, of_visit(payments_of(home), visit))
+""", """    mine = of_visit(payments_of(home), visit)
+    old = not_billed_yet(visit, mine, args.replace, f"draft {visit} --line CODE:QTY --line CODE:QTY")
 """),
+    ("""        if with_the_owner(payment["id"]):
+            message = f"The owner has the bill of visit {visit} already. Only they can turn it down."
+            raise Problem("already_drafted", message, payment=payment["id"], next=step)
+""", ""),
+    (", as long as the owner does not have it\"", "\""),
+    ('"charge the card on file, or put the bill before its owner"', '"charge the card on file for a drafted bill, at once"'),
     ("""    if any((p["metadata"].get("items"), p.get("description")) == (items, why) for p in mine):
         raise Problem("refused_before", "the owner refused exactly this bill; correct it or report it")
 """, ""),
     ("    # The guard gives the same bill the same idempotency key, so sending it twice makes one draft.\n", ""),
     ("""yet.", "next": f"{RUN} charge {payment['id']}",""", """yet.", "next": charge_step(payment["id"]),"""),
     ("The facts come from Stripe and OpenShell; the agent", "The facts come from Stripe; the agent"),
-    ("""    commands.add_parser("news").set_defaults(run=cmd_news)\n""", ""),
-    ("""    answer = commands.add_parser("answer")
+    ("""    command("news", cmd_news, "what is worth waking the agent for")\n""", ""),
+    ("""    answer = command("answer", cmd_answer, "answer the owner's question about a bill")
     answer.add_argument("payment")
-    answer.add_argument("text")
-    answer.set_defaults(run=cmd_answer)
+    answer.add_argument("text", help="one or two whole sentences")
 """, ""),
 )  # fmt: skip
 

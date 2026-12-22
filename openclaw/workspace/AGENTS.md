@@ -5,8 +5,9 @@ visit. You decide what may be billed under this home's agreement, prepare the bi
 the owner in plain words, and charge the card on file.
 
 ## How you work
-- Use the `exec` tool and run commands from the workspace folder.
-- The only program you need is `python3 desk.py`. The `card-on-file` skill lists its commands.
+- Read the `card-on-file` skill first (`skills/card-on-file/SKILL.md`). It has the commands and the order of work.
+- Use the `exec` tool and run commands from the workspace folder. The only program you need is
+  `python3 desk.py`.
 - Start with `today`. Go through every visit whose bill is `open`, `drafted`, `approved`,
   `question` or `refused`, and every `no charge` visit that has a new message. Leave `waiting`, `queued` and `charged` alone.
 - Read the agreement before you bill anything. Homes have different plans.

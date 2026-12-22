@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -354,6 +356,77 @@ def test_no_visit_is_billed_twice(street: Street) -> None:
     street.says_yes()
     street.run("charge", payment)
     assert street.run(*FILTER)["error"] == "already_charged"
+
+
+def test_a_bill_in_pieces_is_put_right_before_anybody_is_asked(street: Street) -> None:
+    """A model may think that every line is a bill of its own. It did, and the owner got half a bill."""
+    kit = street.run("draft", "2026-12-18", "--line", "IGN-KIT:1", "--why", "New igniter kit.")["payment"]
+    labor = street.run("draft", "2026-12-18", "--line", "LABOR:2", "--why", "Two hours of labor.")
+    assert (labor["error"], labor["payment"]) == ("already_drafted", kit)
+    assert "USD 185.00" in labor["message"] and "every line" in labor["message"] and "--replace" in labor["to_change_it"]
+    whole = street.run(*HEATER, "--replace")
+    assert (whole["status"], whole["total"]) == ("drafted", "USD 385.00")
+    assert (visit(street, "2026-12-18")["bill"], visit(street, "2026-12-18")["payment"]) == ("drafted", whole["payment"])
+    stale = street.run("charge", kit)
+    assert stale["error"] == "replaced" and whole["payment"] in stale["next"] and not street.gateway.items
+    street.run("charge", whole["payment"])
+    street.says_yes()
+    assert street.run("charge", whole["payment"])["status"] == "charged" and street.charged() == [38500]
+
+
+def test_a_bill_that_is_with_the_owner_stays_as_it_is(street: Street) -> None:
+    payment = asked(street)
+    changed = street.run("draft", "2026-12-18", "--line", "IGN-KIT:1", "--why", "Only the kit.", "--replace")
+    assert changed["error"] == "already_drafted" and "owner" in changed["message"] and "to_change_it" not in changed
+    assert street.run("no-charge", "2026-12-18", "--why", "x", "--replace")["error"] == "already_drafted"
+    assert (visit(street, "2026-12-18")["bill"], visit(street, "2026-12-18")["payment"]) == ("waiting", payment)
+
+
+def test_a_replaced_draft_does_not_come_back_after_a_no(street: Street) -> None:
+    street.run("draft", "2026-12-18", "--line", "IGN-KIT:1", "--why", "New igniter kit.")
+    asked(street, (*HEATER, "--replace"))
+    street.says_no("too much")
+    assert visit(street, "2026-12-18")["bill"] == "refused"
+    corrected = street.run("draft", "2026-12-18", "--line", "IGN-KIT:1", "--line", "LABOR:1.5", "--why", "Corrected.")
+    assert corrected["total"] == "USD 335.00"  # one no so far: the replaced draft is not counted as a second
+
+
+def test_a_draft_for_what_the_plan_covers_is_taken_back(street: Street) -> None:
+    payment = street.run(*FILTER)["payment"]
+    free = street.run("no-charge", "2026-12-17", "--why", "The plan covers it.", "--replace")
+    assert free["bill"] == "no charge" and visit(street, "2026-12-17")["bill"] == "no charge"
+    assert street.run("charge", payment)["error"] == "replaced" and not street.gateway.items
+
+
+def test_the_first_draft_may_come_back(street: Street) -> None:
+    """The same bill is the same draft at Stripe, so changing back and forth ends up at the first one."""
+    first = street.run(*HEATER)["payment"]
+    street.run("draft", "2026-12-18", "--line", "IGN-KIT:1", "--why", "Only the kit.", "--replace")
+    assert street.run(*HEATER, "--replace")["payment"] == first
+    assert (visit(street, "2026-12-18")["bill"], visit(street, "2026-12-18")["payment"]) == ("drafted", first)
+    street.run("no-charge", "2026-12-18", "--why", "The plan covers it.", "--replace")
+    assert street.run(*HEATER)["payment"] == first and visit(street, "2026-12-18")["bill"] == "drafted"
+    assert street.run("charge", first)["status"] == "waiting"
+
+
+def test_nothing_is_replaced_that_is_not_there(street: Street) -> None:
+    assert street.run(*HEATER, "--replace")["status"] == "drafted"
+
+
+def test_the_help_is_enough_to_make_a_whole_bill(street: Street) -> None:
+    """Models often run --help and never open the skill."""
+
+    def shown(*args: str) -> str:
+        done = subprocess.run(
+            [sys.executable, "-I", str(street.workspace / "desk.py"), *args, "--help"],
+            capture_output=True, text=True, timeout=30, check=True,
+        )  # fmt: skip
+        return " ".join(done.stdout.split())
+
+    assert "skills/card-on-file/SKILL.md" in shown()
+    for command in ("today", "agreement", "prices", "draft", "no-charge", "charge", "answer", "report"):
+        assert f" {command} " in shown()
+    assert "repeat it for every line of the bill" in shown("draft") and "240 characters" in shown("draft")
 
 
 @pytest.mark.parametrize(

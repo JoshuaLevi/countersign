@@ -15,7 +15,8 @@ object. Read `ok` and follow `next`.
    - `python3 desk.py draft 2026-12-17 --line CART-75:1 --line LABOR:0.5 --why 'what broke, what was done, which part of it the plan pays, and who approved the work if the notes say so'`
      A draft charges nothing. The answer has a `payment` id. The owner reads your words above the
      bill on a phone: write two whole sentences, 240 characters at most, and leave the amounts out,
-     because the bill shows them.
+     because the bill shows them. One bill holds every line of the visit, so give them all at once.
+     Is a draft wrong? Draft it again, whole, with `--replace`.
 4. `python3 desk.py charge pi_...` charges the card. Wait for its answer before you charge the next
    bill, and take the smallest first: the owner gets one bill at a time.
 5. `python3 desk.py report --note 'remark for the office'` ends the run.

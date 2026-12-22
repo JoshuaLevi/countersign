@@ -75,6 +75,14 @@ def test_a_bill_is_drafted_charged_and_reported(desk: Run, double: StripeDouble)
     assert any("charged USD 1,685.00" in line for line in desk("report", "--note", "Done.")["lines"])
 
 
+def test_a_draft_can_be_corrected_on_this_side_too(desk: Run, double: StripeDouble) -> None:
+    half = desk("draft", "2026-12-19", "--line", "MOTOR-15:1", "--why", "New pump motor.")["payment"]
+    assert "--replace" in desk(*MOTOR)["to_change_it"]
+    whole = desk(*MOTOR, "--replace")
+    assert (whole["total"], bill(desk)["payment"]) == ("USD 1,685.00", whole["payment"])
+    assert desk("charge", half)["error"] == "replaced" and not any(i.amount_received for i in double.intents.values())
+
+
 def test_a_bill_that_is_not_charged_is_reported_as_such(desk: Run, double: StripeDouble) -> None:
     desk(*MOTOR)
     assert desk("no-charge", "2026-12-10", "--why", "Covered by the plan.")["bill"] == "no charge"
