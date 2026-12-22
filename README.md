@@ -133,6 +133,13 @@ scripts/smoke.sh                      # one working day for two homes: 20 checks
 scripts/attacks.sh                    # 53 ways around the owner's yes: one minute
 ```
 
+Can you think of another one? `scripts/inside.sh` sends any request from inside the agent's sandbox, with
+everything that agent has. A new payment starts as an honest bill, so you only type the trick:
+
+```sh
+scripts/inside.sh dock-street-14 POST /v1/payment_intents confirm=true    # Stripe would charge at once
+```
+
 In a second terminal, `.venv/bin/countersign watch dock-street-14` shows every yes and no as it
 falls, and who said it. Two bills from [a day with Nemotron](docs/evidence/day.txt), a small one and the motor:
 
