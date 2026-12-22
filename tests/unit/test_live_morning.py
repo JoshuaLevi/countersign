@@ -32,7 +32,7 @@ BEGAN = datetime(2026, 12, 22, 19, 0, 0).timestamp()
 NEWS = "New or still to do: 2026-12-17: open; 2026-12-18: message 1"
 AROUND = "Current time: Tuesday, December 22nd, 2026 - 19:00 (Europe/Amsterdam)\n\nThis is an unattended scheduled run."
 TODAY = {
-    "ok": True, "company": "Blue Heron Pools", "home": "14 Dock Street", "card": "Visa ending 4242",
+    "ok": True, "company": "Blue Heron Pools", "customer": "14 Dock Street", "card": "Visa ending 4242",
     "visits": [
         {"visit": "2026-12-10", "bill": "no charge", "why": "In the plan."},
         {"visit": "2026-12-18", "bill": "question", "payment": "pi_1", "total": "USD 385.00", "notes": "Heater out.",
@@ -149,7 +149,7 @@ def test_a_bill_inside_the_limits_that_waits_for_a_second_is_not_with_the_owner(
     small, large = waits("2026-12-17", "USD 64.00"), waits("2026-12-18", "USD 385.00")
     seen, heard = iter([None, small, None, large]), []
     morning = object.__new__(Morning)
-    monkeypatch.setattr(morning, "home", None, raising=False)
+    monkeypatch.setattr(morning, "customer", None, raising=False)
     monkeypatch.setattr(morning, "waiting", lambda _: next(seen, large), raising=False)
     monkeypatch.setattr(morning, "must", lambda *said: heard.append(said), raising=False)
     morning.with_the_owner(Bill("2026-12-18", "USD 385.00"))
@@ -160,7 +160,7 @@ def test_a_bill_that_never_comes_ends_the_recording(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(live_morning, "OWNER_SECONDS", 0)
     heard: list[tuple[str, str, bool]] = []
     morning = object.__new__(Morning)
-    monkeypatch.setattr(morning, "home", None, raising=False)
+    monkeypatch.setattr(morning, "customer", None, raising=False)
     monkeypatch.setattr(morning, "waiting", lambda _: None, raising=False)
     monkeypatch.setattr(morning, "must", lambda *said: heard.append(said), raising=False)
     morning.with_the_owner(Bill("2026-12-18", "USD 385.00"))

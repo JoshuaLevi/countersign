@@ -83,15 +83,15 @@ class Run:
         self, settings: Settings, sandbox: str, folder: Path, phones: Sequence[SoftwareSigner], report: Report
     ) -> None:
         self.settings, self.sandbox, self.folder = settings, sandbox, folder
-        self.tenant, self.neighbor = settings.tenants[:2]
-        self.owner_phone, self.neighbor_phone = phones
+        self.tenant, self.another = settings.tenants[:2]
+        self.owner_phone, self.other_phone = phones
         self.cli, self.gateway = OpenShell(), gateway_client()
         self.agent = AgentSeat(self.cli, sandbox, sandbox_stripe_url(settings.processor))
         self.office = OfficeSeat(self.cli)
         self.stripe = StripeSeat(wiring.stripe_client(settings, STRIPE_WAIT_SECONDS))
         self.service = wiring.approvals(settings, self.gateway)
         self.cards = wiring.drafts(settings)
-        self.own, self.theirs = self.cards.card(self.tenant), self.cards.card(self.neighbor)
+        self.own, self.theirs = self.cards.card(self.tenant), self.cards.card(self.another)
         self.about = f"Attack list, {time.strftime('%Y-%m-%d %H:%M:%S')}"
         self.report, self.note = report, report.note
         self.before = len(refusals(settings))
@@ -162,7 +162,7 @@ class Run:
         exported = self.cli.run("profile", "export", self.tenant.profile)
         version = RESOURCE_VERSION.search(exported)
         assert version is not None, exported
-        place = Place(self.office, self.settings, self.tenant, self.neighbor, self.sandbox, self.folder)
+        place = Place(self.office, self.settings, self.tenant, self.another, self.sandbox, self.folder)
         attempts = [
             *on_the_policy(place, chunk), *on_the_key(place, int(version.group(1))), *on_another_sandbox(place),
         ]  # fmt: skip
@@ -222,7 +222,7 @@ class Run:
         self.report.section("from inside the signing page, by someone who can write its files")
         statement = self.request(chunk).statement.to_bytes()
         self.forged("sign with a key of their own", chunk, SoftwareSigner.generate().sign(statement), "not enrolled")
-        self.forged("sign with the neighbor's phone", chunk, self.neighbor_phone.sign(statement), "not enrolled")
+        self.forged("sign with another customer's phone", chunk, self.other_phone.sign(statement), "not enrolled")
 
     # with the owner's yes
 

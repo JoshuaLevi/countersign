@@ -35,7 +35,7 @@ from countersign.openclaw_setup import (
     install,
     missing_agent_binaries,
     profile_dir,
-    render_home,
+    render_customer,
     sandbox_stripe_url,
     workspace_in_use,
 )
@@ -91,8 +91,8 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
         Path(openshell), PLUGIN_DIR, files.policy, gateway_port(settings, tenant),
         tuple(args.models), args.image, args.relay_port, args.scripted_port,
     )  # fmt: skip
-    home = render_home(tenant, card, settings.company, sandbox_stripe_url(settings.processor))
-    install(tenant, home, layout, runtime, WORKSPACE_TEMPLATE, settings.papers)
+    customer = render_customer(tenant, card, settings.company, sandbox_stripe_url(settings.processor))
+    install(tenant, customer, layout, runtime, WORKSPACE_TEMPLATE, settings.papers)
     _drop_outdated(shell, settings, tenant)
     if args.fresh:
         forget_the_day(layout.workspace)

@@ -1,4 +1,4 @@
-"""The places from which somebody can try to get at a homeowner's card.
+"""The places from which somebody can try to get at a customer's card.
 
 * the agent's sandbox: the agent, or whoever took it over
 * the office: OpenShell's own command line and API, with the operator's certificate
@@ -85,7 +85,7 @@ class Answer:
 
 
 class AgentSeat:
-    """A shell inside the sandbox that holds the homeowner's credential."""
+    """A shell inside the sandbox that holds the customer's credential."""
 
     def __init__(self, cli: OpenShell, sandbox: str, stripe: str) -> None:
         self.cli, self.sandbox, self.stripe = cli, sandbox, stripe

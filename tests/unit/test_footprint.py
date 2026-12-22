@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.live.footprint import Part, container_mb, per_home, processes_in, table, tree_mb
+from tests.live.footprint import Part, container_mb, per_customer, processes_in, table, tree_mb
 
 pytestmark = pytest.mark.unit
 
@@ -44,17 +44,17 @@ def test_a_sandbox_that_does_not_run_is_an_error_and_not_zero() -> None:
         container_mb(STATS, ("oc-third",))
 
 
-def test_one_home_is_the_average_and_the_shared_parts_are_left_out() -> None:
+def test_one_customer_is_the_average_and_the_shared_parts_are_left_out() -> None:
     parts = (Part("OpenShell's gateway", 60.0), Part("OpenClaw", 200.0, "a"), Part("sandbox", 40.0, "a"), Part("OpenClaw", 300.0, "b"))
-    assert per_home(parts) == 270.0
+    assert per_customer(parts) == 270.0
 
 
-def test_the_table_ends_with_what_is_shared_and_what_a_home_adds() -> None:
+def test_the_table_ends_with_what_is_shared_and_what_a_customer_adds() -> None:
     shown = table((Part("OpenShell's gateway", 60.4), Part("OpenClaw", 200.0, "14 Dock Street"), Part("sandbox", 40.2, "14 Dock Street")))
     assert shown.splitlines() == [
         "  OpenShell's gateway                      60 MB",
         "  OpenClaw, 14 Dock Street                200 MB",
         "  sandbox, 14 Dock Street                  40 MB",
-        "shared by all homes                        60 MB",
-        "for every home                            240 MB",
+        "shared by all customers                    60 MB",
+        "for every customer                        240 MB",
     ]

@@ -22,7 +22,7 @@ from countersign.openclaw_setup import (
     install,
     missing_agent_binaries,
     render_config,
-    render_home,
+    render_customer,
     sandbox_stripe_url,
 )
 from tests.unit.factories import CARD_A, CARD_B, TENANT_A, TENANT_B, make_settings
@@ -31,7 +31,7 @@ pytestmark = pytest.mark.unit
 
 PROJECT = Path(__file__).resolve().parents[2]
 TEMPLATE, PAPERS = PROJECT / "openclaw" / "workspace", PROJECT / "examples" / "pools"
-HOME = render_home(TENANT_A, CARD_A, "Blue Heron Pools", "https://api.stripe.com")
+HOME = render_customer(TENANT_A, CARD_A, "Blue Heron Pools", "https://api.stripe.com")
 TOKEN = "t" * 32
 
 
@@ -59,8 +59,8 @@ def set_up(tmp_path: Path) -> Layout:
     return place
 
 
-def test_the_desk_knows_its_own_home_and_card_only() -> None:
-    assert (HOME["home"], HOME["customer"], HOME["payment_method"]) == (
+def test_the_desk_knows_its_own_customer_and_card_only() -> None:
+    assert (HOME["title"], HOME["id"], HOME["payment_method"]) == (
         TENANT_A.title, CARD_A.customer, CARD_A.payment_method,
     )  # fmt: skip
     assert CARD_B.customer not in json.dumps(HOME) and TENANT_B.title not in json.dumps(HOME)
@@ -165,16 +165,16 @@ def test_odd_model_ids_are_refused(tmp_path: Path) -> None:
 def test_install_writes_the_desk_and_a_private_profile(tmp_path: Path) -> None:
     place = set_up(tmp_path)
     written = {str(p.relative_to(place.workspace)) for p in place.workspace.rglob("*") if p.is_file()}
-    assert {"desk.py", "AGENTS.md", "agreement.md", "prices.json", "home.json"} <= written
+    assert {"desk.py", "AGENTS.md", "agreement.md", "prices.json", "customer.json"} <= written
     assert "skills/card-on-file/SKILL.md" in written and "visits/2026-12-18.md" in written
-    assert json.loads((place.workspace / "home.json").read_text()) == HOME
+    assert json.loads((place.workspace / "customer.json").read_text()) == HOME
     assert stat.S_IMODE(place.config_file.stat().st_mode) == 0o600
     assert stat.S_IMODE(place.profile_dir.stat().st_mode) == 0o700
 
 
 def test_the_answers_for_the_stand_in_model_never_reach_the_agent(tmp_path: Path) -> None:
     place = set_up(tmp_path)
-    assert (PAPERS / "homes" / TENANT_A.name / "stand-in.json").is_file()
+    assert (PAPERS / "customers" / TENANT_A.name / "stand-in.json").is_file()
     assert not list(place.workspace.rglob("stand-in.json"))
 
 
@@ -195,7 +195,7 @@ def test_a_new_day_can_start_with_an_empty_desk(tmp_path: Path) -> None:
     (place.workspace / "reports" / "2026-12-19.md").write_text("x")
     forget_the_day(place.workspace)
     left = {p.name for p in place.workspace.iterdir()}
-    assert not left & {"desk.json", "messages.json", "reports"} and {"visits", "home.json"} <= left
+    assert not left & {"desk.json", "messages.json", "reports"} and {"visits", "customer.json"} <= left
     forget_the_day(place.workspace)  # nothing to forget is fine
 
 
@@ -208,7 +208,7 @@ def test_generated_files_hold_no_key_material(tmp_path: Path) -> None:
 
 def test_a_home_without_paperwork_or_a_wrong_folder_is_refused(tmp_path: Path) -> None:
     with pytest.raises(SetupError, match="no paperwork for ferry-lane-3"):
-        other = render_home(TENANT_B, CARD_B, "Blue Heron Pools", "https://api.stripe.com")
+        other = render_customer(TENANT_B, CARD_B, "Blue Heron Pools", "https://api.stripe.com")
         install(TENANT_B, other, layout(tmp_path), runtime(tmp_path), TEMPLATE, tmp_path)
     with pytest.raises(SetupError, match="workspace template"):
         install(TENANT_A, HOME, layout(tmp_path), runtime(tmp_path), tmp_path, PAPERS)

@@ -2,9 +2,7 @@
 .env
 .env.*
 !.env.example
-/state/
-/state-offline/
-/state-rentals/
+/state*/
 /run/
 /runs/
 /logs/

@@ -17,7 +17,7 @@ import pytest
 from countersign import cli, cli_rounds
 from countersign.config import Tenant
 from countersign.openclaw_setup import SetupError
-from countersign.rounds import MAX_DESK_BYTES, NEW_HOME, RoundError, Rounds, SandboxDesks
+from countersign.rounds import MAX_DESK_BYTES, NEW_CUSTOMER, RoundError, Rounds, SandboxDesks
 
 from .factories import AGENT_BINARIES, TENANT_A, TENANT_B, make_settings
 
@@ -52,7 +52,7 @@ def test_only_the_home_with_news_wakes_its_agent_and_only_once(tmp_path: Path) -
     desks = Desks({"ferry-lane-3": ["2026-12-18: open"]})
     one = rounds(desks, tmp_path, [0.0])
     seen = one.once()
-    assert [(visit.home, visit.news, visit.trouble) for visit in seen] == [
+    assert [(visit.customer, visit.news, visit.trouble) for visit in seen] == [
         ("14 Dock Street", (), ""), ("3 Ferry Lane", ("2026-12-18: open",), ""),
     ]  # fmt: skip
     one.once()
@@ -95,7 +95,7 @@ def test_more_homes_can_be_visited_at_once_and_are_told_in_their_own_order(tmp_p
             return super().news(home)
 
     seen = Rounds(make_settings(tmp_path), Together({}), at_once=2).once()
-    assert [visit.home for visit in seen] == ["14 Dock Street", "3 Ferry Lane"]
+    assert [visit.customer for visit in seen] == ["14 Dock Street", "3 Ferry Lane"]
 
 
 # Looking at a desk inside its sandbox
@@ -106,7 +106,7 @@ def workspace(tmp_path: Path) -> Path:
     folder = tmp_path / "workspace"
     (folder / "visits").mkdir(parents=True)
     (folder / "visits" / "2026-12-18.md").write_text("Heater igniter.")
-    (folder / "home.json").write_text("{}")
+    (folder / "customer.json").write_text("{}")
     (folder / "desk.py").write_text("print('changed by the agent')")
     (folder / "SOUL.md").write_text("not needed for a look")
     return folder
@@ -135,7 +135,7 @@ def test_a_look_takes_the_papers_into_the_sandbox_and_our_own_desk(workspace: Pa
     assert desks(workspace, shell).news(TENANT_A) == ("2026-12-18: open",)
     assert shell.commands[0][:6] == ["openshell", "sandbox", "exec", "-n", "oc-one", "--no-tty"]
     with tarfile.open(fileobj=io.BytesIO(shell.given[0])) as taken:
-        assert sorted(taken.getnames()) == ["desk.py", "home.json", "visits/2026-12-18.md"]
+        assert sorted(taken.getnames()) == ["customer.json", "desk.py", "visits/2026-12-18.md"]
         desk = taken.extractfile("desk.py")
         assert desk is not None and b"changed by the agent" not in desk.read()
 
@@ -172,7 +172,7 @@ def test_a_desk_that_cannot_be_read_is_trouble_and_not_silence(workspace: Path, 
 
 def test_a_home_without_a_sandbox_gets_one_from_openclaw_by_working_there(workspace: Path) -> None:
     shell = Shell()
-    assert desks(workspace, shell, sandboxes=("home-a",)).news(TENANT_A) == (NEW_HOME,)
+    assert desks(workspace, shell, sandboxes=("home-a",)).news(TENANT_A) == (NEW_CUSTOMER,)
     assert shell.commands == []
 
 
@@ -219,7 +219,7 @@ def test_one_round_says_who_worked_and_what_went_wrong(
     printed = capsys.readouterr().out
     assert "14 Dock Street: no sandbox" in printed
     assert "3 Ferry Lane: 2026-12-18: open, the agent worked" in printed
-    assert "2 homes, 1 with something new" in printed
+    assert "2 customers, 1 with something new" in printed
 
 
 def test_with_every_it_goes_on_until_it_is_stopped(
@@ -236,4 +236,4 @@ def test_with_every_it_goes_on_until_it_is_stopped(
     monkeypatch.setattr(cli_rounds.time, "sleep", sleep)
     assert cli.main(["--config", str(config), "openclaw-rounds", "--every", "300"]) == 0
     assert waited == [300, 300, 300]
-    assert capsys.readouterr().out.count("2 homes, nothing new") == 1  # a quiet round is only said once
+    assert capsys.readouterr().out.count("2 customers, nothing new") == 1  # a quiet round is only said once

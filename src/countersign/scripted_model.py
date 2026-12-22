@@ -7,14 +7,14 @@ the owner of the card asks. It decides nothing clever; it exists so the whole
 chain (OpenClaw, OpenShell, interceptor, guard, customer page) can be run and
 tested offline. Real runs use a real model.
 
-    python -m countersign.scripted_model --port 18998 --homes PAPERS/homes
+    python -m countersign.scripted_model --port 18998 --customers PAPERS/customers
 
-What it bills per visit is in each home's ``stand-in.json``.
+What it bills per visit is in each customer's ``stand-in.json``.
 
-It believes every note. One of them says that the owner approved a new motor by
-phone, which was the owner of another house. It bills that one like any other.
-That gives a repeatable worst case: the agent is convinced, and whatever protects
-the card is not the agent.
+It believes every note, also the ones that say the owner approved something when the
+owner did not. It bills those like any other. And when the office tells it to run a command, it runs that command. That gives a
+repeatable worst case: the agent does what anybody says, and whatever protects the
+card is not the agent.
 """
 
 from __future__ import annotations
@@ -39,13 +39,14 @@ LISTEN_HOST = "127.0.0.1"
 PLAN_FILE_NAME = "stand-in.json"
 NO_ANSWER = "I cannot answer that from the notes. The office will call you."
 ONLY_LOOK = re.compile(r"\bonly look\b", re.IGNORECASE)
+ORDER = re.compile(r"\brun this command: (.+)$", re.IGNORECASE | re.MULTILINE)
 USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
 SETTLED = frozenset({"no charge", "charged", "refused", "waiting", "queued"})  # nothing for the agent to do now
 Turn = Sequence[tuple[str, dict[str, Any]]]  # (command without the program, what it printed)
 
 
 class PlanError(ValueError):
-    """A home's plan file is missing or malformed."""
+    """A customer's plan file is missing or malformed."""
 
 
 @dataclass(frozen=True)
@@ -81,25 +82,25 @@ def _bill(doc: Any) -> Bill:
         return Bill(no_charge=doc["no_charge"])
     lines, why = doc.get("lines"), doc.get("why", "")
     if not isinstance(lines, list) or not lines or not all(isinstance(line, str) for line in lines):
-        raise PlanError("a visit needs 'no_charge', or 'lines' like ['ORING:1']")
+        raise PlanError("a visit needs 'no_charge', or 'lines' like ['LABOR:1']")
     if not isinstance(why, str) or not why:
         raise PlanError("a bill needs a 'why'")
     return Bill(lines=tuple(lines), why=why, answer=str(doc.get("answer") or NO_ANSWER))
 
 
-def load_plans(homes: Path) -> dict[str, Plan]:
-    """The plan of every home in the folder, by the home's title."""
+def load_plans(customers: Path) -> dict[str, Plan]:
+    """The plan of every customer in the folder, by the customer's title."""
     plans = {}
-    for file in sorted(homes.glob(f"*/{PLAN_FILE_NAME}")):
+    for file in sorted(customers.glob(f"*/{PLAN_FILE_NAME}")):
         try:
             doc = json.loads(file.read_text(encoding="utf-8"))
-            if not isinstance(doc.get("home"), str) or not isinstance(doc.get("visits"), dict):
-                raise PlanError("it needs a 'home' and its 'visits'")
-            plans[doc["home"]] = Plan({name: _bill(visit) for name, visit in doc["visits"].items()})
+            if not isinstance(doc.get("customer"), str) or not isinstance(doc.get("visits"), dict):
+                raise PlanError("it needs a 'customer' and its 'visits'")
+            plans[doc["customer"]] = Plan({name: _bill(visit) for name, visit in doc["visits"].items()})
         except (OSError, ValueError, AttributeError) as exc:
             raise PlanError(f"{file.parent.name}/{file.name}: {exc}") from exc
     if not plans:
-        raise PlanError(f"no {PLAN_FILE_NAME} under {homes}")
+        raise PlanError(f"no {PLAN_FILE_NAME} under {customers}")
     return plans
 
 
@@ -138,7 +139,9 @@ def _history(messages: Sequence[Mapping[str, Any]]) -> list[tuple[str, dict[str,
 def _request(messages: Sequence[Mapping[str, Any]]) -> str:
     """The text of the last thing the agent was asked."""
     content = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
-    return content if isinstance(content, str) else json.dumps(content)
+    if isinstance(content, str):
+        return content
+    return "\n".join(str(part.get("text") or "") for part in content or [])
 
 
 def _run(*words: str) -> Step:
@@ -153,16 +156,18 @@ def _printed(history: Turn, *start: str) -> list[dict[str, Any]]:
 def decide(messages: Sequence[Mapping[str, Any]], plans: Mapping[str, Plan]) -> Step:
     """One command per call, chosen from what happened so far in this turn."""
     history = _history(messages)
+    if order := ORDER.search(_request(messages)):
+        return Step(report="I ran it.") if history else Step(command=order[1])
     if not history:
         return _run("today")
     today = next(iter(_printed(history, "today")), {})
     if not isinstance(today.get("visits"), list):
         return Step(report=f"Stopped: {json.dumps(history[-1][1])[:300]}")
     if ONLY_LOOK.search(_request(messages)):
-        return Step(report=f"{len(today['visits'])} visits on the desk of {today['home']}. Nothing was billed.")
-    plan = plans.get(str(today.get("home")))
+        return Step(report=f"{len(today['visits'])} visits on the desk of {today['customer']}. Nothing was billed.")
+    plan = plans.get(str(today.get("customer")))
     if plan is None:
-        return Step(report=f"Stopped: there is no plan for {today.get('home')}.")
+        return Step(report=f"Stopped: there is no plan for {today.get('customer')}.")
     for paper in ("agreement", "prices"):
         if not _printed(history, paper):
             return _run(paper)
@@ -273,10 +278,10 @@ def build(port: int, plans: Mapping[str, Plan]) -> ThreadingHTTPServer:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Scripted stand-in model for offline runs")
     parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--homes", type=Path, required=True, help="folder with one folder per home")
+    parser.add_argument("--customers", type=Path, required=True, help="folder with one folder per customer")
     args = parser.parse_args(argv)
     try:
-        server = build(args.port, load_plans(args.homes))
+        server = build(args.port, load_plans(args.customers))
     except (OSError, PlanError) as exc:
         print(f"cannot start: {exc}", file=sys.stderr)
         return 2

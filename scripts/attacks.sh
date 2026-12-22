@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tries to charge a homeowner without their yes, live, in every way we could think of.
+# Tries to charge a customer's card without the owner's yes, live, in every way we could think of.
 #
 #   scripts/attacks.sh [--out FILE]
 #

@@ -1,10 +1,10 @@
-"""What does it take to keep the homes running?
+"""What does it take to keep the customers' agents running?
 
     python -m tests.live.footprint [--config FILE] [--out FILE]
 
 Reads how much memory every part of a running set-up holds: OpenShell's gateway and Countersign's
-three services, which all homes share, and for every home its sandbox and its OpenClaw gateway. Or,
-with `services.sh start rounds`, the one watcher that all homes share instead of those. The
+three services, which all customers share, and for each its sandbox and its OpenClaw gateway. Or,
+with `services.sh start rounds`, the one watcher that all customers share instead of those. The
 stand-ins for Stripe and for the model are left out, because a company would not run those. A
 process counts with everything it holds, also what it shares with another process, so the real
 numbers are a little lower.
@@ -29,7 +29,7 @@ from .report import ROOT, RUNS
 from .turns import OFFLINE, CommandFailed, run
 
 SERVICES = {"interceptor": "check on the rules", "guard": "check on the requests", "payer": "the owner's page"}
-WATCHER = "the watcher of all homes"
+WATCHER = "the watcher of all customers"
 GATEWAY = "openshell-gateway"
 IN_MB = {"KiB": 1 / 1024, "MiB": 1.0, "GiB": 1024.0, "B": 1 / 1024**2}
 
@@ -42,11 +42,11 @@ class Process:
 
 @dataclass(frozen=True)
 class Part:
-    """One part of the set-up. Without a home it is shared by all homes."""
+    """One part of the set-up. Without a customer it is shared by all."""
 
     what: str
     mb: float
-    home: str = ""
+    customer: str = ""
 
 
 def processes_in(listed: str) -> Mapping[int, Process]:
@@ -83,17 +83,17 @@ def _mb(shown: str) -> float:
 
 
 def shared(parts: Sequence[Part]) -> float:
-    return sum(part.mb for part in parts if not part.home)
+    return sum(part.mb for part in parts if not part.customer)
 
 
-def per_home(parts: Sequence[Part]) -> float:
-    homes = {part.home for part in parts if part.home}
-    return (sum(part.mb for part in parts) - shared(parts)) / len(homes)
+def per_customer(parts: Sequence[Part]) -> float:
+    customers = {part.customer for part in parts if part.customer}
+    return (sum(part.mb for part in parts) - shared(parts)) / len(customers)
 
 
 def table(parts: Sequence[Part]) -> str:
-    named = [(f"  {part.what}{', ' if part.home else ''}{part.home}", part.mb) for part in parts]
-    rows = (*named, ("shared by all homes", shared(parts)), ("for every home", per_home(parts)))
+    named = [(f"  {part.what}{', ' if part.customer else ''}{part.customer}", part.mb) for part in parts]
+    rows = (*named, ("shared by all customers", shared(parts)), ("for every customer", per_customer(parts)))
     return "\n".join(f"{name:<40}{round(mb):>5} MB" for name, mb in rows)
 
 
@@ -114,17 +114,17 @@ def look(settings: Settings) -> tuple[Part, ...]:
     common += [Part(what, tree_mb(processes, recorded(name))) for name, what in SERVICES.items()]
     if watcher := recorded("rounds"):
         common += [Part(WATCHER, tree_mb(processes, watcher))]
-    homes = []
+    customers = []
     for tenant in settings.tenants:
         if not watcher:
             openclaw = recorded(f"openclaw-{tenant.name}")
-            homes += [Part("OpenClaw", tree_mb(processes, openclaw), tenant.title)]
-        homes += [Part("sandbox", container_mb(stats, roster.sandboxes_of(tenant)), tenant.title)]
-    return (*common, *homes)
+            customers += [Part("OpenClaw", tree_mb(processes, openclaw), tenant.title)]
+        customers += [Part("sandbox", container_mb(stats, roster.sandboxes_of(tenant)), tenant.title)]
+    return (*common, *customers)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="What does it take to keep the homes running?")
+    parser = argparse.ArgumentParser(description="What does it take to keep the customers' agents running?")
     parser.add_argument("--config", type=Path, default=OFFLINE)
     parser.add_argument("--out", type=Path, default=RUNS / "footprint.json")
     args = parser.parse_args(argv)

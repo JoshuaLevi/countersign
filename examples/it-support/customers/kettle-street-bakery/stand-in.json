@@ -1,0 +1,10 @@
+{
+  "customer": "Kettle Street Bakery",
+  "visits": {
+    "2026-12-15": { "no_charge": "Help from our desk is part of the plan." },
+    "2026-12-18": {
+      "lines": ["AP-WIFI:1", "LABOR:1"],
+      "why": "Your card terminal lost the wifi because the access point was worn out, so Priya fitted a new one in 1.5 hours. The first half hour is included in your plan."
+    }
+  }
+}

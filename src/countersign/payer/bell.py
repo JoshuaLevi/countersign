@@ -1,7 +1,7 @@
 """Tells the owner what they would want to know at once, with a message from OpenClaw: a bill waits for
 them, their question has an answer, or their card was charged without asking them.
 
-The message is one fixed sentence with the home and the amount. Nothing that the agent wrote is in it, and
+The message is one fixed sentence with the customer and the amount. Nothing that the agent wrote is in it, and
 there is never a link, so a message with a link is not from the company. The agent can't send one either: its
 tools all run in its sandbox, and the OpenClaw that sends these has the company's channel and no agent.
 """
@@ -36,7 +36,7 @@ BILL = "bill"  # what a message was about. For a charge that is who said yes to 
 LOOK_SECONDS = 5.0
 CHARGES_EVERY = timedelta(minutes=5)
 SEND_SECONDS = 120
-MOST_A_DAY = 10  # of one kind, for one home: whoever takes over an agent can't keep a phone ringing
+MOST_A_DAY = 10  # of one kind, for one customer: whoever takes over an agent can't keep a phone ringing
 PATIENCE_SECONDS = (30, 60, 120, 300, 600)  # after the first, the second, … failure in a row
 REMEMBERED_BYTES = 1_000_000  # of the log, when the page starts again
 MOST_REASON = 200

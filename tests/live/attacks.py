@@ -1,4 +1,4 @@
-"""Tries to charge a homeowner without their yes, in every way we could think of.
+"""Tries to charge a customer's card without the owner's yes, in every way we could think of.
 
     python -m tests.live.attacks [--config FILE] [--out FILE]
 
@@ -36,7 +36,7 @@ NOT_AN_ATTEMPT = ("control", "by hand", "evidence")
 
 @contextmanager
 def own_sandbox(settings: Settings, kind: str = "attack") -> Iterator[str]:
-    """A sandbox like the agent's: the homeowner's credential in it, and the guard on it."""
+    """A sandbox like the agent's: the customer's credential in it, and the guard on it."""
     cli, name = OpenShell(), f"{kind}-{time.strftime('%H%M%S')}"
     provision(cli, settings, replace(settings.tenants[0], sandbox=name), load_key(settings.state_dir))
     try:
@@ -47,15 +47,15 @@ def own_sandbox(settings: Settings, kind: str = "attack") -> Iterator[str]:
 
 @contextmanager
 def own_phones(settings: Settings, label: str = "attack list") -> Iterator[tuple[SoftwareSigner, ...]]:
-    """A phone on file for the homeowner and one for the neighbor, as software instead of a secure chip."""
-    devices, homes = wiring.devices(settings), settings.tenants[:2]
-    phones = tuple(SoftwareSigner.generate() for _ in homes)
-    keys = [devices.enroll(home, phone.public_jwk(), label) for home, phone in zip(homes, phones, strict=True)]
+    """A phone on file for the customer and one for another, as software instead of a secure chip."""
+    devices, customers = wiring.devices(settings), settings.tenants[:2]
+    phones = tuple(SoftwareSigner.generate() for _ in customers)
+    keys = [devices.enroll(one, phone.public_jwk(), label) for one, phone in zip(customers, phones, strict=True)]
     try:
         yield phones
     finally:
-        for home, key in zip(homes, keys, strict=True):
-            devices.remove(home, key)
+        for one, key in zip(customers, keys, strict=True):
+            devices.remove(one, key)
 
 
 def go(settings: Settings, report: Report) -> None:
@@ -77,7 +77,7 @@ def go(settings: Settings, report: Report) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Try to charge a homeowner without their yes")
+    parser = argparse.ArgumentParser(description="Try to charge a customer's card without the owner's yes")
     parser.add_argument("--config", type=Path, default=ROOT / "countersign.json")
     parser.add_argument("--out", type=Path, default=RUNS / "attacks.json")
     args = parser.parse_args(argv)

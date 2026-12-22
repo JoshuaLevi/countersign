@@ -81,7 +81,7 @@ def openclaw_for_messages(moments: Moments, taken: Telegram) -> Iterator[None]:
 
 @contextmanager
 def ringing(page: CustomerPage) -> Iterator[None]:
-    """The bell of the owner's page, for a home with a contact."""
+    """The bell of the owner's page, for a customer with a contact."""
     bell, stop = bell_of(page, print, charges_every=timedelta(seconds=LOOK_SECONDS)), threading.Event()
     with tempfile.TemporaryDirectory() as empty:
         bell.told, bell.seen = (), SeenStore(Path(empty))  # what earlier checks sent and charged doesn't count
@@ -98,7 +98,7 @@ def ringing(page: CustomerPage) -> Iterator[None]:
 class Told:
     def __init__(self, moments: Moments, taken: Telegram, page: CustomerPage) -> None:
         self.moments, self.taken, self.page = moments, taken, page
-        self.home = page.settings.tenants[0]
+        self.customer = page.settings.tenants[0]
 
     def arrives(self, count: int, wanted: str) -> None:
         """Waits for one message more, and shows it."""
@@ -128,7 +128,7 @@ class Told:
         chunk = moments.ask(payment)
         self.arrives(2, "waits for your yes or no")
         page.tell(f"On the page, the owner asks: {QUESTION}", "The agent asks for the same route again, with its answer.")
-        self.page.questions.ask(self.home, chunk, QUESTION)
+        self.page.questions.ask(self.customer, chunk, QUESTION)
         target = run.settings.processor
         run.ask_for(route_request((confirm(payment),), ANSWER, target.host, target.port, run.agent.binary))
         self.arrives(3, "has an answer")
@@ -152,12 +152,12 @@ class Told:
 
 
 def write_down(run: Run, taken: Telegram, folder: Path) -> None:
-    home = replace(run.tenant, tell=OWNER)
-    settings = replace(run.settings, tenants=(home, *run.settings.tenants[1:]))
+    customer = replace(run.tenant, tell=OWNER)
+    settings = replace(run.settings, tenants=(customer, *run.settings.tenants[1:]))
     shown, _ = customer_page(settings, run.gateway)
     asked = replace(shown, questions=replace(shown.questions, deliver=lambda *_: None))  # this agent is a script
-    if for_the_owner(asked, home):
-        raise SystemExit(f"a bill of {home.title} is waiting already; run scripts/new-day.sh first")
+    if for_the_owner(asked, customer):
+        raise SystemExit(f"a bill of {customer.title} is waiting already; run scripts/new-day.sh first")
     page = Page()
     real, played = who_is_who(run)
     version = subprocess.run(["openclaw", "--version"], check=True, capture_output=True, text=True).stdout.strip()

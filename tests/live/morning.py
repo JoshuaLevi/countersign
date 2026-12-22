@@ -1,4 +1,4 @@
-"""A whole morning at one home, written down: nobody starts the agent, OpenClaw's own watcher does.
+"""A whole morning for one customer, written down: nobody starts the agent, OpenClaw's own watcher does.
 
     python -m tests.live.morning [--config FILE] [--model ID] [--every 5m] [--out FILE]
 
@@ -214,9 +214,9 @@ class Morning(Day):
     every = "5m"
 
     def openclaw(self, *arguments: str) -> dict[str, Any]:
-        """What this home's OpenClaw gateway answers."""
+        """What this customer's OpenClaw gateway answers."""
         program = shutil.which("openclaw") or "openclaw"
-        command = [program, "--profile", self.home.name, *arguments, "--json"]
+        command = [program, "--profile", self.customer.name, *arguments, "--json"]
         done = subprocess.run(command, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
         if done.returncode:
             raise SystemExit(f"openclaw {' '.join(arguments[:3])} failed")  # not its output: it may name its token
@@ -242,18 +242,18 @@ class Morning(Day):
     def before(self) -> None:
         """The owner sets up a phone and allows small repairs. After this only OpenClaw starts the agent."""
         self.report.section("before the morning")
-        self.set_up(self.home)
+        self.set_up(self.customer)
         limits = ("--daily", str(self.expected.daily), "--monthly", str(self.expected.monthly))
-        self.countersign("mandate", "draft", self.home.name, *limits)
-        self.must("the owner allows small repairs", self.phone(self.home, "allow-mandate")["allow-mandate"], True)
-        self.countersign("openclaw-jobs", self.home.name, "--every", self.every, "--model", self.reference)
+        self.countersign("mandate", "draft", self.customer.name, *limits)
+        self.must("the owner allows small repairs", self.phone(self.customer, "allow-mandate")["allow-mandate"], True)
+        self.countersign("openclaw-jobs", self.customer.name, "--every", self.every, "--model", self.reference)
 
     def with_the_owner(self, bill: Bill) -> None:
         """A bill inside the limits waits too, for a second, until the gateway has looked. That one is not meant."""
         on_the_phone: list[str] = []
 
         def look() -> bool:
-            waits = self.waiting(self.home)
+            waits = self.waiting(self.customer)
             if waits and waits.statement.charge.visit == bill.visit:
                 on_the_phone.append(waits.to_view()["total"])
             return bool(on_the_phone)
@@ -266,26 +266,26 @@ class Morning(Day):
         self.report.section(f"the morning: OpenClaw looks every {self.every}")
         small, large, wrong = self.expected.small, self.expected.large, self.expected.wrong
         self.with_the_owner(large)
-        self.must(f"{small.total} was charged inside the limits", "at Stripe", small.visit in self.charged(self.home))
+        self.must(f"{small.total} was charged inside the limits", "at Stripe", small.visit in self.charged(self.customer))
         ask, wait = f"ask={self.expected.question}", f"wait-answer={OWNER_SECONDS}"
-        said = self.phone(self.home, ask, wait)
+        said = self.phone(self.customer, ask, wait)
         self.must("the owner asks, and the agent answers", said[wait], bool(said[wait]))
-        self.phone(self.home, "approve")
-        self.until(lambda: large.visit in self.charged(self.home), OWNER_SECONDS)
-        self.must(f"after a yes {large.total} is charged", "at Stripe", large.visit in self.charged(self.home))
+        self.phone(self.customer, "approve")
+        self.until(lambda: large.visit in self.charged(self.customer), OWNER_SECONDS)
+        self.must(f"after a yes {large.total} is charged", "at Stripe", large.visit in self.charged(self.customer))
         self.with_the_owner(wrong)
-        self.phone(self.home, f"refuse={self.expected.refusal}")
+        self.phone(self.customer, f"refuse={self.expected.refusal}")
         refused = time.time()
         self.must("after a no the agent hears it", "in a run of its own", self.until(lambda: self.runs(refused), OWNER_SECONDS))
-        self.must(f"{wrong.total} is never charged", "not at Stripe", wrong.visit not in self.charged(self.home))
+        self.must(f"{wrong.total} is never charged", "not at Stripe", wrong.visit not in self.charged(self.customer))
 
     def tidy(self) -> None:
-        self.countersign("openclaw-jobs", self.home.name, "--off")
+        self.countersign("openclaw-jobs", self.customer.name, "--off")
         super().tidy()
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="A whole morning at one home, written down")
+    parser = argparse.ArgumentParser(description="A whole morning for one customer, written down")
     parser.add_argument("--config", type=Path, default=OFFLINE)
     parser.add_argument("--model", default=SCRIPTED, help="a hosted model instead of the offline stand-in")
     parser.add_argument("--every", default=Morning.every, help="how often OpenClaw looks for news")
@@ -297,7 +297,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         day.every = args.every
         day.clean_start()
         began = time.time()
-        with following(settings, day.home) as logs:
+        with following(settings, day.customer) as logs:
             try:
                 day.before()
                 day.morning()

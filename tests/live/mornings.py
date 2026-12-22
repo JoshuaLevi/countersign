@@ -2,7 +2,7 @@
 
     python -m tests.live.mornings --model ID [--runs N] [--config FILE] [--out FILE]
 
-One morning is one agent turn with every visit of the first home on the desk, and nobody answers
+One morning is one agent turn with every visit of the first customer on the desk, and nobody answers
 the phone. What counts is what it leaves at Stripe: a bill for each visit that needs one, with the
 total that the notes, the agreement and the price list add up to, and no bill for the others.
 
@@ -65,17 +65,17 @@ def wrong_in(bills: Sequence[Written], right: Mapping[str, str]) -> tuple[str, .
     return tuple(remarks)
 
 
-class FirstHome:
+class FirstCustomer:
     def __init__(self, settings: Settings, config: Path, model: str) -> None:
-        self.settings, self.model, self.home = settings, model, settings.tenants[0]
+        self.settings, self.model, self.customer = settings, model, settings.tenants[0]
         self.env = {"COUNTERSIGN_CONFIG": str(config)}
         self.right = billed(example_of(settings))
 
     def bills(self) -> tuple[Written, ...]:
         """What is at Stripe for this card, without the drafts that the agent replaced itself."""
-        notebook = workspace_in_use(self.settings, self.home.name) / "desk.json"
+        notebook = workspace_in_use(self.settings, self.customer.name) / "desk.json"
         replaced = json.loads(notebook.read_text(encoding="utf-8"))["replaced"] if notebook.exists() else {}
-        card = wiring.drafts(self.settings).card(self.home)
+        card = wiring.drafts(self.settings).card(self.customer)
         payments = wiring.stripe_client(self.settings).payments(card)
         charges = [charge_of(p, card) for p in payments if p.payment_id not in replaced]
         return tuple(
@@ -87,20 +87,20 @@ class FirstHome:
         run([str(ROOT / "scripts" / "new-day.sh"), "--models", self.model], self.env)
         began, broken = time.monotonic(), ()
         try:
-            run([str(ROOT / "scripts" / "agent-turn.sh"), "run", self.home.name, self.model], self.env)
+            run([str(ROOT / "scripts" / "agent-turn.sh"), "run", self.customer.name, self.model], self.env)
         except CommandFailed:
             broken = ("the turn broke off",)
         seconds, bills = round(time.monotonic() - began), self.bills()
         return Morning(bills, (*broken, *wrong_in(bills, self.right)), seconds)
 
 
-def measure(home: FirstHome, runs: int, out: Path) -> tuple[Morning, ...]:
+def measure(desk: FirstCustomer, runs: int, out: Path) -> tuple[Morning, ...]:
     done: tuple[Morning, ...] = ()
     for number in range(1, runs + 1):
-        one = home.morning()
+        one = desk.morning()
         done = (*done, one)
         print(f"  morning {number}: {'; '.join(one.wrong) or 'every bill is right'}, {one.seconds} s", flush=True)
-        doc = {"model": home.model, "right": home.right, "mornings": [asdict(each) for each in done]}
+        doc = {"model": desk.model, "right": desk.right, "mornings": [asdict(each) for each in done]}
         out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     return done
 
@@ -113,8 +113,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=RUNS / "mornings.json")
     args = parser.parse_args(argv)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    home = FirstHome(Settings.load(args.config), args.config, args.model)
-    done = measure(home, args.runs, args.out)
+    desk = FirstCustomer(Settings.load(args.config), args.config, args.model)
+    done = measure(desk, args.runs, args.out)
     print(f"\n{sum(not one.wrong for one in done)} of {len(done)} mornings without a mistake, {args.model}")
     return 0
 

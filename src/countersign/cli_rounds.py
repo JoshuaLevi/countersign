@@ -1,4 +1,4 @@
-"""`openclaw-rounds`: one watcher for all homes, instead of an OpenClaw gateway that stays on for each."""
+"""`openclaw-rounds`: one watcher for all customers, instead of an OpenClaw gateway that stays on for each."""
 
 from __future__ import annotations
 
@@ -37,8 +37,8 @@ def cmd_openclaw_rounds(settings: Settings, args: argparse.Namespace) -> int:
     roster = wiring.roster(settings, gateway_client())
     env = {**os.environ, "COUNTERSIGN_CONFIG": str(args.config.resolve())}
     desks = SandboxDesks(
-        OpenShell().binary, roster.sandboxes_of, lambda home: workspace_in_use(settings, home.name),
-        lambda home: args.model or model_in_use(home.name), partial(subprocess.run, env=env),
+        OpenShell().binary, roster.sandboxes_of, lambda customer: workspace_in_use(settings, customer.name),
+        lambda customer: args.model or model_in_use(customer.name), partial(subprocess.run, env=env),
     )  # fmt: skip
     rounds = Rounds(settings, desks, at_once=max(1, args.at_once))
     visits = _round(rounds, tell=True)
@@ -53,7 +53,7 @@ def cmd_openclaw_rounds(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    rounds = commands.add_parser("openclaw-rounds", help="one watcher for all homes; OpenClaw starts only for news")
+    rounds = commands.add_parser("openclaw-rounds", help="one watcher for all customers; OpenClaw starts only for news")
     rounds.add_argument("--every", type=int, default=0, metavar="SECONDS", help="go on, with this pause between rounds")
     rounds.add_argument("--at-once", type=int, default=AT_ONCE, metavar="N",
                         help=f"at most this many OpenClaws in memory, about a gigabyte each (default {AT_ONCE})")

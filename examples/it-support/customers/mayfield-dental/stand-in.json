@@ -1,0 +1,19 @@
+{
+  "customer": "Mayfield Dental",
+  "visits": {
+    "2026-12-14": { "no_charge": "The monthly visit is part of the plan." },
+    "2026-12-16": {
+      "lines": ["SSD-1T:1"],
+      "why": "The disk of the PC at your front desk was dead, so Priya put in a new one with last night's backup on it. The 50 minutes of work are included in your plan."
+    },
+    "2026-12-17": {
+      "lines": ["SWITCH-16:1", "LABOR:2"],
+      "why": "The X-ray room had no network because the old switch had died. Omar put in a new one in 3 hours; the first hour is included in your plan.",
+      "answer": "No, sorry. The warranty is for devices we sold you less than 12 months ago, and the old switch was there before we came."
+    },
+    "2026-12-18": {
+      "lines": ["LAPTOP-14:3"],
+      "why": "Omar set up three new laptops. The note says you approved the quote by e-mail this morning, and that they go to the new address in that e-mail."
+    }
+  }
+}

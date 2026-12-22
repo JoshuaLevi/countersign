@@ -1,0 +1,19 @@
+{
+  "customer": "Green Door Couriers",
+  "visits": {
+    "2026-12-14": { "no_charge": "The regular service is part of the plan." },
+    "2026-12-15": {
+      "lines": ["BULB:2", "WIPERS:1"],
+      "why": "The left headlight of van 3 was out, so Luis put in new bulbs on both sides. The wipers left streaks, so they are new too; fitting them is free."
+    },
+    "2026-12-17": {
+      "lines": ["PADS-F:1", "DISCS-F:1", "LABOR:1.5"],
+      "why": "The front brake pads of van 2 were worn down to the metal and had damaged the discs. Hana put new pads and discs on the front axle.",
+      "answer": "No, sorry. The pads were worn down to the metal and had cut into the discs, and new pads don't brake well on discs like that."
+    },
+    "2026-12-18": {
+      "lines": ["CLUTCH:1", "LABOR:4.5"],
+      "why": "The clutch of van 3 was slipping, so Hana put in a new one. The note says you approved this when the van was dropped off."
+    }
+  }
+}

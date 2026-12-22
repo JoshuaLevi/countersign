@@ -1,8 +1,8 @@
-"""All homes on one watcher, live: OpenClaw only runs while a home has work.
+"""All customers on one watcher, live: OpenClaw only runs while one has work.
 
-    python -m tests.live.rounds [--homes N] [--config FILE] [--out FILE]
+    python -m tests.live.rounds [--customers N] [--config FILE] [--out FILE]
 
-With --homes it first sets up a street of that many homes. Otherwise it takes the homes that are
+With --customers it first sets up a street of that many. Otherwise it takes the customers that are
 set up now, on a clean day. The scripted model plays the agents, so it costs nothing.
 """
 
@@ -31,7 +31,7 @@ WORKED = ", the agent worked"
 class Street:
     def __init__(self, config: Path, report: Report) -> None:
         self.config, self.settings, self.report = config, Settings.load(config), report
-        self.homes = self.settings.tenants
+        self.customers = self.settings.tenants
         self.service = wiring.approvals(self.settings, gateway_client(), wiring.shown_payments(self.settings))
         self.history = wiring.card_history(self.settings)
 
@@ -42,19 +42,19 @@ class Street:
         return run([sys.executable, "-m", cli.__name__, "--config", str(self.config), *arguments])
 
     def round(self) -> tuple[list[str], float]:
-        """One round past every home: whose agent worked, and how long it took."""
+        """One round past every customer: whose agent worked, and how long it took."""
         began = time.monotonic()
         said = self.countersign("openclaw-rounds")
         woken = [line.split("Z  ", 1)[1].split(":", 1)[0] for line in said.splitlines() if line.endswith(WORKED)]
         return woken, time.monotonic() - began
 
     def running(self) -> list[str]:
-        """Homes that hold an OpenClaw in memory at this moment."""
+        """Customers that hold an OpenClaw in memory at this moment."""
         commands = run(["ps", "-axo", "command="]).splitlines()
-        return [home.title for home in self.homes if any(f"--profile {home.name} " in line for line in commands)]
+        return [one.title for one in self.customers if any(f"--profile {one.name} " in line for line in commands)]
 
-    def waiting(self, home: Tenant) -> PendingCharge | None:
-        payable, _ = self.service.pending(home)
+    def waiting(self, tenant: Tenant) -> PendingCharge | None:
+        payable, _ = self.service.pending(tenant)
         return payable[0] if len(payable) == 1 else None
 
     def check(self, what: str, result: str, ok: bool) -> None:
@@ -63,28 +63,28 @@ class Street:
     # what has to happen
 
     def a_morning(self) -> None:
-        self.report.section(f"{len(self.homes)} homes, one watcher, and no OpenClaw that stays on")
+        self.report.section(f"{len(self.customers)} customers, one watcher, and no OpenClaw that stays on")
         woken, seconds = self.round()
-        everybody = [home.title for home in self.homes]
-        self.check("the first round finds work in every home", f"{len(woken)} agents worked, {seconds:.0f} s", woken == everybody)
-        bills = [bill for home in self.homes if (bill := self.waiting(home))]
+        everybody = [one.title for one in self.customers]
+        self.check("the first round finds work at every customer", f"{len(woken)} agents worked, {seconds:.0f} s", woken == everybody)
+        bills = [bill for one in self.customers if (bill := self.waiting(one))]
         totals = ", ".join(sorted({bill.to_view()["total"] for bill in bills}))
-        self.check("each has one bill waiting for its own owner", f"{len(bills)} bills of {totals}", len(bills) == len(self.homes))
+        self.check("each has one bill waiting for its own owner", f"{len(bills)} bills of {totals}", len(bills) == len(self.customers))
         self.check("nobody's OpenClaw stays in memory", f"{len(self.running())} running", not self.running())
 
     def a_quiet_round(self) -> None:
         woken, seconds = self.round()
-        each = seconds / len(self.homes)
-        self.check("the next round wakes nobody", f"{seconds:.0f} s, {each:.1f} s for every home", not woken)
+        each = seconds / len(self.customers)
+        self.check("the next round wakes nobody", f"{seconds:.0f} s, {each:.1f} s for every customer", not woken)
 
     def one_yes(self) -> None:
-        home = self.homes[-1]
-        if not device_path(self.settings, home).exists():
-            self.countersign("enroll-test-device", home.name)
-        self.countersign("sign", home.name)
+        last = self.customers[-1]
+        if not device_path(self.settings, last).exists():
+            self.countersign("enroll-test-device", last.name)
+        self.countersign("sign", last.name)
         woken, _ = self.round()
-        self.check("one owner says yes: only that agent wakes", ", ".join(woken), woken == [home.title])
-        charged = [line for tenant in self.homes for line in self.history.lines(tenant)]
+        self.check("one owner says yes: only that agent wakes", ", ".join(woken), woken == [last.title])
+        charged = [line for tenant in self.customers for line in self.history.lines(tenant)]
         said = ", ".join(f"{line.total} ({line.yes})" for line in charged) or "nothing charged"
         self.check("and charges that one bill", said, [line.yes for line in charged] == [SIGNED])
 
@@ -94,25 +94,25 @@ class Street:
             parts = footprint.look(self.settings)
         finally:
             self.script("services.sh", "stop", "rounds")
-        shared, each = footprint.shared(parts), footprint.per_home(parts)
-        total = f"{shared + each * len(self.homes):.0f} MB"
-        self.check("what it all holds while nothing happens", f"{total}: {shared:.0f} MB, and {each:.0f} MB a home", True)
+        shared, each = footprint.shared(parts), footprint.per_customer(parts)
+        total = f"{shared + each * len(self.customers):.0f} MB"
+        self.check("what it all holds while nothing happens", f"{total}: {shared:.0f} MB, and {each:.0f} MB a customer", True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="All homes on one watcher, live")
-    parser.add_argument("--homes", type=int, default=0, help="set up a street with this many homes first")
+    parser = argparse.ArgumentParser(description="All customers on one watcher, live")
+    parser.add_argument("--customers", type=int, default=0, help="set up a street with this many customers first")
     parser.add_argument("--config", type=Path, default=OFFLINE)
     parser.add_argument("--out", type=Path, default=RUNS / "rounds.json")
     args = parser.parse_args(argv)
     report = Report()
-    config = lay_out(ROOT / "run" / "street", args.homes) if args.homes else args.config.resolve()
-    if args.homes:
+    config = lay_out(ROOT / "run" / "street", args.customers) if args.customers else args.config.resolve()
+    if args.customers:
         run([str(ROOT / "scripts" / "setup.sh"), "--offline", "--rounds", "--fresh", "--settings", str(config)])
     street = Street(config, report)
-    before = "" if args.homes else street.script("services.sh", "status", "openclaw")
+    before = "" if args.customers else street.script("services.sh", "status", "openclaw")
     street.script("services.sh", "stop", "openclaw", "rounds")
-    if not args.homes:
+    if not args.customers:
         street.script("new-day.sh")
     for part in (street.a_morning, street.a_quiet_round, street.one_yes, street.what_it_holds):
         part()
@@ -120,7 +120,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             break
     if " running" in before:
         street.script("services.sh", "start", "openclaw")
-    return report.close(args.out, f"{len(report.outcomes)} checks at {len(street.homes)} homes")
+    return report.close(args.out, f"{len(report.outcomes)} checks at {len(street.customers)} customers")
 
 
 if __name__ == "__main__":

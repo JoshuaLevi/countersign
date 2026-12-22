@@ -29,7 +29,7 @@ from countersign.guard.requests import Asked
 from countersign.httpkit import Request, Response, Router, make_server
 from countersign.ledger import Ledger
 from countersign.mandate_office import MandateOffice
-from countersign.openclaw_setup import Layout, Runtime, install, render_home
+from countersign.openclaw_setup import Layout, Runtime, install, render_customer
 from countersign.profiles import render_profile
 from countersign.stripe.client import StripeClient
 from countersign.stripe.double import StripeDouble, build_router
@@ -182,7 +182,7 @@ def furnish(folder: Path, stripe_url: str) -> Path:
     """The workspace as `openclaw-setup` writes it."""
     layout = Layout(folder / "workspace", folder / "profile")
     runtime = Runtime(Path("openshell"), folder, folder / "policy.yaml", 18801)
-    home = render_home(TENANT_A, CARD_A, "Blue Heron Pools", stripe_url)
+    home = render_customer(TENANT_A, CARD_A, "Blue Heron Pools", stripe_url)
     install(TENANT_A, home, layout, runtime, TEMPLATE, PAPERS)
     return layout.workspace
 

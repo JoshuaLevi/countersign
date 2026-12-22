@@ -484,7 +484,7 @@ function offCenter(number) {
   return ink.width - ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft;
 }
 
-// A house number belongs on the plate. A customer without one just has a name.
+// A street number belongs on the plate. A customer without one just has a name.
 function showName(title) {
   const [, number, street] = /^(\d{1,4}[A-Za-z]?) (.+)$/.exec(title) || [title, "", title];
   view.plate.textContent = number;

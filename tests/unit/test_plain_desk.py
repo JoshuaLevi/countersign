@@ -58,9 +58,9 @@ def test_reading_and_billing_are_the_same_code(plain: Path) -> None:
 
 def test_the_papers_are_the_same_and_the_answers_stay_out(plain: Path) -> None:
     for file in ("agreement.md", "visits/2026-12-19.md"):
-        assert (plain / "homes" / "lane-1" / file).read_bytes() == (PAPERS / "homes" / HOME / file).read_bytes()
+        assert (plain / "customers" / "lane-1" / file).read_bytes() == (PAPERS / "customers" / HOME / file).read_bytes()
     assert (plain / "prices.json").read_bytes() == (PAPERS / "prices.json").read_bytes()
-    assert [folder.name for folder in (plain / "homes").iterdir()] == ["lane-1"]
+    assert [folder.name for folder in (plain / "customers").iterdir()] == ["lane-1"]
 
 
 @pytest.mark.parametrize("file", ["desk.py", "AGENTS.md", "skills/card-on-file/SKILL.md"])

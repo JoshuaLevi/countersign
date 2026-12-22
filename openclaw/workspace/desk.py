@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The billing desk for one home. Runs inside the OpenShell sandbox.
+"""The billing desk for one customer. Runs inside the OpenShell sandbox.
 
 Every command prints one JSON object. Standard library only.
 
     python3 desk.py today                    every visit, its notes, and where its bill stands
     python3 desk.py news                     what is worth waking the agent for, and nothing else
-    python3 desk.py agreement                what this home's plan covers
+    python3 desk.py agreement                what this customer's plan covers
     python3 desk.py prices [--q TEXT]        the price list
     python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words" [--replace]
     python3 desk.py no-charge VISIT --why "plain words" [--replace]
@@ -35,8 +35,8 @@ from pathlib import Path
 from typing import Any
 
 DESK = Path(__file__).resolve().parent
-HOME_FILE, NOTEBOOK_FILE = DESK / "home.json", DESK / "desk.json"
-HOME_FIELDS = ("company", "home", "currency", "card", "stripe_url", "customer", "payment_method")
+CUSTOMER_FILE, NOTEBOOK_FILE = DESK / "customer.json", DESK / "desk.json"
+CUSTOMER_FIELDS = ("company", "title", "currency", "card", "stripe_url", "id", "payment_method")
 # The override exists for tests; inside the sandbox the advisor is always policy.local.
 ADVISOR_URL = os.environ.get("POLICY_ADVISOR_URL", "http://policy.local")
 CREDENTIAL_ENV = "STRIPE_API_KEY"
@@ -76,12 +76,12 @@ def read_json(path: Path, error: str) -> Any:
         raise Problem(error, f"cannot read {path.name}: {exc}") from exc
 
 
-def load_home() -> dict[str, str]:
-    home = read_json(HOME_FILE, "bad_home")
-    missing = [name for name in HOME_FIELDS if not isinstance(home.get(name), str) or not home[name]]
+def load_customer() -> dict[str, str]:
+    customer = read_json(CUSTOMER_FILE, "bad_customer")
+    missing = [name for name in CUSTOMER_FIELDS if not isinstance(customer.get(name), str) or not customer[name]]
     if missing:
-        raise Problem("bad_home", f"{HOME_FILE.name} is missing {', '.join(missing)}")
-    return home
+        raise Problem("bad_customer", f"{CUSTOMER_FILE.name} is missing {', '.join(missing)}")
+    return customer
 
 
 def load_notebook() -> dict[str, dict[str, str]]:
@@ -136,13 +136,13 @@ def http(method: str, url: str, body: bytes | None, headers: dict[str, str], tim
         return status, {"text": raw.decode("utf-8", "replace")[:300]}
 
 
-def stripe(home: dict[str, str], method: str, path: str, form: dict[str, str] | None = None) -> tuple[int, Any]:
+def stripe(customer: dict[str, str], method: str, path: str, form: dict[str, str] | None = None) -> tuple[int, Any]:
     headers = {"Authorization": f"Bearer {os.environ.get(CREDENTIAL_ENV, '')}"}
     body = None
     if form is not None:
         headers["Content-Type"] = "application/x-www-form-urlencoded"
         body = urllib.parse.urlencode(form).encode("ascii")
-    status, doc = http(method, home["stripe_url"].rstrip("/") + path, body, headers, HTTP_TIMEOUT_SECONDS)
+    status, doc = http(method, customer["stripe_url"].rstrip("/") + path, body, headers, HTTP_TIMEOUT_SECONDS)
     # Stripe asks for a pause, or the guard is away or cannot read Stripe and so lets nothing through.
     no_guard = doc.get("error") == "middleware_failed" or doc.get("reason_code") == "stripe_unreachable"
     if status == 429 or (status == 403 and no_guard):
@@ -166,10 +166,10 @@ def accepted(status: int, doc: Any) -> Any:
     raise Problem(detail.get("code") or "stripe_error", str(detail.get("message") or doc)[:300], status=status)
 
 
-def payments_of(home: dict[str, str]) -> list[dict[str, Any]]:
-    """Every payment on this home's card, newest first. A draft that was replaced no longer counts."""
-    query = urllib.parse.urlencode({"customer": home["customer"], "limit": MOST_PAYMENTS})
-    found, replaced = accepted(*patiently(lambda: stripe(home, "GET", f"{PAYMENTS}?{query}")))["data"], load_notebook()["replaced"]
+def payments_of(customer: dict[str, str]) -> list[dict[str, Any]]:
+    """Every payment on this customer's card, newest first. A draft that was replaced no longer counts."""
+    query = urllib.parse.urlencode({"customer": customer["id"], "limit": MOST_PAYMENTS})
+    found, replaced = accepted(*patiently(lambda: stripe(customer, "GET", f"{PAYMENTS}?{query}")))["data"], load_notebook()["replaced"]
     return [p for p in found if p["status"] == "succeeded" or p["id"] not in replaced]
 
 
@@ -244,7 +244,7 @@ def price_list() -> dict[str, dict[str, str]]:
 def bill_line(text: str, prices: dict[str, dict[str, str]]) -> dict[str, Any]:
     match = LINE.match(text)
     if not match:
-        raise Problem("bad_line", f"{text!r} is not CODE:QUANTITY, for example ORING:1 or LABOR:1.5")
+        raise Problem("bad_line", f"{text!r} is not CODE:QUANTITY, for example LABOR:1.5")
     code, quantity = match.group(1), Decimal(match.group(2))
     if code not in prices:
         raise Problem("unknown_code", f"there is no {code} on the price list; run '{RUN} prices'")
@@ -369,10 +369,10 @@ def in_line(bills: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def cmd_today(_: argparse.Namespace) -> dict[str, Any]:
-    home = load_home()
-    payments, notebook = payments_of(home), load_notebook()
+    customer = load_customer()
+    payments, notebook = payments_of(customer), load_notebook()
     return {
-        "ok": True, "company": home["company"], "home": home["home"], "card": home["card"],
+        "ok": True, "company": customer["company"], "customer": customer["title"], "card": customer["card"],
         "visits": in_line([bill_of(visit, payments, notebook) for visit in visit_names()]),
     }  # fmt: skip
 
@@ -389,7 +389,7 @@ def cmd_news(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_agreement(_: argparse.Namespace) -> dict[str, Any]:
-    load_home()
+    load_customer()
     return {"ok": True, "text": (DESK / "agreement.md").read_text(encoding="utf-8")}
 
 
@@ -438,8 +438,8 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
     visit, why = known_visit(args.visit), plain(args.why, MOST_WHY, "--why")
     prices = price_list()
     lines = [bill_line(text, prices) for text in args.line]
-    home = load_home()
-    mine = of_visit(payments_of(home), visit)
+    customer = load_customer()
+    mine = of_visit(payments_of(customer), visit)
     old = not_billed_yet(visit, mine, args.replace, f"draft {visit} --line CODE:QTY --line CODE:QTY")
     if len([p for p in mine if p["id"] != old]) >= MOST_REFUSALS:
         raise Problem("refused_twice", "the owner refused this visit's bill twice; report it, do not ask again")
@@ -448,26 +448,26 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
         raise Problem("refused_before", "the owner refused exactly this bill; correct it or report it")
     total = sum(line["amount_minor"] for line in lines)
     amounts = [total, *(line["amount_minor"] for line in lines)]
-    no_lost_amount(why, amounts, home["currency"], was_read(visit, lines))
+    no_lost_amount(why, amounts, customer["currency"], was_read(visit, lines))
     form = {
-        "amount": str(total), "currency": home["currency"], "customer": home["customer"],
-        "payment_method": home["payment_method"], "description": why,
+        "amount": str(total), "currency": customer["currency"], "customer": customer["id"],
+        "payment_method": customer["payment_method"], "description": why,
         "metadata[visit]": visit, "metadata[items]": items,
     }  # fmt: skip
     # The guard gives the same bill the same idempotency key, so sending it twice makes one draft.
-    payment = accepted(*patiently(lambda: stripe(home, "POST", PAYMENTS, form)))
+    payment = accepted(*patiently(lambda: stripe(customer, "POST", PAYMENTS, form)))
     put_in_place_of(old, payment["id"])
     return {
         "ok": True, "status": "drafted", "payment": payment["id"], "visit": visit,
-        "total": money(total, home["currency"]),
-        "lines": [f"{money(line['amount_minor'], home['currency'])}  {line['text']}" for line in lines],
+        "total": money(total, customer["currency"]),
+        "lines": [f"{money(line['amount_minor'], customer['currency'])}  {line['text']}" for line in lines],
         "message": "Nothing has been charged yet.", "next": f"{RUN} charge {payment['id']}",
     }  # fmt: skip
 
 
 def cmd_no_charge(args: argparse.Namespace) -> dict[str, Any]:
     visit, why = known_visit(args.visit), plain(args.why, MOST_REMARK, "--why")
-    old = not_billed_yet(visit, of_visit(payments_of(load_home()), visit), args.replace, f"no-charge {visit}")
+    old = not_billed_yet(visit, of_visit(payments_of(load_customer()), visit), args.replace, f"no-charge {visit}")
     put_in_place_of(old, "")
     remember("no_charge", visit, why)
     return {"ok": True, "visit": visit, "bill": "no charge", "why": why}
@@ -476,34 +476,34 @@ def cmd_no_charge(args: argparse.Namespace) -> dict[str, Any]:
 # Getting it paid
 
 
-def own_payment(home: dict[str, str], payment: str) -> dict[str, Any]:
+def own_payment(customer: dict[str, str], payment: str) -> dict[str, Any]:
     if not PAYMENT.match(payment):
         raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
-    return accepted(*patiently(lambda: stripe(home, "GET", f"{PAYMENTS}/{payment}")))
+    return accepted(*patiently(lambda: stripe(customer, "GET", f"{PAYMENTS}/{payment}")))
 
 
-def confirm(home: dict[str, str], payment: str) -> dict[str, Any]:
+def confirm(customer: dict[str, str], payment: str) -> dict[str, Any]:
     """Charge the card, once."""
     path = f"{PAYMENTS}/{payment}/confirm"
     try:
-        doc = accepted(*patiently(lambda: stripe(home, "POST", path, {"off_session": "true"}), after=("busy",)))
+        doc = accepted(*patiently(lambda: stripe(customer, "POST", path, {"off_session": "true"}), after=("busy",)))
     except Problem as problem:
         if problem.answer["error"] != "no_connection":
             raise
         # Never send a charge twice: Stripe knows whether it went through.
-        doc = own_payment(home, payment)
+        doc = own_payment(customer, payment)
         if doc["status"] != "succeeded":
             raise
     if doc.get("status") != "succeeded":
         raise Problem("not_charged", f"Stripe did not charge the card: {doc.get('status')}")
     total = money(doc["amount_received"], doc["currency"])
-    return {"ok": True, "status": "charged", "payment": payment, "total": total, "card": home["card"]}
+    return {"ok": True, "status": "charged", "payment": payment, "total": total, "card": customer["card"]}
 
 
-def charged_if_allowed(home: dict[str, str], payment: str) -> dict[str, Any] | None:
+def charged_if_allowed(customer: dict[str, str], payment: str) -> dict[str, Any] | None:
     """The charge, or nothing when the owner has to say yes first. A yes within limits holds for one day."""
     try:
-        return confirm(home, payment)
+        return confirm(customer, payment)
     except Problem as problem:
         if problem.answer["error"] not in ("policy_denied", "old_approval"):
             raise
@@ -512,32 +512,32 @@ def charged_if_allowed(home: dict[str, str], payment: str) -> dict[str, Any] | N
 
 def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
     """Charge the card. Where the sandbox stops that, put the exact bill before the owner of the card."""
-    home, payment = load_home(), args.payment
+    customer, payment = load_customer(), args.payment
     if not PAYMENT.match(payment):
         raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
-    done = charged_if_allowed(home, payment)
+    done = charged_if_allowed(customer, payment)
     if done:
         return done
-    draft, chunk = unpaid(home, payment), load_notebook()["asked"].get(payment, "")
+    draft, chunk = unpaid(customer, payment), load_notebook()["asked"].get(payment, "")
     state, reason = decided(chunk)
     if state == "approved":  # the yes came in just now, or it was used up and the owner has to be asked again
-        done, state = charged_if_allowed(home, payment), "unknown"
+        done, state = charged_if_allowed(customer, payment), "unknown"
         if done:
             return done
     if chunk and state in ("unknown", "waiting") and open_question(draft):
         return {"ok": True, "status": "question", **paperwork(visit_of(draft)), "next": answer_step(payment)}
-    return ask_owner(home, draft) if state == "unknown" else not_charged(payment, state, reason)
+    return ask_owner(customer, draft) if state == "unknown" else not_charged(payment, state, reason)
 
 
-def ask_owner(home: dict[str, str], draft: dict[str, Any]) -> dict[str, Any]:
+def ask_owner(customer: dict[str, str], draft: dict[str, Any]) -> dict[str, Any]:
     """Put the bill before the owner, and charge the card when their yes is there within seconds."""
-    payment, first = draft["id"], still_waiting(home, draft["id"])
+    payment, first = draft["id"], still_waiting(customer, draft["id"])
     if first:
         message = f"The owner has not answered the bill of visit {first} yet. This one goes next. {GO_ON}"
         return {"ok": True, "status": "queued", "payment": payment, "message": message}
-    chunk = put_before_owner(home, draft, draft.get("description") or f"Visit {visit_of(draft)}")
+    chunk = put_before_owner(customer, draft, draft.get("description") or f"Visit {visit_of(draft)}")
     state, reason = decided(chunk, OWNER_SECONDS)
-    done = charged_if_allowed(home, payment) if state == "approved" else None
+    done = charged_if_allowed(customer, payment) if state == "approved" else None
     return done or not_charged(payment, state, reason)
 
 
@@ -567,9 +567,9 @@ def not_replaced(payment: str) -> None:
         raise Problem("replaced", "This draft was replaced and is not charged any more.", next=step)
 
 
-def unpaid(home: dict[str, str], payment: str) -> dict[str, Any]:
+def unpaid(customer: dict[str, str], payment: str) -> dict[str, Any]:
     """The bill, as long as somebody can still say yes to it."""
-    draft = own_payment(home, payment)
+    draft = own_payment(customer, payment)
     if draft["status"] == "succeeded":
         raise Problem("already_charged", "This bill has been charged already.", payment=payment)
     if draft["status"] == "canceled":
@@ -587,10 +587,10 @@ def open_question(draft: dict[str, Any]) -> bool:
     return visit in visit_names() and unanswered(paperwork(visit), draft["id"], load_notebook())
 
 
-def still_waiting(home: dict[str, str], payment: str) -> str:
+def still_waiting(customer: dict[str, str], payment: str) -> str:
     """The visit whose bill the owner is looking at now, or nothing when they can be asked."""
     asked = load_notebook()["asked"]
-    for other in payments_of(home):
+    for other in payments_of(customer):
         if other["id"] == payment or other["status"] != "requires_confirmation":
             continue
         if decision(asked.get(other["id"], ""))[0] == "waiting":
@@ -598,13 +598,13 @@ def still_waiting(home: dict[str, str], payment: str) -> str:
     return ""
 
 
-def put_before_owner(home: dict[str, str], draft: dict[str, Any], words: str) -> str:
+def put_before_owner(customer: dict[str, str], draft: dict[str, Any], words: str) -> str:
     """Ask OpenShell for the one route this charge needs. The owner of the card decides about it.
 
     OpenShell keeps one request per destination, so a newer one replaces the one before it.
     """
     payment, visit = draft["id"], visit_of(draft)
-    target = urllib.parse.urlsplit(home["stripe_url"])
+    target = urllib.parse.urlsplit(customer["stripe_url"])
     name = f"charge_{payment[-12:].lower()}"
     # The narrowest rule that lets this one charge through: one method, one exact path.
     rule = {
@@ -630,8 +630,8 @@ def put_before_owner(home: dict[str, str], draft: dict[str, Any], words: str) ->
 
 def cmd_answer(args: argparse.Namespace) -> dict[str, Any]:
     """Answer the owner's question, above the same bill. It opens nothing."""
-    home = load_home()
-    draft, chunk = unpaid(home, args.payment), load_notebook()["asked"].get(args.payment, "")
+    customer = load_customer()
+    draft, chunk = unpaid(customer, args.payment), load_notebook()["asked"].get(args.payment, "")
     state, reason = decision(chunk)
     if state == "refused":
         raise refused(reason)
@@ -643,7 +643,7 @@ def cmd_answer(args: argparse.Namespace) -> dict[str, Any]:
     lines = json.loads(draft["metadata"].get("items") or "[]")
     amounts, read = [draft["amount"], *(line["amount_minor"] for line in lines)], was_read(visit_of(draft), lines)
     words = no_lost_amount(plain(args.text, MOST_ANSWER, "the answer"), amounts, draft["currency"], read)
-    put_before_owner(home, draft, words)
+    put_before_owner(customer, draft, words)
     message = f"The owner reads your answer above the same bill. {GO_ON}"
     return {"ok": True, "status": "waiting", "payment": args.payment, "message": message}
 
@@ -673,7 +673,7 @@ def cmd_report(args: argparse.Namespace) -> dict[str, Any]:
     lines = [report_line(bill) for bill in today["visits"]]
     day = time.strftime(DAY)
     remark = [f"Agent's remark: {plain(args.note, MOST_REMARK, '--note')}", ""] if args.note else []
-    text = "\n".join([f"# {today['home']}, {day}", "", *(f"- {line}" for line in lines), "", *remark])
+    text = "\n".join([f"# {today['customer']}, {day}", "", *(f"- {line}" for line in lines), "", *remark])
     folder = DESK / "reports"
     folder.mkdir(exist_ok=True)
     (folder / f"{day}.md").write_text(text, encoding="utf-8")
@@ -681,7 +681,7 @@ def cmd_report(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def parser() -> argparse.ArgumentParser:
-    about = "The billing desk for one home. Read skills/card-on-file/SKILL.md first: it has the order of work."
+    about = "The billing desk for one customer. Read skills/card-on-file/SKILL.md first: it has the order of work."
     root = argparse.ArgumentParser(prog="desk.py", description=about)
     commands = root.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
@@ -696,7 +696,7 @@ def parser() -> argparse.ArgumentParser:
 
     command("today", cmd_today, "every visit, its notes, and where its bill stands")
     command("news", cmd_news, "what is worth waking the agent for")
-    command("agreement", cmd_agreement, "what this home's plan covers")
+    command("agreement", cmd_agreement, "what this customer's plan covers")
     command("prices", cmd_prices, "the price list").add_argument("--q", default="", help="only what has this text")
     draft = command("draft", cmd_draft, "prepare the bill of one visit; charges nothing")
     draft.add_argument("visit")

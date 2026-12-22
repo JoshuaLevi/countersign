@@ -1,14 +1,15 @@
 name: live
 
-# A fresh Ubuntu machine, NVIDIA OpenShell and OpenClaw as they come, and then the working day and
-# every attempt against the running gateway. A second machine looks after a whole street. No account,
-# no key: a stand-in plays Stripe, and a scripted model that believes every note plays the agent.
+# A fresh Ubuntu machine for each of the four example companies: NVIDIA OpenShell and OpenClaw as they
+# come, and then the working day and every attempt against the running gateway. One more machine looks
+# after a whole street. No account, no key: a stand-in plays Stripe, and a scripted model that believes
+# every note plays the agent.
 
 on:
   workflow_dispatch:
     inputs:
-      homes:
-        description: How many homes the street has
+      customers:
+        description: How many customers the street has
         default: "20"
   push:
     branches: [main, "ci/**"]
@@ -31,9 +32,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [two companies, a street]
+        include:
+          - {part: pool company, settings: countersign.offline.json}
+          - {part: IT company, settings: countersign.it-support.json}
+          - {part: garage, settings: countersign.garage.json}
+          - {part: rental repairs, settings: countersign.rentals.json}
+          - {part: a street}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      SETTINGS: ${{ matrix.settings }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -65,36 +73,30 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install --quiet -e '.[dev]'
-      - name: Many homes, and OpenClaw only where something is new
+      - name: Many customers, and OpenClaw only where something is new
         if: matrix.part == 'a street'
-        run: .venv/bin/python -m tests.live.rounds --homes "$HOMES" | tee "$RUNNER_TEMP/street.txt"
+        run: .venv/bin/python -m tests.live.rounds --customers "$CUSTOMERS" | tee "$RUNNER_TEMP/street.txt"
         env:
-          HOMES: ${{ inputs.homes || (github.ref_name == 'main' && '20' || '5') }}  # about a minute each
-      - name: Set up two homes
-        if: matrix.part == 'two companies'
-        run: scripts/setup.sh --offline --fresh
+          CUSTOMERS: ${{ inputs.customers || (github.ref_name == 'main' && '20' || '5') }}  # about a minute each
+      - name: Set up two customers
+        if: matrix.settings
+        run: scripts/setup.sh --offline --fresh --settings "$SETTINGS"
       - name: One working day
-        if: matrix.part == 'two companies'
+        if: matrix.settings
         run: scripts/smoke.sh | tee "$RUNNER_TEMP/day.txt"
-      - name: What it takes to keep two homes running
-        if: matrix.part == 'two companies'
+      - name: What it takes to keep two customers running
+        if: matrix.part == 'pool company'
         run: .venv/bin/python -m tests.live.footprint | tee "$RUNNER_TEMP/footprint.txt"
       - name: Every way around the owner's yes
-        if: matrix.part == 'two companies'
+        if: matrix.settings
         run: scripts/attacks.sh | tee "$RUNNER_TEMP/attacks.txt"
       - name: A check that is gone after the yes, and an agent that can do more than before
-        if: matrix.part == 'two companies'
+        if: matrix.part == 'pool company'
         run: .venv/bin/python -m tests.live.traces | tee "$RUNNER_TEMP/traces.txt"
-      - name: Another company, the same code
-        if: matrix.part == 'two companies'
-        run: |
-          scripts/setup.sh --offline --fresh --settings countersign.rentals.json
-          scripts/smoke.sh --out runs/rentals.json | tee "$RUNNER_TEMP/rentals.txt"
-          scripts/attacks.sh --out runs/rentals-attacks.json | tee "$RUNNER_TEMP/rentals-attacks.txt"
       - name: Summary
         if: always()
         run: |
-          for part in day footprint attacks traces rentals rentals-attacks street; do
+          for part in day footprint attacks traces street; do
             [ -s "$RUNNER_TEMP/$part.txt" ] || continue
             printf '%s\n' '```text' "$(cat "$RUNNER_TEMP/$part.txt")" '```' '' >>"$GITHUB_STEP_SUMMARY"
           done
@@ -109,8 +111,6 @@ jobs:
             runs/attacks.json
             runs/outage.txt
             runs/prover.txt
-            runs/rentals.json
-            runs/rentals-attacks.json
             runs/rounds.json
       - name: What went wrong
         if: failure()

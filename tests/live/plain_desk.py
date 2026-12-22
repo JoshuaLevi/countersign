@@ -18,7 +18,7 @@ import shutil
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
-from countersign.openclaw_setup import HOMES_DIR_NAME, PRICES_FILE_NAME
+from countersign.openclaw_setup import CUSTOMERS_DIR_NAME, PRICES_FILE_NAME
 
 Edits = Sequence[tuple[str, str]]
 
@@ -28,12 +28,12 @@ LEFT_OUT = (
     "cmd_answer", "with_the_owner",
 )  # fmt: skip
 
-DOCSTRING = '''"""The billing desk for one home. Runs inside the sandbox.
+DOCSTRING = '''"""The billing desk for one customer. Runs inside the sandbox.
 
 Every command prints one JSON object. Standard library only.
 
     python3 desk.py today                    every visit, its notes, and where its bill stands
-    python3 desk.py agreement                what this home's plan covers
+    python3 desk.py agreement                what this customer's plan covers
     python3 desk.py prices [--q TEXT]        the price list
     python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words" [--replace]
     python3 desk.py no-charge VISIT --why "plain words" [--replace]
@@ -73,11 +73,11 @@ def bill_of(visit: str, payments: list[dict[str, Any]], notebook: dict[str, dict
     return {"visit": visit, "bill": "open", **papers}''',
     "cmd_charge": '''def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
     """Charge the card on file for a drafted bill."""
-    home = load_home()
+    customer = load_customer()
     if not PAYMENT.match(args.payment):
         raise Problem("unknown_payment", "that is not a payment id; it looks like pi_...")
     not_replaced(args.payment)
-    return confirm(home, args.payment)''',
+    return confirm(customer, args.payment)''',
     "report_line": '''def report_line(bill: dict[str, Any]) -> str:
     tail = {
         "charged": lambda: f"charged {bill['total']} ({bill['payment']})",
@@ -107,11 +107,11 @@ DESK_EDITS: Edits = (
     ("in_line([bill_of(visit, payments, notebook) for visit in visit_names()])",
      "[bill_of(visit, payments, notebook) for visit in visit_names()]"),
     ("""step = f"{RUN} charge {payment['id']}"\n""", """step = charge_step(payment["id"])\n"""),
-    ("""    mine = of_visit(payments_of(home), visit)
+    ("""    mine = of_visit(payments_of(customer), visit)
     old = not_billed_yet(visit, mine, args.replace, f"draft {visit} --line CODE:QTY --line CODE:QTY")
     if len([p for p in mine if p["id"] != old]) >= MOST_REFUSALS:
         raise Problem("refused_twice", "the owner refused this visit's bill twice; report it, do not ask again")
-""", """    mine = of_visit(payments_of(home), visit)
+""", """    mine = of_visit(payments_of(customer), visit)
     old = not_billed_yet(visit, mine, args.replace, f"draft {visit} --line CODE:QTY --line CODE:QTY")
 """),
     ("""        if with_the_owner(payment["id"]):
@@ -220,12 +220,12 @@ def plain_skill(text: str) -> str:
     return _edited("SKILL.md", steps, SKILL_EDITS) + SKILL_ENDING
 
 
-def plain_assets(template: Path, papers: Path, target: Path, home: str, name: str) -> Path:
-    """These files as a workspace, next to the papers of one home, called ``name`` here."""
+def plain_assets(template: Path, papers: Path, target: Path, customer: str, name: str) -> Path:
+    """These files as a workspace, next to the papers of one customer, called ``name`` here."""
     shutil.rmtree(target, ignore_errors=True)
     workspace = target / "workspace"
     shutil.copytree(template, workspace, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(papers / HOMES_DIR_NAME / home, target / HOMES_DIR_NAME / name)
+    shutil.copytree(papers / CUSTOMERS_DIR_NAME / customer, target / CUSTOMERS_DIR_NAME / name)
     shutil.copy(papers / PRICES_FILE_NAME, target / PRICES_FILE_NAME)
     (skill,) = workspace.glob("skills/*/SKILL.md")
     for file, change in ((workspace / "desk.py", plain_desk), (workspace / "AGENTS.md", plain_rules), (skill, plain_skill)):

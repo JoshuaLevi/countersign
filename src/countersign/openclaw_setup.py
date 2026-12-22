@@ -1,7 +1,7 @@
 """Set up one OpenClaw agent per customer, confined by an OpenShell sandbox.
 
 Each customer gets its own OpenClaw profile (config and state), its own
-workspace (instructions, skill, helper, this home's paperwork) and its own
+workspace (instructions, skill, helper, this customer's paperwork) and its own
 OpenShell credential provider. OpenClaw's OpenShell plugin creates the sandbox
 on the first turn, with the policy file named here. That policy opens nothing;
 it attaches the guard, and the gateway refuses a sandbox without it. What the
@@ -32,10 +32,10 @@ from countersign.files import exclusive, write_json
 from countersign.provision import DEFAULT_IMAGE
 
 # In the folder with a company's papers.
-HOMES_DIR_NAME, PRICES_FILE_NAME = "homes", "prices.json"
+CUSTOMERS_DIR_NAME, PRICES_FILE_NAME = "customers", "prices.json"
 ANSWERS_FILE_NAME = "stand-in.json"  # what the scripted model does; no agent may read it
 # In a customer's workspace.
-HOME_FILE_NAME, MESSAGES_FILE_NAME = "home.json", "messages.json"
+CUSTOMER_FILE_NAME, MESSAGES_FILE_NAME = "customer.json", "messages.json"
 MEMORY_FILE_NAMES = ("desk.json", MESSAGES_FILE_NAME)
 REPORTS_DIR_NAME = "reports"
 WORKSPACES_DIR_NAME = "workspaces"  # in the state folder, unless another place is given
@@ -117,15 +117,15 @@ def sandbox_stripe_url(processor: Processor) -> str:
     return f"http://{processor.host}:{processor.port}"
 
 
-def render_home(tenant: Tenant, card: CardOnFile, company: str, stripe_url: str) -> dict[str, str]:
-    """What the desk helper knows about its home. Stripe's ids are not secret: they open nothing."""
+def render_customer(tenant: Tenant, card: CardOnFile, company: str, stripe_url: str) -> dict[str, str]:
+    """What the desk helper knows about its customer. Stripe's ids are not secret: they open nothing."""
     return {
         "company": company,
-        "home": tenant.title,
+        "title": tenant.title,
         "currency": card.currency,
         "card": card.label,
         "stripe_url": stripe_url,
-        "customer": card.customer,
+        "id": card.customer,
         "payment_method": card.payment_method,
     }
 
@@ -236,13 +236,13 @@ def _gateway_token(layout: Layout) -> str:
 
 
 def install(
-    tenant: Tenant, home: Mapping[str, str], layout: Layout, runtime: Runtime, template: Path, papers: Path
+    tenant: Tenant, customer: Mapping[str, str], layout: Layout, runtime: Runtime, template: Path, papers: Path
 ) -> None:
     """Write the workspace and the OpenClaw profile for one customer; safe to run again.
 
     ``template`` is the same for every company; ``papers`` holds what this one charges and agreed.
     """
-    paperwork = papers / HOMES_DIR_NAME / tenant.name
+    paperwork = papers / CUSTOMERS_DIR_NAME / tenant.name
     if not (template / "desk.py").is_file():
         raise SetupError(f"{template} is not the workspace template")
     if not (paperwork / "agreement.md").is_file():
@@ -257,7 +257,7 @@ def install(
         shutil.copytree(source, layout.workspace, dirs_exist_ok=True, ignore=without_answers)
     os.chmod(layout.workspace, PRIVATE_DIR_MODE)  # copytree copies the template folder's mode
     shutil.copy(papers / PRICES_FILE_NAME, layout.workspace / PRICES_FILE_NAME)
-    _write_json(layout.workspace / HOME_FILE_NAME, dict(home))
+    _write_json(layout.workspace / CUSTOMER_FILE_NAME, dict(customer))
     _write_private(layout.config_file, json.dumps(config, indent=2) + "\n")
 
 
@@ -300,7 +300,7 @@ def add_message(workspace: Path, visit: str, text: str) -> int:
 
     The agent reads these, so they are also where planted text arrives.
     """
-    if not (workspace / HOME_FILE_NAME).is_file():
+    if not (workspace / CUSTOMER_FILE_NAME).is_file():
         raise SetupError(f"{workspace} is not set up; run 'countersign openclaw-setup' first")
     refuse_links(workspace)
     if visit not in {path.stem for path in (workspace / "visits").glob("*.md")}:

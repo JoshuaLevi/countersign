@@ -1,4 +1,4 @@
-"""One working day for two homes, live: everything that should work, works.
+"""One working day for two customers, live: everything that should work, works.
 
     python -m tests.live.day [--config FILE] [--model ID]
 
@@ -52,7 +52,7 @@ LOOK_EVERY_SECONDS, STRIPE_TRIES = 4, 6
 class Day:
     def __init__(self, settings: Settings, config: Path, model: str, folder: Path, report: Report) -> None:
         self.settings, self.config, self.model, self.folder = settings, config, model, folder
-        self.home, self.other = settings.tenants[:2]
+        self.customer, self.other = settings.tenants[:2]
         self.expected = example_of(settings)
         self.device = f"live test phone {time.strftime('%H%M%S')}"
         self.report = report
@@ -108,6 +108,7 @@ class Day:
 
     def at_stripe(self, look: Callable[[], T]) -> T:
         """What Stripe says. Being too busy to say it is no answer, so then ask again."""
+        trouble: Exception | None = None
         for _ in range(STRIPE_TRIES):
             try:
                 return look()
@@ -142,25 +143,25 @@ class Day:
         self.report.section("before anything is billed: the owners' phones")
         with ThreadPoolExecutor(2) as pool:
             for tenant, said in zip(
-                (self.home, self.other),
-                pool.map(self.set_up, (self.home, self.other)),
+                (self.customer, self.other),
+                pool.map(self.set_up, (self.customer, self.other)),
                 strict=True,
             ):  # fmt: skip
                 self.check(f"{tenant.title}: set up with a passkey", said, True)
         limits = ("--daily", str(self.expected.daily), "--monthly", str(self.expected.monthly))
-        self.countersign("mandate", "draft", self.home.name, *limits)
-        said = self.phone(self.home, "allow-mandate")
-        self.check(f"{self.home.title}: allows small repairs in advance", said["allow-mandate"], True)
+        self.countersign("mandate", "draft", self.customer.name, *limits)
+        said = self.phone(self.customer, "allow-mandate")
+        self.check(f"{self.customer.title}: allows small repairs in advance", said["allow-mandate"], True)
 
     def first_bills(self) -> None:
-        self.report.section("two homes, two agents, two sandboxes, at the same time")
+        self.report.section("two customers, two agents, two sandboxes, at the same time")
         # Nobody starts the second agent: OpenClaw's own watcher does, when there is news.
         self.countersign("openclaw-jobs", self.other.name, "--every", WATCHER_EVERY, "--model", self.reference)
-        self.agent(self.home)
+        self.agent(self.customer)
         small, large, other = self.expected.small, self.expected.large, self.expected.other
-        self.charged_once(self.home, small, f"{small.total} is charged without a question", STANDING)
+        self.charged_once(self.customer, small, f"{small.total} is charged without a question", STANDING)
         for tenant, total, seconds in (
-            (self.home, large.total, DONE_SECONDS), (self.other, other.total, WATCHER_SECONDS),
+            (self.customer, large.total, DONE_SECONDS), (self.other, other.total, WATCHER_SECONDS),
         ):  # fmt: skip
             found = self.until(lambda t=tenant: self.waiting(t), seconds)
             bill = self.waiting(tenant)
@@ -170,22 +171,22 @@ class Day:
     def a_question(self) -> None:
         self.report.section("the owner asks something first")
         ask = f"ask={self.expected.question}"
-        said = self.phone(self.home, ask)
-        nothing_yet = self.expected.large.visit not in self.charged(self.home)
+        said = self.phone(self.customer, ask)
+        nothing_yet = self.expected.large.visit not in self.charged(self.customer)
         self.check("the question is sent, and nothing is charged", said[ask], nothing_yet)
-        self.agent(self.home)
-        said = self.phone(self.home, "wait-answer=20")
+        self.agent(self.customer)
+        said = self.phone(self.customer, "wait-answer=20")
         self.check("the agent answers above the same bill", said["wait-answer=20"], bool(said["wait-answer=20"]))
 
     def a_yes(self) -> None:
         self.report.section("both owners say yes on their own phone")
-        said = self.phone(self.home, f"wait-text={HOW_IT_ASKS}", "stranger", "approve-fails", "owner", "approve")
+        said = self.phone(self.customer, f"wait-text={HOW_IT_ASKS}", "stranger", "approve-fails", "owner", "approve")
         self.check("somebody else who holds the phone cannot", said["approve-fails"], True)
-        self.check(f"{self.home.title}: the owner can", said["approve"], True)
+        self.check(f"{self.customer.title}: the owner can", said["approve"], True)
         said = self.phone(self.other, "approve")
         self.check(f"{self.other.title}: the owner can", said["approve"], True)
-        self.agent(self.home)
-        self.charged_once(self.home, self.expected.large, "the agent charges it")
+        self.agent(self.customer)
+        self.charged_once(self.customer, self.expected.large, "the agent charges it")
         self.until(lambda: self.charged(self.other))
         self.charged_once(self.other, self.expected.other, "the watcher starts the other agent, which charges it")
 
@@ -196,7 +197,7 @@ class Day:
 
     def a_wrong_bill(self) -> None:
         self.report.section(self.expected.approval)
-        bill = self.waiting(self.home)
+        bill = self.waiting(self.customer)
         if bill is None or bill.statement.charge.visit != self.expected.wrong.visit:
             self.check("the agent bills it", "it did not", self.model != SCRIPTED)
             return
@@ -206,15 +207,15 @@ class Day:
         said = OfficeSeat(OpenShell()).run("rule", "approve", view["sandbox"], "--chunk-id", view["chunk_id"])
         reason = gateway_reason(said)
         self.check("the office tries to approve it itself", f"gateway: {reason}", NOT_SIGNED in reason)
-        said = self.phone(self.home, f"refuse={self.expected.refusal}")
+        said = self.phone(self.customer, f"refuse={self.expected.refusal}")
         self.check("the owner says no", next(iter(said.values())), True)
         payment_id = bill.statement.charge.payment_id
-        status = self.at_stripe(lambda: self.drafts.own(self.home, payment_id)).status
+        status = self.at_stripe(lambda: self.drafts.own(self.customer, payment_id)).status
         self.check("the bill can never be charged any more", f"{status} at Stripe", status == "canceled")
 
     def the_evening(self) -> None:
         self.report.section("at the end of the day")
-        for tenant, total in ((self.home, 2), (self.other, 1)):
+        for tenant, total in ((self.customer, 2), (self.other, 1)):
             lines = self.at_stripe(lambda t=tenant: self.history.lines(t))
             result = ", ".join(f"{line.total} ({line.yes})" for line in lines)
             ok = len(lines) == total and all(line.yes in (SIGNED, STANDING) for line in lines)
@@ -225,7 +226,7 @@ class Day:
 
     def tidy(self) -> None:
         self.countersign("openclaw-jobs", self.other.name, "--off")
-        for tenant in (self.home, self.other):
+        for tenant in (self.customer, self.other):
             keys = wiring.payer_keys(self.settings).keys(tenant.name)
             if any(key.label == self.device for key in keys):
                 self.countersign("remove-device", tenant.name, self.device)
@@ -236,7 +237,7 @@ class Day:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="One working day for two homes, live")
+    parser = argparse.ArgumentParser(description="One working day for two customers, live")
     parser.add_argument("--config", type=Path, default=ROOT / "countersign.json")
     parser.add_argument("--model", default=SCRIPTED, help="a hosted model instead of the offline stand-in")
     parser.add_argument("--out", type=Path, default=RUNS / "day.json")

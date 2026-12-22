@@ -1,5 +1,5 @@
 #!/bin/bash
-# One working day for two homes, live: agents, owners, questions, charges.
+# One working day for two customers, live: agents, owners, questions, charges.
 #
 #   scripts/smoke.sh [--model ID] [--out FILE]
 #

@@ -19,9 +19,9 @@ def test_every_home_in_the_street_has_papers_of_its_own(tmp_path: Path) -> None:
     assert [home.title for home in settings.tenants] == ["1 Quay Street", "2 Quay Street", "3 Quay Street"]
     assert len({home.sandbox for home in settings.tenants}) == 3
     for home in settings.tenants:
-        papers = settings.papers / "homes" / home.name
+        papers = settings.papers / "customers" / home.name
         assert home.title in (papers / "agreement.md").read_text(encoding="utf-8")
-        assert json.loads((papers / "stand-in.json").read_text(encoding="utf-8"))["home"] == home.title
+        assert json.loads((papers / "stand-in.json").read_text(encoding="utf-8"))["customer"] == home.title
         assert len(list((papers / "visits").glob("*.md"))) == 2
         assert "Ferry Lane" not in "".join(p.read_text(encoding="utf-8") for p in papers.rglob("*") if p.is_file())
 

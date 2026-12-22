@@ -1,0 +1,12 @@
+{
+  "currency": "usd",
+  "prices": [
+    { "code": "SSD-1T", "text": "SSD, 1 TB", "price": "89.00" },
+    { "code": "SWITCH-16", "text": "Network switch, 16 ports", "price": "168.00" },
+    { "code": "AP-WIFI", "text": "Wireless access point", "price": "139.00" },
+    { "code": "KEYBOARD", "text": "Keyboard and mouse", "price": "38.00" },
+    { "code": "MONITOR-24", "text": "Monitor, 24 in", "price": "179.00" },
+    { "code": "LAPTOP-14", "text": "Laptop, 14 in", "price": "949.00" },
+    { "code": "LABOR", "text": "Labor on site", "price": "110.00", "per": "hour" }
+  ]
+}

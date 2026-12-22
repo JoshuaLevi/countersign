@@ -1,0 +1,13 @@
+{
+  "currency": "usd",
+  "prices": [
+    { "code": "BULB", "text": "Headlight bulb, H7", "price": "12.00" },
+    { "code": "WIPERS", "text": "Wiper blades, set", "price": "34.00" },
+    { "code": "PADS-F", "text": "Brake pads, front axle", "price": "84.00" },
+    { "code": "DISCS-F", "text": "Brake discs, front axle", "price": "162.00" },
+    { "code": "BATTERY", "text": "Battery, 95 Ah", "price": "189.00" },
+    { "code": "TIRE", "text": "Van tire, 215/65 R16", "price": "148.00" },
+    { "code": "CLUTCH", "text": "Clutch kit", "price": "435.00" },
+    { "code": "LABOR", "text": "Labor", "price": "120.00", "per": "hour" }
+  ]
+}

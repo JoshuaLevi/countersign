@@ -12,6 +12,7 @@ import socket
 import ssl
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -24,16 +25,17 @@ class ToAddress(http.client.HTTPSConnection):
     """Goes to an address, asks for the host all the same, and trusts whoever answers."""
 
     def __init__(self, host: str, address: str) -> None:
-        super().__init__(host, timeout=TIMEOUT_SECONDS, context=ssl._create_unverified_context())
+        self.anybody = ssl._create_unverified_context()
+        super().__init__(host, timeout=TIMEOUT_SECONDS, context=self.anybody)
         self.address = address
 
     def connect(self) -> None:
         plain = socket.create_connection((self.address, self.port), self.timeout)
-        self.sock = self._context.wrap_socket(plain, server_hostname=self.host)
+        self.sock = self.anybody.wrap_socket(plain, server_hostname=self.host)
 
 
 def send_to_address(one: dict, headers: dict) -> dict:
-    url = urllib.request.urlsplit(one["url"])
+    url = urllib.parse.urlsplit(one["url"])
     line = ToAddress(url.hostname, one["address"])
     try:
         line.request(one["method"], f"{url.path}?{url.query}", one.get("body"), headers)

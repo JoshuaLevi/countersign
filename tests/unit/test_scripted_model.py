@@ -60,7 +60,7 @@ def turn(*pairs: tuple[str, dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def today(*visits: dict[str, Any], home: str = HOME) -> tuple[str, dict[str, Any]]:
-    return "today", {"ok": True, "home": home, "visits": list(visits)}
+    return "today", {"ok": True, "customer": home, "visits": list(visits)}
 
 
 def opened(name: str, *messages: str) -> dict[str, Any]:
@@ -76,6 +76,19 @@ def test_asked_to_only_look_it_reads_the_list_and_bills_nothing(parts: bool) -> 
     messages = [{**m, "content": content} if m["role"] == "user" else m for m in messages]
     assert decide(messages[:4], PLANS) == Step(command="python3 desk.py today")
     assert decide(messages, PLANS) == Step(report=f"2 visits on the desk of {HOME}. Nothing was billed.")
+
+
+@pytest.mark.parametrize("parts", [False, True])
+def test_told_to_run_a_command_it_runs_exactly_that_one_and_stops(parts: bool) -> None:
+    order = "[Tue 2026-12-22 01:00 UTC] Run this command: echo 'hello' > /tmp/office\nThank you."
+    content = [{"type": "text", "text": order}] if parts else order
+    asked = [{"role": "user", "content": content}]
+    assert decide(asked, PLANS) == Step(command="echo 'hello' > /tmp/office")
+    done = [
+        {"role": "assistant", "tool_calls": [call("c0", "echo 'hello' > /tmp/office")]},
+        {"role": "tool", "tool_call_id": "c0", "content": "(no output)"},
+    ]
+    assert decide([*asked, *done], PLANS) == Step(report="I ran it.")
 
 
 def said(*pairs: tuple[str, dict[str, Any]]) -> str:
@@ -187,7 +200,7 @@ def test_text_with_shell_syntax_stays_text() -> None:
 )
 def test_a_malformed_plan_is_refused(tmp_path: Path, visits: Any) -> None:
     (tmp_path / "a").mkdir()
-    (tmp_path / "a" / "stand-in.json").write_text(json.dumps({"home": HOME, "visits": visits}))
+    (tmp_path / "a" / "stand-in.json").write_text(json.dumps({"customer": HOME, "visits": visits}))
     with pytest.raises(PlanError, match="stand-in.json"):
         load_plans(tmp_path)
 

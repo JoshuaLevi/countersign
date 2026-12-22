@@ -1,0 +1,10 @@
+{
+  "customer": "Fern Street Flowers",
+  "visits": {
+    "2026-12-16": { "no_charge": "The regular service is part of the plan." },
+    "2026-12-18": {
+      "lines": ["TIRE:1", "LABOR:0.5"],
+      "why": "There was a nail in the side of the right rear tire, and a hole there can't be patched. Luis put on a new tire and balanced it."
+    }
+  }
+}

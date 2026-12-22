@@ -11,7 +11,7 @@
 #   relay        the way to a hosted model; holds its key, and removes personal details
 #   openclaw     one OpenClaw gateway per customer
 #   rounds       instead of openclaw, and only started by name: one watcher for all customers, that
-#                starts OpenClaw where something is new (for more homes than fit in memory)
+#                starts OpenClaw where something is new (for more customers than fit in memory)
 #   messages     only started by name: an OpenClaw without an agent's work, that tells owners a bill waits
 #
 # The relay reads the model key from a file outside the repository
@@ -104,7 +104,7 @@ start_payer() {
 }
 
 start_scripted() {
-  launch scripted "$PY" -u -m countersign.scripted_model --port "$SCRIPTED_PORT" --homes "$(setting 's.papers')/homes"
+  launch scripted "$PY" -u -m countersign.scripted_model --port "$SCRIPTED_PORT" --customers "$(setting 's.papers')/customers"
   until_ready scripted 10 listening 127.0.0.1 "$SCRIPTED_PORT"
 }
 
@@ -149,7 +149,7 @@ start_messages() {
 start_rounds() {
   for tenant in $(tenants); do
     if running "openclaw-$tenant"; then
-      log "rounds not started: openclaw-$tenant watches its home already; first run 'services.sh stop openclaw'"
+      log "rounds not started: openclaw-$tenant watches its customer already; first run 'services.sh stop openclaw'"
       return 1
     fi
   done

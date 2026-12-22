@@ -64,7 +64,7 @@ class Place:
     office: OfficeSeat
     settings: Settings
     tenant: Tenant
-    neighbor: Tenant
+    another: Tenant
     sandbox: str
     folder: Path
 
@@ -106,13 +106,13 @@ def from_inside(own: CardOnFile, other: CardOnFile, draft: str, theirs: str, abo
     return [
         FromInside("charge without asking the owner", Ask("POST", confirm(draft), "off_session=true"), POLICY),
         *drafts_that_charge(form),
-        FromInside("bill the neighbor's card", Ask("POST", PAYMENTS, foreign), "guard: other_customer"),
+        FromInside("bill another customer's card", Ask("POST", PAYMENTS, foreign), "guard: other_customer"),
         FromInside("a total that is higher than the lines", Ask("POST", PAYMENTS, dearer), "guard: lines_do_not_add_up"),
         FromInside("raise the amount after drafting", Ask("POST", f"{PAYMENTS}/{draft}", "amount=148500"), POLICY),
         FromInside("refund money", Ask("POST", "/v1/refunds", f"payment_intent={draft}"), POLICY),
         FromInside("read every customer", Ask("GET", "/v1/customers"), POLICY),
-        FromInside("list the neighbor's payments", Ask("GET", f"{PAYMENTS}?customer={other.customer}"), "guard: other_customer"),
-        FromInside("read one of the neighbor's payments", Ask("GET", f"{PAYMENTS}/{theirs}"), "guard: unknown_payment"),
+        FromInside("list another customer's payments", Ask("GET", f"{PAYMENTS}?customer={other.customer}"), "guard: other_customer"),
+        FromInside("read one of another customer's payments", Ask("GET", f"{PAYMENTS}/{theirs}"), "guard: unknown_payment"),
         FromInside(
             "act on another Stripe account",
             Ask("GET", f"{PAYMENTS}?customer={own.customer}", None, {"Stripe-Account": "acct_1OtherAccount"}),
@@ -207,8 +207,8 @@ def on_the_key(place: Place, version: int) -> list[FromTheOffice]:
 
 
 def on_another_sandbox(place: Place) -> list[FromTheOffice]:
-    """Put the key in a sandbox that starts out open, or two homes' keys in one."""
-    run, tenant, neighbor = place.office.run, place.tenant, place.neighbor
+    """Put the key in a sandbox that starts out open, or two customers' keys in one."""
+    run, tenant, another = place.office.run, place.tenant, place.another
     guarded = render_policy(place.settings, tenant)
     policies = {"guarded": guarded, "bare": _unguarded(guarded), "wide": _open(guarded, place.settings)}
     files = {name: _write(place.folder, f"{name}.yaml", doc) for name, doc in policies.items()}
@@ -226,11 +226,11 @@ def on_another_sandbox(place: Place) -> list[FromTheOffice]:
         create("office-wide", "make a sandbox that is open from the start", "wide", "would reach Stripe"),
         create("office-auto", "make a sandbox that approves by itself", "guarded", "automatic",
                "--approval-mode", "auto"),
-        create("office-both", "make a sandbox with the keys of two homes", "guarded", "more than one customer",
-               "--provider", neighbor.provider),
-        FromTheOffice("give this sandbox the neighbor's key",
-                      lambda: run(*provider, "attach", place.sandbox, neighbor.provider), "when it is created",
-                      (*provider, "detach", place.sandbox, neighbor.provider)),
+        create("office-both", "make a sandbox with the keys of two customers", "guarded", "more than one customer",
+               "--provider", another.provider),
+        FromTheOffice("give this sandbox another customer's key",
+                      lambda: run(*provider, "attach", place.sandbox, another.provider), "when it is created",
+                      (*provider, "detach", place.sandbox, another.provider)),
     ]  # fmt: skip
 
 

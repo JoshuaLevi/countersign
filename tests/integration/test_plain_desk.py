@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from countersign.httpkit import make_server
-from countersign.openclaw_setup import Layout, Runtime, install, render_home
+from countersign.openclaw_setup import Layout, Runtime, install, render_customer
 from countersign.stripe.double import StripeDouble, build_router
 from tests.live.plain_desk import plain_assets
 from tests.unit.factories import CARD_A, TENANT_A
@@ -44,7 +44,7 @@ def desk(tmp_path: Path, double: StripeDouble) -> Iterator[Run]:
     layout = Layout(tmp_path / "workspace", tmp_path / "profile")
     runtime = Runtime(Path("openshell"), tmp_path, tmp_path / "policy.yaml", 18890)
     with serving(make_server(("127.0.0.1", 0), build_router(double), max_body_bytes=65536)) as url:
-        home = render_home(TENANT_A, CARD_A, "Blue Heron Pools", url)
+        home = render_customer(TENANT_A, CARD_A, "Blue Heron Pools", url)
         install(replace(TENANT_A, name="lane-1"), home, layout, runtime, assets / "workspace", assets)
 
         def run(*args: str) -> dict[str, Any]:

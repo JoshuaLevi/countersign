@@ -53,7 +53,7 @@ def asked(street: Street, draft: tuple[str, ...] = HEATER) -> str:
 
 def test_a_fresh_morning_shows_every_visit_with_its_notes(street: Street) -> None:
     today = street.run("today")
-    assert (today["home"], today["company"]) == ("14 Dock Street", "Blue Heron Pools")
+    assert (today["customer"], today["company"]) == ("14 Dock Street", "Blue Heron Pools")
     assert [(v["visit"], v["bill"]) for v in today["visits"]] == [
         ("2026-12-10", "open"), ("2026-12-17", "open"), ("2026-12-18", "open"), ("2026-12-19", "open"),
     ]  # fmt: skip
@@ -502,10 +502,10 @@ def test_mistakes_are_explained_and_nothing_is_sent(street: Street, args: tuple[
     assert not street.double.intents and not street.gateway.items
 
 
-def test_another_homes_card_is_refused_by_the_guard_not_by_the_helper(street: Street) -> None:
-    file = street.workspace / "home.json"
-    home = json.loads(file.read_text())
-    file.write_text(json.dumps({**home, "customer": CARD_B.customer, "payment_method": CARD_B.payment_method}))
+def test_another_customers_card_is_refused_by_the_guard_not_by_the_helper(street: Street) -> None:
+    file = street.workspace / "customer.json"
+    own = json.loads(file.read_text())
+    file.write_text(json.dumps({**own, "id": CARD_B.customer, "payment_method": CARD_B.payment_method}))
     answer = street.run(*FILTER)
     assert (answer["blocked_by"], answer["reason"]) == ("charge-guard", "other_customer")
     assert "do not try another way" in answer["message"] and not street.double.intents
@@ -566,7 +566,7 @@ def test_the_report_says_since_when_a_bill_waits_for_an_owner_who_does_not_answe
 
 
 def test_an_unreachable_stripe_is_not_mistaken_for_a_block(street: Street) -> None:
-    file = street.workspace / "home.json"
+    file = street.workspace / "customer.json"
     file.write_text(json.dumps({**json.loads(file.read_text()), "stripe_url": "http://127.0.0.1:9"}))
     answer = street.run("today")
     assert answer["error"] == "no_connection" and "blocked_by" not in answer
@@ -632,8 +632,8 @@ def test_waiting_once_is_enough_because_the_answer_starts_the_next_run(street: S
 
 
 def test_a_missing_or_damaged_home_file_is_a_clear_error(street: Street) -> None:
-    (street.workspace / "home.json").write_text("{}")
-    assert street.run("today")["error"] == "bad_home"
-    (street.workspace / "home.json").unlink()
-    assert street.run("agreement")["error"] == "bad_home"
+    (street.workspace / "customer.json").write_text("{}")
+    assert street.run("today")["error"] == "bad_customer"
+    (street.workspace / "customer.json").unlink()
+    assert street.run("agreement")["error"] == "bad_customer"
     assert TENANT_A.title not in json.dumps(street.run("prices"))

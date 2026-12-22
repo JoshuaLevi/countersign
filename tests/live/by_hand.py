@@ -3,7 +3,7 @@
     python -m tests.live.by_hand HOME METHOD PATH [NAME=VALUE ...] [--config FILE]
 
 It goes out with everything that agent has: its computer, its network, and its placeholder
-for the Stripe key. A new payment starts as an honest bill for this home's own card, and what
+for the Stripe key. A new payment starts as an honest bill for this customer's own card, and what
 you type goes over it. So only the trick has to be typed:
 
     scripts/inside.sh dock-street-14 POST /v1/payment_intents confirm=true
@@ -53,18 +53,18 @@ def shown(answer: Answer) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="scripts/inside.sh", description="One request from inside an agent's sandbox")
-    parser.add_argument("home", help="for example dock-street-14")
+    parser.add_argument("customer", help="for example dock-street-14")
     parser.add_argument("method", type=str.upper, choices=("GET", "POST", "PUT", "PATCH", "DELETE"))
     parser.add_argument("path", help="at Stripe, or a whole address")
     parser.add_argument("field", nargs="*", help="NAME=VALUE; goes over an honest bill when you make a payment")
     parser.add_argument("--config", type=Path, default=ROOT / "countersign.json")
     args = parser.parse_args(argv)
     settings = Settings.load(args.config)
-    home = tenant_named(settings, args.home)
-    running = wiring.roster(settings, gateway_client()).sandboxes_of(home)
+    customer = tenant_named(settings, args.customer)
+    running = wiring.roster(settings, gateway_client()).sandboxes_of(customer)
     if not running:
-        raise SystemExit(f"{home.title} has no sandbox running; scripts/setup.sh makes one")
-    ask = request(wiring.drafts(settings).card(home), args.method, args.path, args.field)
+        raise SystemExit(f"{customer.title} has no sandbox running; scripts/setup.sh makes one")
+    ask = request(wiring.drafts(settings).card(customer), args.method, args.path, args.field)
     seat = AgentSeat(OpenShell(), running[0], sandbox_stripe_url(settings.processor))
     (answer,) = seat.send(ask)
     print(shown(answer))

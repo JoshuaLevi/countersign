@@ -1,4 +1,4 @@
-// OpenClaw runs this every few minutes, inside the home's sandbox. No model is involved
+// OpenClaw runs this every few minutes, inside the customer's sandbox. No model is involved
 // until there is something to do: a new visit note, a message, or the owner's answer.
 // What a run left undone, because Stripe was busy for instance, counts again after an hour.
 const run = await exec({ command: "python3 desk.py news" });

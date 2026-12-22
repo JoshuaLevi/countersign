@@ -89,8 +89,8 @@ def test_setup_registers_the_customer_and_writes_profile_and_desk(
     assert written["agents"]["defaults"]["workspace"] == str((host / "spaces").resolve() / HOME)
     plugin = written["plugins"]["entries"]["openshell"]["config"]
     assert plugin["command"] == str(host / "openshell") and plugin["policy"] == str(host / "policy.yaml")
-    home = json.loads((host / "spaces" / HOME / "home.json").read_text())
-    assert (home["customer"], home["stripe_url"]) == (CARD_A.customer, "https://api.stripe.com")
+    home = json.loads((host / "spaces" / HOME / "customer.json").read_text())
+    assert (home["id"], home["stripe_url"]) == (CARD_A.customer, "https://api.stripe.com")
     shown = capsys.readouterr().out
     assert "workspace:" in shown and KEY not in shown
     assert written["gateway"]["auth"]["token"] not in shown

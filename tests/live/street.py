@@ -6,8 +6,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .turns import OFFLINE, PAPERS
+from .report import ROOT
+from .turns import OFFLINE
 
+PAPERS = ROOT / "examples" / "pools"
 STREET = "Quay Street"
 EXAMPLE, EXAMPLE_TITLE = "ferry-lane-3", "3 Ferry Lane"
 
@@ -20,10 +22,10 @@ def lay_out(folder: Path, homes: int) -> Path:
         for number in range(1, homes + 1)
     ]
     _copy(PAPERS / "prices.json", papers / "prices.json", EXAMPLE_TITLE)
-    example = PAPERS / "homes" / EXAMPLE
+    example = PAPERS / "customers" / EXAMPLE
     for tenant in tenants:
         for source in (path for path in example.rglob("*") if path.is_file()):
-            _copy(source, papers / "homes" / tenant["name"] / source.relative_to(example), tenant["title"])
+            _copy(source, papers / "customers" / tenant["name"] / source.relative_to(example), tenant["title"])
     settings: dict[str, Any] = json.loads(OFFLINE.read_text(encoding="utf-8"))
     own = {"state_dir": str(folder / "state"), "papers": str(papers), "tenants": tenants}
     file = folder / "countersign.json"

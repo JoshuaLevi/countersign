@@ -4,10 +4,10 @@
 #   setup.sh --offline [OPTIONS]             no Stripe account and no network needed
 #   setup.sh --key-file FILE [OPTIONS]       Stripe's test mode; FILE has a line STRIPE_TEST_KEY=...
 #
-#   --settings FILE    another company, such as countersign.rentals.json
+#   --settings FILE    another company, such as countersign.garage.json
 #   --fresh            new test customers without charges, and empty desks
 #   --models ID...     hosted models the agents may use, through the model relay
-#   --rounds           for many homes: no OpenClaw gateway that stays on, but one watcher for all homes
+#   --rounds           for many customers: no OpenClaw gateway that stays on, but one watcher for all
 #                      (start it with services.sh start rounds)
 #   --address IP       address of the guard that this host and its containers can both reach
 #
@@ -71,7 +71,7 @@ for tenant in $(tenants); do
 done
 services start payer scripted relay $STAYS_ON
 
-step "a sandbox for every home, made by OpenClaw at the agent's first command"
+step "a sandbox for every customer, made by OpenClaw at the agent's first command"
 first_look() { # the first request that goes all the way: sandbox, policy, guard, key, Stripe
   for _ in 1 2 3; do # the gateway may need a second try to find a guard that was just restarted
     said="$("$ROOT/scripts/agent-turn.sh" run "$1" scripted "Only look at the list of visits. Bill nothing." || true)"
@@ -86,7 +86,7 @@ LOOKS=()
 for tenant in $(tenants); do
   if [ -n "$STAYS_ON" ]; then
     first_look "$tenant" & LOOKS+=($!)
-  else # each of these starts an OpenClaw of its own, so with many homes one after the other
+  else # each of these starts an OpenClaw of its own, so with many customers one after the other
     first_look "$tenant"
   fi
 done
