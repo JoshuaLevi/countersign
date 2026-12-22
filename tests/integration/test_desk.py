@@ -221,6 +221,17 @@ def test_a_yes_that_comes_hours_later_is_used_by_the_next_run(street: Street) ->
     assert street.run("charge", payment)["status"] == "charged"
 
 
+def test_after_the_yes_nothing_that_was_asked_needs_an_answer(street: Street) -> None:
+    """An agent that finds the question again in its papers once thought so long about it that its run ended uncharged."""
+    payment = asked(street)
+    tell(street, "2026-12-18", OWNER_ASKS)
+    street.run("answer", payment, "Your plan covers the first 30 minutes. This repair took 2.5 hours.")
+    street.says_yes()
+    later = visit(street, "2026-12-18")
+    assert (later["bill"], later["message"]) == ("approved", "The owner said yes, so no question about this bill is open. Charge it.")
+    assert visit(street, "2026-12-19").get("message") is None  # only a yes says that
+
+
 def test_a_refusal_reaches_the_agent_and_allows_a_corrected_bill(street: Street) -> None:
     three_hours = (*HEATER[:5], "LABOR:2.5", *HEATER[6:])
     payment = asked(street, three_hours)

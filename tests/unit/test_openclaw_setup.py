@@ -137,7 +137,8 @@ def test_a_hosted_model_may_think_briefly_and_still_has_room_to_answer(tmp_path:
     (hosted,) = doc["models"]["providers"]["relay"]["models"]
     (stand_in,) = doc["models"]["providers"]["scripted"]["models"]
     assert (hosted["reasoning"], stand_in["reasoning"]) == (True, False)
-    assert hosted["maxTokens"] >= 8192 and doc["agents"]["defaults"]["thinkingDefault"] == "low"
+    # Nemotron thought for more than 8,192 tokens in 3 of 292 runs. Each of those ended before the work was done.
+    assert hosted["maxTokens"] >= 16384 and doc["agents"]["defaults"]["thinkingDefault"] == "low"
 
 
 def test_models_are_only_reachable_through_local_endpoints(tmp_path: Path) -> None:

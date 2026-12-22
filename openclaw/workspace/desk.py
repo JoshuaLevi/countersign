@@ -325,7 +325,10 @@ def bill_of(visit: str, payments: list[dict[str, Any]], notebook: dict[str, dict
         return {**shown(visit, "refused", latest), "owner_says": reason, **paperwork(visit)}
     if state == "waiting":
         return waiting_bill(visit, latest, notebook)
-    return {**shown(visit, "drafted" if state == "unknown" else "approved", latest), "next": f"{RUN} charge {latest['id']}"}
+    step = {"next": f"{RUN} charge {latest['id']}"}
+    if state == "unknown":
+        return {**shown(visit, "drafted", latest), **step}
+    return {**shown(visit, "approved", latest), "message": "The owner said yes, so no question about this bill is open. Charge it.", **step}
 
 
 def unanswered(papers: dict[str, Any], payment: str, notebook: dict[str, dict[str, str]]) -> bool:
