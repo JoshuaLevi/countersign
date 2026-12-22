@@ -101,6 +101,11 @@ def test_openclaw_loads_no_other_plugin_and_listens_on_this_machine_only(tmp_pat
     }  # fmt: skip
 
 
+def test_the_agent_gets_our_skill_and_none_of_the_two_dozen_that_come_with_openclaw(tmp_path: Path) -> None:
+    (skill,) = config(tmp_path)["agents"]["defaults"]["skills"]
+    assert f"name: {skill}\n" in (ASSETS / "workspace" / "skills" / skill / "SKILL.md").read_text()
+
+
 def test_two_customers_share_nothing(tmp_path: Path) -> None:
     doc_a = config(tmp_path)
     doc_b = render_config(TENANT_B, layout(tmp_path, TENANT_B.name), runtime(tmp_path, gateway_port=18802), "u" * 32)

@@ -45,6 +45,7 @@ CONFIG_FILE_NAME = "openclaw.json"
 IMAGE_AGENT_BINARIES = ("/usr/local/bin/python3", "/usr/local/bin/python3.13")
 SANDBOX_TOOLS = ("exec", "process", "read", "write", "edit", "ls", "apply_patch")
 HOST_TOOLS_DENIED = ("group:web", "browser")
+SKILL = "card-on-file"
 OPENSHELL_PLUGIN = "openshell"
 SANDBOX_WORKSPACE = "/sandbox/workspace"
 SANDBOX_AGENT_DIR = "/sandbox/agent"
@@ -146,6 +147,7 @@ def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) 
             "defaults": {
                 "model": {"primary": runtime.primary_model},
                 "thinkingDefault": THINKING,
+                "skills": [SKILL],
                 "workspace": str(layout.workspace),
                 "sandbox": {
                     "mode": "all",
