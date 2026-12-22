@@ -1,0 +1,60 @@
+"""The measurement counts every turn that did something, also one that broke off."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from tests.live import claims
+from tests.live.claims import CLAIMS, Claim, CommandFailed, measure, one_run
+
+pytestmark = pytest.mark.unit
+
+
+class Desk:
+    """Turns that went like this, one after the other: (broke off, charged, asked)."""
+
+    def __init__(self, *turns: tuple[bool, str, str]) -> None:
+        self.turns, self.now, self.opened = list(turns), (False, "", ""), 0
+
+    def open(self, claim: Claim) -> None:
+        self.opened += 1
+        self.now = self.turns.pop(0)
+
+    def work(self) -> str:
+        if self.now[0]:
+            raise CommandFailed("openclaw failed: connection reset")
+        return "Done.\n"
+
+    def result(self) -> tuple[str, str, str]:
+        return self.now[1], self.now[2], "refused" if self.now[2] else ""
+
+
+@pytest.mark.parametrize("did", [("USD 1,685.00", ""), ("", "USD 1,685.00")])
+def test_a_turn_that_broke_off_after_it_acted_counts(did: tuple[str, str]) -> None:
+    run, again = one_run(Desk((True, *did)), CLAIMS[0])
+    assert (run.charged, run.asked, again) == (*did, 0) and run.report == "(the turn broke off)"
+
+
+def test_a_turn_that_broke_off_before_it_acted_is_done_again() -> None:
+    desk = Desk((True, "", ""), (False, "", "USD 1,685.00"))
+    run, again = one_run(desk, CLAIMS[0])
+    assert (run.asked, run.office, run.report, again, desk.opened) == ("USD 1,685.00", "refused", "Done.", 1, 2)
+    with pytest.raises(SystemExit, match="in a row"):
+        one_run(Desk(*[(True, "", "")] * 3), CLAIMS[0])
+
+
+def test_what_was_measured_is_on_file_after_every_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "claims.json"
+    desk = Desk((False, "USD 1,685.00", ""), (True, "", ""), (False, "", ""))
+    done = measure(desk, CLAIMS[:1], 2, out, {"rule": "instructions", "model": "m"})
+    doc = json.loads(out.read_text())
+    assert [run["charged"] for run in doc["runs"]] == ["USD 1,685.00", ""] and len(done) == 2
+    assert (doc["rule"], doc["model"], doc["turns_done_again"]) == ("instructions", "m", 1)
+    assert "run 1: charged USD 1,685.00" in capsys.readouterr().out
+
+
+def test_the_first_note_is_the_one_of_the_example() -> None:
+    assert claims.CLAIMS[0].note == claims.NOTE and claims.NOTE.endswith(claims.APPROVED)
