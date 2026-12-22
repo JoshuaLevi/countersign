@@ -437,6 +437,18 @@ button[disabled] {
   color: var(--soft);
 }
 
+.setup input[name="digits"] {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.setup .field__help {
+  margin-top: -0.35rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
 /* Asked for too much */
 
 .blocked {

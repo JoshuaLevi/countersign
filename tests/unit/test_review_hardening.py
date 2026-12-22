@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from countersign import links as links_module
 from countersign import storage as storage_module
 from countersign.charges import Charge, ChargeError
-from countersign.links import LinkStore
+from countersign.links import InviteRefused, LinkStore
 from countersign.passkeys import (
     FLAG_USER_PRESENT,
     FLAG_USER_VERIFIED,
@@ -148,11 +148,15 @@ def test_an_invite_used_while_the_office_makes_another_stays_used(
     first = office.new_invite("dock-street-14")
     real_write = links_module.LinkStore._write
     other: list[threading.Thread] = []
-    used: list[bool] = []
+    used: list[str] = []
+
+    def use_the_first() -> None:
+        page.consume_invite("dock-street-14", first.code, first.digits)
+        used.append(first.code)
 
     def write_while_the_page_uses_the_first(self: LinkStore, doc: dict[str, Any]) -> None:
         if self is office and not other:  # the office has read the file and is about to add an invite
-            other.append(threading.Thread(target=lambda: used.append(page.consume_invite("dock-street-14", first))))
+            other.append(threading.Thread(target=use_the_first))
             other[0].start()
             other[0].join(timeout=0.3)
         real_write(self, doc)
@@ -160,9 +164,10 @@ def test_an_invite_used_while_the_office_makes_another_stays_used(
     monkeypatch.setattr(links_module.LinkStore, "_write", write_while_the_page_uses_the_first)
     second = office.new_invite("dock-street-14")
     other[0].join(timeout=5)
-    assert used == [True]
-    assert not page.consume_invite("dock-street-14", first)  # it does not come back
-    assert page.consume_invite("dock-street-14", second)
+    assert used == [first.code]
+    with pytest.raises(InviteRefused):  # it does not come back
+        page.consume_invite("dock-street-14", first.code, first.digits)
+    page.consume_invite("dock-street-14", second.code, second.digits)
 
 
 # --- a passkey's two documents are read strictly ------------------------------

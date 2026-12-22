@@ -2,8 +2,8 @@
 
 The secret link identifies the customer; it does not authorize anything on its
 own. Opening a route takes a signature from a device that was put on file with
-a one-time invite, and the gateway interceptor and the guard check that
-signature again.
+a one-time link and six digits, and the gateway interceptor and the guard check
+that signature again.
 
 Every string an agent may have written (the charge's description, its lines,
 the note) is delivered as JSON and rendered as plain text by the page.
@@ -22,7 +22,7 @@ from countersign.config import Settings, Tenant
 from countersign.enrolment import Devices, EnrolmentError, device_kind
 from countersign.history import CardHistory, HistoryError
 from countersign.httpkit import HttpError, Request, Response, Router, ok
-from countersign.links import LinkError, LinkStore
+from countersign.links import InviteRefused, LinkError, LinkStore
 from countersign.mandate_office import MandateOffice, MandateOfficeError
 from countersign.passkeys import PasskeyBinding, binding_for_origin
 from countersign.questions import QuestionDesk, QuestionError
@@ -190,7 +190,7 @@ class CustomerPage:
     def _enroll(self, request: Request, tenant: Tenant) -> Response:
         body = _body(request)
         label = _text(body, "label", MAX_LABEL)
-        invite, jwk = body.get("invite"), body.get("jwk")
+        invite, digits, jwk = str(body.get("invite", "")), str(body.get("digits", "")), body.get("jwk")
         if not isinstance(jwk, dict):
             raise HttpError(422, "invalid_field", "jwk must be a public key object")
         # Checked before the invite is used up, so a refused attempt can be repeated.
@@ -198,8 +198,10 @@ class CustomerPage:
         if "passkey" in body:
             binding = _passkey_binding(request, body["passkey"], self.settings.passkey_origins)
         self.devices.check(tenant, jwk, binding)
-        if not isinstance(invite, str) or not self.links.consume_invite(tenant.name, invite):
-            raise HttpError(403, "invite_required", "this set-up link was already used or is not valid")
+        try:
+            self.links.consume_invite(tenant.name, invite, digits)
+        except InviteRefused as exc:
+            raise HttpError(403, exc.code, str(exc)) from exc
         key = self.devices.enroll(tenant, jwk, label, binding)
         return ok({"key_id": key.key_id, "label": key.label, **device_kind(key)}, status=201)
 

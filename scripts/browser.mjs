@@ -9,8 +9,9 @@
 //   node scripts/browser.mjs --profile DIR --url URL [--shots DIR] [--label NAME] [--phone] ACTION...
 //
 // Actions run in order:
-//   setup-passkey          set this device up with a passkey (the URL must be a set-up link)
-//   setup-browser-key      set it up with a key kept in the browser instead
+//   setup-passkey=DIGITS   set this device up with a passkey (the URL must be a set-up link)
+//   setup-browser-key=DIGITS  set it up with a key kept in the browser instead
+//   setup-fails=DIGITS     try it with these digits; it must NOT go through
 //   wait-charge[=SECONDS]  wait until a charge is waiting for a yes
 //   approve                press "Approve ..." on the first charge; it must be accepted
 //   approve-fails          press it; it must NOT go through
@@ -198,18 +199,21 @@ async function expectGood(cdp, selector, what) {
 }
 
 async function expectBad(cdp, selector, what) {
+  const before = cdp.problems.length;
   const verdict = await pressAndRead(cdp, selector, what);
   if (verdict.good) throw new Error(`it went through, but it should not have: ${verdict.text}`);
+  // Chrome also reports the server's "no" as an error in the page. Here that is the right answer.
+  cdp.problems = cdp.problems.filter((problem, index) => index < before || !/status of 403\b/.test(problem));
   return `refused as expected: ${verdict.text}`;
 }
 
-async function setUp(cdp, means, label) {
+async function setUp(cdp, means, label, digits, verdict = expectGood) {
   const button = `form.setup button[data-means="${means}"]`;
   await waitFor(cdp, present(button), `the set-up form with a "${means}" button`);
-  if (label) {
-    await evaluate(cdp, `document.querySelector("form.setup input[name=label]").value = ${quote(label)}`);
+  for (const [name, value] of Object.entries({ label, digits }).filter(([, words]) => words)) {
+    await evaluate(cdp, `document.querySelector("form.setup input[name=${name}]").value = ${quote(value)}`);
   }
-  return expectGood(cdp, button, "setting up this device");
+  return verdict(cdp, button, "setting up this device");
 }
 
 async function write(cdp, button, words, what) {
@@ -266,9 +270,11 @@ async function perform(cdp, action, context) {
     cdp.send("WebAuthn.setUserVerified", { authenticatorId: context.authenticatorId, isUserVerified });
   switch (name) {
     case "setup-passkey":
-      return setUp(cdp, "passkey", context.label);
+      return setUp(cdp, "passkey", context.label, value);
     case "setup-browser-key":
-      return setUp(cdp, "browser key", context.label);
+      return setUp(cdp, "browser key", context.label, value);
+    case "setup-fails":
+      return setUp(cdp, "passkey", context.label, value, expectBad);
     case "wait-charge":
       await waitFor(cdp, present("#waiting .slip"), "a charge", Number(value) || CHARGE_WAIT_SECONDS);
       return evaluate(cdp, `document.querySelector("#waiting .slip .total__amount").textContent`);

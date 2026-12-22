@@ -76,9 +76,14 @@ class Page(Office):
         """The bytes the page would have the device sign, as it received them."""
         return self.state_doc()["waiting"][0]["statement"]
 
+    def invite(self) -> dict[str, str]:
+        """What a set-up link brings along, and the six digits that the owner types."""
+        made = self.links.new_invite(TENANT_A.name)
+        return {"invite": made.code, "digits": made.digits}
+
     def enroll_phone(self) -> SoftwareSigner:
         phone = SoftwareSigner.generate()
-        body = {"jwk": phone.public_jwk(), "label": "iPhone", "invite": self.links.new_invite(TENANT_A.name)}
+        body = {"jwk": phone.public_jwk(), "label": "iPhone", **self.invite()}
         status, doc, _ = self.call("/enroll", body)
         assert status == 201 and doc["data"]["key_id"] == phone.key_id()
         return phone

@@ -30,17 +30,17 @@ def test_link_is_stable_and_points_at_the_local_page(config: Path, capsys: pytes
     assert store.tenant_for(token) == "dock-street-14"
 
 
-def test_invite_link_carries_a_fresh_one_time_code(config: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    run(config, "link", "dock-street-14", "--invite", "--base", "https://pay.example.test/")
-    first = capsys.readouterr().out.strip()
-    run(config, "link", "dock-street-14", "--invite", "--base", "https://pay.example.test/")
-    second = capsys.readouterr().out.strip()
-    assert first.startswith("https://pay.example.test/c/")
-    code_one, code_two = first.split("#invite=")[1], second.split("#invite=")[1]
-    assert code_one != code_two
-    store = LinkStore(config.parent / "state" / LINKS_FILE_NAME)
-    assert store.consume_invite("dock-street-14", code_one)
-    assert not store.consume_invite("dock-street-14", code_one)
+def test_an_invite_is_a_link_and_apart_from_it_six_digits(config: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    store, codes = LinkStore(config.parent / "state" / LINKS_FILE_NAME), []
+    for _ in range(2):
+        assert run(config, "link", "dock-street-14", "--invite", "--base", "https://pay.example.test/") == 0
+        url, words = capsys.readouterr().out.splitlines()
+        assert url.startswith("https://pay.example.test/c/")
+        code, digits = url.split("#invite=")[1], "".join(char for char in words if char.isdecimal())
+        assert len(digits) == 6 and digits not in url and "not in the message with the link" in words
+        store.consume_invite("dock-street-14", code, digits)
+        codes.append(code)
+    assert codes[0] != codes[1]
 
 
 def test_the_link_uses_the_first_listed_page_address(

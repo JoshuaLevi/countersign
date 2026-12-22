@@ -80,13 +80,23 @@ def test_the_page_shows_the_charge_as_stripe_has_it(page: Page) -> None:
 
 def test_a_device_is_set_up_with_a_one_time_invite(page: Page) -> None:
     body = {"jwk": SoftwareSigner.generate().public_jwk(), "label": "iPhone"}
-    assert page.call("/enroll", {**body, "invite": "made-up"})[0] == 403
+    assert page.call("/enroll", {**body, "invite": "made-up", "digits": "123456"})[0] == 403
     assert page.call("/enroll", body)[0] == 403
-    invite = page.links.new_invite(TENANT_A.name)
-    assert page.call("/enroll", {**body, "invite": invite})[0] == 201
-    second = {"jwk": SoftwareSigner.generate().public_jwk(), "label": "x", "invite": invite}
+    invite = page.invite()
+    assert page.call("/enroll", {**body, **invite})[0] == 201
+    second = {"jwk": SoftwareSigner.generate().public_jwk(), "label": "x", **invite}
     status, doc, _ = page.call("/enroll", second)
     assert status == 403 and doc["error"]["code"] == "invite_required"
+
+
+def test_whoever_passes_the_set_up_link_on_cannot_use_it(page: Page) -> None:
+    body = {"jwk": SoftwareSigner.generate().public_jwk(), "label": "the office's phone"}
+    invite = page.invite()
+    before = page.state_doc()["devices"]
+    status, doc, _ = page.call("/enroll", {**body, "invite": invite["invite"]})
+    assert status == 403 and doc["error"]["code"] == "wrong_digits" and "4 tries left" in doc["error"]["message"]
+    assert page.state_doc()["devices"] == before
+    assert page.call("/enroll", {**body, **invite})[0] == 201  # a slip of the thumb costs nothing
 
 
 @pytest.mark.parametrize("change", [{"label": ""}, {"label": "a\nb"}, {"jwk": "no"}, {"label": "x" * 61}])

@@ -43,14 +43,14 @@ def key_id(passkey: SoftwarePasskey) -> str:
     return jwk_thumbprint(jwk["x"], jwk["y"])
 
 
-def set_up(passkey: SoftwarePasskey, invite: str, origin: str = ORIGIN) -> dict[str, Any]:
+def set_up(passkey: SoftwarePasskey, invite: dict[str, str], origin: str = ORIGIN) -> dict[str, Any]:
     where = {"credential_id": CREDENTIAL, "origin": origin}
-    return {"jwk": passkey.public_jwk(), "label": "iPhone", "invite": invite, "passkey": where}
+    return {"jwk": passkey.public_jwk(), "label": "iPhone", **invite, "passkey": where}
 
 
 def enroll(page: Page) -> SoftwarePasskey:
     passkey = new_passkey()
-    body = set_up(passkey, page.links.new_invite(TENANT_A.name))
+    body = set_up(passkey, page.invite())
     status, doc, _ = page.call("/enroll", body, origin=ORIGIN)
     assert status == 201 and doc["data"]["key_id"] == key_id(passkey)
     return passkey
@@ -80,7 +80,7 @@ def test_a_passkey_is_set_up_with_the_one_time_invite(page: Page) -> None:
 
 
 def test_a_passkey_made_at_an_unlisted_address_is_refused_and_keeps_the_invite(page: Page) -> None:
-    invite = page.links.new_invite(TENANT_A.name)
+    invite = page.invite()
     evil = "https://pay.evil.example"
     status, doc, _ = page.call("/enroll", set_up(new_passkey(evil), invite, evil))
     assert status == 403 and doc["error"]["code"] == "origin_not_listed"
@@ -105,7 +105,7 @@ def test_a_passkey_made_at_an_unlisted_address_is_refused_and_keeps_the_invite(p
     ],
 )
 def test_malformed_passkey_details_are_refused(page: Page, part: Any) -> None:
-    body = {**set_up(new_passkey(), page.links.new_invite(TENANT_A.name)), "passkey": part}
+    body = {**set_up(new_passkey(), page.invite()), "passkey": part}
     status, doc, _ = page.call("/enroll", body)
     assert status in (403, 422) and doc["ok"] is False
 

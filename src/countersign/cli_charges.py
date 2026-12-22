@@ -89,7 +89,7 @@ def cmd_reject(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def cmd_link(settings: Settings, args: argparse.Namespace) -> int:
-    """Print the customer's page link; with --invite it can set up one signing device."""
+    """Print the customer's page link; with --invite it can set up one signing device, with six digits."""
     tenant = tenant_named(settings, args.tenant)
     # By default the first address passkeys work at (a name, never a bare IP address).
     base = (args.base or settings.passkey_origins[0]).rstrip("/")
@@ -98,7 +98,13 @@ def cmd_link(settings: Settings, args: argparse.Namespace) -> int:
         raise CliError("--base must be an https:// address (or localhost)")
     links = LinkStore(settings.state_dir / LINKS_FILE_NAME)
     url = f"{base}/c/{links.page_token(tenant.name)}"
-    print(f"{url}#invite={links.new_invite(tenant.name)}" if args.invite else url)
+    if not args.invite:
+        print(url)
+        return 0
+    invite = links.new_invite(tenant.name)
+    print(f"{url}#invite={invite.code}")
+    # Whoever passes the link on must not be able to use it.
+    print(f"digits: {invite.digits[:3]} {invite.digits[3:]} (tell the owner yourself, not in the message with the link)")
     return 0
 
 

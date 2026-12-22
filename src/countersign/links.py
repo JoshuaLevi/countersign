@@ -1,8 +1,10 @@
 """Capability links for the payer page.
 
 Each customer gets one secret page link, handed over in person or by message.
-Setting up a signing device additionally needs a one-time invite code, so a link
-that leaks later cannot enroll a new device.
+Setting up a signing device takes a one-time invite as well, in two halves: a code
+that is part of the set-up link, and six digits that the owner hears from whoever
+runs the gateway. So a link that leaks later cannot set up a device, and neither
+can the person who passes the set-up link on.
 """
 
 from __future__ import annotations
@@ -15,14 +17,16 @@ import os
 import secrets
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 LINKS_FILE_NAME = "links.json"
 TOKEN_BYTES = 32
 INVITE_BYTES = 18
+DIGITS, MOST_MISSES = 6, 5
 FILE_MODE = 0o600
 
 
@@ -30,8 +34,33 @@ class LinkError(Exception):
     """The link file is unreadable; callers must refuse rather than guess."""
 
 
+class InviteRefused(Exception):
+    """This device is not set up. The message is safe to show to whoever holds it."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Invite:
+    """One device may be set up. The code goes in the link; the digits reach the owner another way."""
+
+    code: str
+    digits: str
+
+
 def _digest(code: str) -> str:
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+def _with_digits(code: str, digits: str) -> str:
+    """The digits are only kept mixed with the code, or the file would give them away in a million guesses."""
+    return _digest(f"{code}:{''.join(digits.split())}")
+
+
+def _is(found: Any, wanted: str) -> bool:
+    return hmac.compare_digest(str(found), wanted)
 
 
 class LinkStore:
@@ -96,27 +125,33 @@ class LinkStore:
                 found = tenant
         return found
 
-    def new_invite(self, tenant: str) -> str:
-        """Create a one-time code that allows enrolling one signing device."""
-        code = secrets.token_urlsafe(INVITE_BYTES)
+    def new_invite(self, tenant: str) -> Invite:
+        """Allow setting up one signing device, once."""
+        invite = Invite(secrets.token_urlsafe(INVITE_BYTES), f"{secrets.randbelow(10**DIGITS):0{DIGITS}}")
+        kept = {"code": _digest(invite.code), "digits": _with_digits(invite.code, invite.digits), "misses": 0}
         self.page_token(tenant)
         with self._changing():
             doc = self._read()
-            entry = doc[tenant]
-            invites = [*entry.get("invites", []), _digest(code)]
-            self._write({**doc, tenant: {**entry, "invites": invites}})
-        return code
+            self._write({**doc, tenant: {**doc[tenant], "invites": [*doc[tenant].get("invites", []), kept]}})
+        return invite
 
-    def consume_invite(self, tenant: str, code: str) -> bool:
-        """Use up an invite code; False if it is unknown or already used."""
-        wanted = _digest(code)
+    def consume_invite(self, tenant: str, code: str, digits: str) -> None:
+        """Use up an invite, or raise ``InviteRefused``. Wrong digits count, and too many of them end it."""
         with self._changing():
             doc = self._read()
             entry = doc.get(tenant) or {}
-            invites = list(entry.get("invites", []))
-            matches = [item for item in invites if hmac.compare_digest(item, wanted)]
-            if not matches:
-                return False
-            remaining = [item for item in invites if item != matches[0]]
-            self._write({**doc, tenant: {**entry, "invites": remaining}})
-            return True
+            invites = [item for item in entry.get("invites", []) if isinstance(item, Mapping)]
+            mine = next((item for item in invites if _is(item.get("code"), _digest(code))), None)
+            if mine is None:
+                raise InviteRefused("invite_required", "this set-up link was already used or is not valid")
+            right = _is(mine.get("digits"), _with_digits(code, digits))
+            misses = mine["misses"] + 1 if isinstance(mine.get("misses"), int) else MOST_MISSES
+            still_open = [{**mine, "misses": misses}] if not right and misses < MOST_MISSES else []
+            others = [item for item in invites if item is not mine]
+            self._write({**doc, tenant: {**entry, "invites": [*others, *still_open]}})
+        if right:
+            return
+        if not still_open:
+            raise InviteRefused("invite_spent", "too many wrong digits, so this set-up link no longer works; ask for a new one")
+        left = MOST_MISSES - misses
+        raise InviteRefused("wrong_digits", f"those are not the six digits; {left} {'tries' if left > 1 else 'try'} left")

@@ -32,7 +32,7 @@ from countersign.cli_common import gateway_client
 from countersign.config import Settings, Tenant
 from countersign.evidence import NOT_SIGNED
 from countersign.history import SIGNED, STANDING, HistoryError, Line
-from countersign.links import LINKS_FILE_NAME, LinkStore
+from countersign.links import DIGITS, LINKS_FILE_NAME, LinkStore
 from countersign.provision import OpenShell
 from countersign.verdicts import Refused
 
@@ -58,6 +58,7 @@ class Day:
         self.report = report
         self.service = wiring.approvals(settings, gateway_client(), wiring.shown_payments(settings))
         self.history, self.drafts = wiring.card_history(settings), wiring.drafts(settings)
+        self.links = LinkStore(settings.state_dir / LINKS_FILE_NAME)
 
     # tools
 
@@ -80,11 +81,17 @@ class Day:
             said = (self.folder / "commands.log").read_text(encoding="utf-8").splitlines()[-1:]
             raise SystemExit(f"countersign {arguments[0]} failed: {' '.join(said)}")
 
-    def phone(self, tenant: Tenant, *actions: str, invite: bool = False) -> dict[str, str]:
+    def set_up(self, tenant: Tenant) -> str:
+        """The owner opens the set-up link. The link alone is not enough: it takes the six digits too."""
+        invite = self.links.new_invite(tenant.name)
+        wrong = f"{(int(invite.digits) + 1) % 10**DIGITS:0{DIGITS}}"
+        right = f"setup-passkey={invite.digits}"
+        return self.phone(tenant, f"setup-fails={wrong}", right, code=invite.code)[right]
+
+    def phone(self, tenant: Tenant, *actions: str, code: str = "") -> dict[str, str]:
         """The owner picks up the phone and does these things; what the page answered to each."""
-        links = LinkStore(self.settings.state_dir / LINKS_FILE_NAME)
-        page = f"{self.settings.passkey_origins[0]}/c/{links.page_token(tenant.name)}"
-        link = f"{page}#invite={links.new_invite(tenant.name)}" if invite else page
+        page = f"{self.settings.passkey_origins[0]}/c/{self.links.page_token(tenant.name)}"
+        link = f"{page}#invite={code}" if code else page
         command = [
             "node", str(ROOT / "scripts" / "browser.mjs"), "--profile", str(self.folder / tenant.name),
             "--url", link, "--label", self.device, "--phone", *actions,
@@ -136,10 +143,10 @@ class Day:
         with ThreadPoolExecutor(2) as pool:
             for tenant, said in zip(
                 (self.home, self.other),
-                pool.map(lambda t: self.phone(t, "setup-passkey", invite=True), (self.home, self.other)),
+                pool.map(self.set_up, (self.home, self.other)),
                 strict=True,
             ):  # fmt: skip
-                self.check(f"{tenant.title}: set up with a passkey", said["setup-passkey"], True)
+                self.check(f"{tenant.title}: set up with a passkey", said, True)
         limits = ("--daily", str(self.expected.daily), "--monthly", str(self.expected.monthly))
         self.countersign("mandate", "draft", self.home.name, *limits)
         said = self.phone(self.home, "allow-mandate")

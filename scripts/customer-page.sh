@@ -4,8 +4,9 @@
 #   customer-page.sh [TENANT] [--invite]
 #
 # With --invite the link carries a one-time code that lets this browser set up
-# a signing device (a passkey, for example Touch ID on a Mac). Use it once per
-# device; afterwards open the page without it.
+# a signing device (a passkey, for example Touch ID on a Mac), and the six digits
+# that the page asks for are printed here. Use it once per device; afterwards open
+# the page without it.
 set -eu
 . "$(dirname "$0")/common.sh"
 
@@ -19,10 +20,12 @@ for arg in "$@"; do
   esac
 done
 
-url="$(cs link "$T" ${INVITE[@]+"${INVITE[@]}"} | head -1)"
+said="$(cs link "$T" ${INVITE[@]+"${INVITE[@]}"})"
+url="${said%%$'\n'*}"
 case "$url" in
   http://localhost:* | http://127.0.0.1:* | https://*) ;;
   *) log "no page link for $T" && exit 1 ;;
 esac
 open "$url"
 log "opened the page of $T in your browser"
+[ "$said" = "$url" ] || log "${said#*$'\n'}"

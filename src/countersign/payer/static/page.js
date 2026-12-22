@@ -153,21 +153,23 @@ function inviteCode() {
   return new URLSearchParams(location.hash.slice(1)).get("invite");
 }
 
-async function setUpBrowserKey(label) {
+async function setUpBrowserKey(label, digits) {
   // The private key is created here and cannot be exported, not even by this page.
   const pair = await crypto.subtle.generateKey(KEY_ALGORITHM, false, ["sign"]);
   const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   const publicKey = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
-  const result = await api("/enroll", { jwk: publicKey, label, invite: inviteCode() });
+  const result = await api("/enroll", { jwk: publicKey, label, invite: inviteCode(), digits });
   device = { keyId: result.key_id, label: result.label, privateKey: pair.privateKey };
   await storeDevice(customer.name, device);
 }
 
-async function setUpPasskey(label) {
+let madeHere = null; // a mistyped digit should not leave a second passkey on the device
+
+async function setUpPasskey(label, digits) {
   // The device creates and keeps the key; it asks for a face, fingerprint or PIN.
-  const made = await createPasskey(company, customer);
-  const passkey = { credential_id: made.credentialId, origin: location.origin };
-  await api("/enroll", { jwk: made.jwk, label, invite: inviteCode(), passkey });
+  madeHere = madeHere || (await createPasskey(company, customer));
+  const passkey = { credential_id: madeHere.credentialId, origin: location.origin };
+  await api("/enroll", { jwk: madeHere.jwk, label, invite: inviteCode(), digits, passkey });
 }
 
 // --- setting up ---------------------------------------------------------------
@@ -191,31 +193,43 @@ function submitButton(className, text, means) {
   return button;
 }
 
+function inputField(words, settings) {
+  const field = el("label", "field");
+  const input = Object.assign(el("input"), { required: true, ...settings });
+  field.append(el("span", "", words), input);
+  return [input, field];
+}
+
 function setUpForm(passkeys) {
   const form = el("form", "setup");
   const intro = passkeys
     ? `From now on this device asks for your face, fingerprint or PIN before the card is charged. ${company} never receives the key.`
     : `From now on this browser approves charges on the card. ${company} never receives the key.`;
   form.append(el("h2", "", `Turn on approvals for ${card}`), el("p", "", intro));
-  const field = el("label", "field");
-  const input = el("input");
-  Object.assign(input, { name: "label", maxLength: 60, required: true, value: guessLabel() });
-  field.append(el("span", "", "Name for this device"), input);
-  form.append(field, submitButton("button--sign", "Turn on approvals", passkeys ? "passkey" : "browser key"));
+  const [digits, digitsField] = inputField("Your six digits", {
+    name: "digits", inputMode: "numeric", autocomplete: "one-time-code", pattern: " *[0-9]{3} ?[0-9]{3} *", maxLength: 9,
+    title: "six digits, for example 123 456",
+  });
+  const help = el("p", "field__help", `${company} tells you these by phone or in person, never in the message with this link.`);
+  help.id = "digits-help";
+  digits.setAttribute("aria-describedby", help.id);
+  const [label, labelField] = inputField("Name for this device", { name: "label", maxLength: 60, value: guessLabel() });
+  form.append(digitsField, help, labelField);
+  form.append(submitButton("button--sign", "Turn on approvals", passkeys ? "passkey" : "browser key"));
   if (passkeys) form.append(submitButton("button--quiet", "Use a key kept in this browser instead", "browser key"));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (form.reportValidity()) setUp(form, input.value.trim(), event.submitter);
+    if (form.reportValidity()) setUp(form, label.value.trim(), digits.value, event.submitter);
   });
   return form;
 }
 
-async function setUp(form, label, pressed) {
+async function setUp(form, label, digits, pressed) {
   const buttons = form.querySelectorAll("button");
   buttons.forEach((button) => (button.disabled = true));
   try {
-    if (pressed && pressed.dataset.means === "passkey") await setUpPasskey(label);
-    else await setUpBrowserKey(label);
+    if (pressed && pressed.dataset.means === "passkey") await setUpPasskey(label, digits);
+    else await setUpBrowserKey(label, digits);
     history.replaceState(null, "", location.pathname);
     notify(`Approvals are on. ${card} now waits for your yes.`, "good");
     await refresh(true);

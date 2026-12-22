@@ -121,8 +121,9 @@ OpenShell certificate, and the owner of the card holds the only key that says ye
 the checks out. A company that wants to rule that out for its customers lets its IT provider run the gateway.
 To try it, one machine plays every part.
 
-The office can't add a phone of its own. A phone gets in with a one-time link, made on the gateway's
-machine when the owner puts the card on file, and the office has only OpenShell's command line.
+The office can't add a phone of its own. A phone gets in with a one-time link and six digits, both made on
+the gateway's machine when the owner puts the card on file. The office may pass the link on. The boss tells
+the owner the digits, so the link is worth nothing to anybody else, and after five wrong tries to nobody.
 
 ### What OpenClaw does
 
@@ -258,8 +259,8 @@ runs for free and the same every time. It believes every note on purpose. For a 
 `--models nvidia/nemotron-3.5-super-vl`. The key stays in a local relay; no sandbox and no OpenClaw file
 sees it.
 
-**On your own phone.** `countersign link dock-street-14 --invite` prints a link that sets a phone up
-once. A passkey needs https, so give the page an address of its own, for example with
+**On your own phone.** `countersign link dock-street-14 --invite` prints a link and six digits that set a
+phone up once. A passkey needs https, so give the page an address of its own, for example with
 `tailscale serve`, and add that address to `payer_origins` in `countersign.json`.
 
 ## 53 ways around the owner's yes
