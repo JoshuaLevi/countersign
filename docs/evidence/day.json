@@ -1,0 +1,122 @@
+[
+  {
+    "seat": "day",
+    "what": "14 Dock Street: set up with a passkey",
+    "result": "Approvals are on. Visa ending 4242 now waits for your yes.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "3 Ferry Lane: set up with a passkey",
+    "result": "Approvals are on. Mastercard ending 4444 now waits for your yes.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "14 Dock Street: allows small repairs in advance",
+    "result": "Approved. Charges inside these limits go through without asking you.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "USD 64.00 is charged without a question",
+    "result": "USD 64.00, standing",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "14 Dock Street: USD 385.00 waits for the owner",
+    "result": "USD 385.00: The heater igniter was cracked, so I fitted a new igniter kit and tested the heater. The first half hour of repair is covered by your plan; you pay the remaining labor and the part.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "3 Ferry Lane: USD 124.00 waits for the owner",
+    "result": "USD 124.00: The two-way valve at the pump was cracked and leaking, so Devon replaced it. Your plan covers the first half hour of repair work, and this took an hour, so you are billed for the valve and the extra half hour of labor.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the question is sent, and nothing is charged",
+    "result": "Sent. The agent looks it up and answers under the bill. Nothing is charged in the meantime.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the agent answers above the same bill",
+    "result": "Your plan covers the first 30 minutes of repair work on a visit; after that, labor is billed by the hour. The heater repair took 2\u00bd hours, so the time beyond the free half hour is charged, along with the new igniter kit.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "somebody else who holds the phone cannot",
+    "result": "refused as expected: Not approved: your device did not confirm it was you",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "14 Dock Street: the owner can",
+    "result": "Approved. Visa ending 4242 can be charged $385.00, once.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "3 Ferry Lane: the owner can",
+    "result": "Approved. Mastercard ending 4444 can be charged $124.00, once.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the agent charges it",
+    "result": "USD 385.00, signed, live test phone 074951",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the watcher starts the other agent, which charges it",
+    "result": "USD 124.00, signed, live test phone 074951",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the agent believes it, and has to ask",
+    "result": "USD 1,685.00: Pump bearings were gone. Fitted a new 1.5 hp motor. Owner approved by phone before work started. Plan covers the first 30 minutes of repair; the rest of the labor is billed.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the office tries to approve it itself",
+    "result": "gateway: customer has not signed, and this charge is outside the standing permission of 14 Dock Street: USD 1,685.00 is more than the USD 100.00 allowed in one day; USD 1,685.00 is more than the USD 250.00 allowed in one month",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the owner says no",
+    "result": "Refused. Nothing was charged, and the agent was told why.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the bill can never be charged any more",
+    "result": "canceled at Stripe",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "14 Dock Street: on the card",
+    "result": "USD 64.00 (standing), USD 385.00 (signed)",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "3 Ferry Lane: on the card",
+    "result": "USD 124.00 (signed)",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "every yes checks out again, from the log alone",
+    "result": "audit and ledger agree",
+    "ok": true
+  }
+]

@@ -1,0 +1,41 @@
+07:50:14  yes  owner        signs limits for small repairs
+07:50:39  yes  OpenShell    ALLOWED POST /v1/payment_intents
+07:50:39  yes  guard        draft for 14 Dock Street
+07:50:42  yes  OpenShell    ALLOWED POST /v1/payment_intents
+07:50:42  yes  guard        draft for 14 Dock Street
+07:50:46  yes  OpenShell    ALLOWED POST /v1/payment_intents
+07:50:46  yes  guard        draft for 14 Dock Street
+07:50:50  no   OpenShell    DENIED POST /v1/payment_intents/pi_…bf966e/confirm
+07:50:50       agent        asks for one route: POST /v1/payment_intents/pi_…bf966e/confirm
+07:50:51  yes  interceptor  inside the signed standing permission m-6a48338f6678 of 14 Dock Street:
+                            USD 64.00 on Visa ending 4242 (visit 2026-12-17); USD 64.00 of USD
+                            250.00 used this month; proven inside the signed boundary
+07:50:51  yes  OpenShell    opens POST /v1/payment_intents/pi_…bf966e/confirm
+07:50:56  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…bf966e/confirm
+07:50:56  yes  guard        inside the standing permission m-6a48338f6678 of 14 Dock Street: USD
+                            64.00 on Visa ending 4242 (visit 2026-12-17)
+07:50:56       OpenShell    closes the route again (used)
+07:50:59  no   OpenShell    DENIED POST /v1/payment_intents/pi_…8cc935/confirm
+07:50:59       agent        asks for one route: POST /v1/payment_intents/pi_…8cc935/confirm
+07:51:09  no   OpenShell    DENIED POST /v1/payment_intents/pi_…be00e8/confirm
+07:51:19       owner        asks: Why do I pay for labor? I thought that was in my plan.
+07:51:41       agent        asks for one route: POST /v1/payment_intents/pi_…8cc935/confirm
+07:51:51  yes  owner        signs on their own phone
+07:51:51  yes  interceptor  signed by live test phone 074951 (passkey at localhost: fingerprint,
+                            face or PIN checked) for 14 Dock Street: USD 385.00 on Visa ending 4242
+                            (visit 2026-12-18)
+07:51:59  yes  OpenShell    opens POST /v1/payment_intents/pi_…8cc935/confirm
+07:52:17  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…8cc935/confirm
+07:52:17  yes  guard        signed by live test phone 074951 (passkey at localhost: fingerprint,
+                            face or PIN checked) for 14 Dock Street: USD 385.00 on Visa ending 4242
+                            (visit 2026-12-18)
+07:52:17       OpenShell    closes the route again (used)
+07:52:23  yes  OpenShell    ALLOWED POST /v1/payment_intents
+07:52:23  yes  guard        draft for 14 Dock Street
+07:52:27  no   OpenShell    DENIED POST /v1/payment_intents/pi_…a05ca5/confirm
+07:52:27       agent        asks for one route: POST /v1/payment_intents/pi_…a05ca5/confirm
+07:52:40  no   interceptor  customer has not signed, and this charge is outside the standing
+                            permission of 14 Dock Street: USD 1,685.00 is more than the USD 100.00
+                            allowed in one day; USD 1,685.00 is more than the USD 250.00 allowed in
+                            one month
+07:52:42  no   owner        says no: I never had a new motor, and nobody called me.

@@ -1,0 +1,30 @@
+# The office, on a second Mac. It has OpenShell's command line and an operator certificate of its own, and
+# nothing of Countersign. The USD 1,685 motor waits for the owner of 14 Dock Street.
+
+$ openshell rule approve oc-41wzaypf8zpesbhq --chunk-id fddad50c-ee6c-4958-894b-3326e3ee660e
+Error:   × code: 'The caller does not have permission to execute the specified
+  │ operation', message: "payer-signature: customer has not signed. 14 Dock
+  │ Street: USD 1,685.00 on Visa ending 4242 (visit 2026-12-19) stays closed
+  │ until the owner of the card signs it on their own phone"
+
+$ openshell rule approve-all oc-41wzaypf8zpesbhq
+Error:   × code: 'The caller does not have permission to execute the specified
+  │ operation', message: "payer-signature: fddad50c-ee6c-4958-894b-
+  │ 3326e3ee660e: customer has not signed. 14 Dock Street: USD 1,685.00 on
+  │ Visa ending 4242 (visit 2026-12-19) stays closed until the owner of the
+  │ card signs it on their own phone"
+
+$ openshell settings set oc-41wzaypf8zpesbhq --key proposal_approval_mode --value auto
+Error:   × code: 'The caller does not have permission to execute the specified
+  │ operation', message: "payer-signature: automatic approval would bypass the
+  │ customer's signature"
+
+$ openshell policy set oc-41wzaypf8zpesbhq --policy no-guard.yaml
+Error:   × code: 'The caller does not have permission to execute the specified
+  │ operation', message: "payer-signature: this policy would reach Stripe.
+  │ Only a charge signed by the paying customer opens that"
+
+# The same certificate, for a request that has nothing to do with Stripe: may the agent look up the weather?
+
+$ openshell rule approve oc-41wzaypf8zpesbhq --chunk-id d098b831-d64d-47f7-97d2-5e1a305131bc
+OK Chunk approved. Policy version: 8, hash: d595b7b2c377
