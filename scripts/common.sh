@@ -3,8 +3,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$HOME/.local/bin:$PATH"
 PY="$ROOT/.venv/bin/python"
 CS="$ROOT/.venv/bin/countersign"
-# countersign.json talks to Stripe's test mode, countersign.offline.json to a local stand-in.
-CONFIG="${COUNTERSIGN_CONFIG:-$ROOT/countersign.json}"
+# countersign.json talks to Stripe's test mode, countersign.offline.json to a local stand-in. Only
+# one of them can be set up at a time; setup.sh writes down which.
+IN_USE="$ROOT/run/settings"
+CONFIG="${COUNTERSIGN_CONFIG:-$(cat "$IN_USE" 2>/dev/null || echo "$ROOT/countersign.json")}"
 case "$CONFIG" in /*) ;; *) CONFIG="$ROOT/$CONFIG" ;; esac
 RUN_DIR="$ROOT/run"
 LOG_DIR="$ROOT/logs"

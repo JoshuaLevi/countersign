@@ -16,8 +16,12 @@ set -euo pipefail
 STRIPE=() FRESH=() MODELS=() ADDRESS=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --offline) export COUNTERSIGN_CONFIG="$ROOT/countersign.offline.json"; CONFIG="$COUNTERSIGN_CONFIG"; STRIPE=(--offline) ;;
-    --key-file) STRIPE=(--key-file "$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"); shift ;;
+    --offline) CONFIG="$ROOT/countersign.offline.json"; STRIPE=(--offline) ;;
+    --key-file)
+      CONFIG="${COUNTERSIGN_CONFIG:-$ROOT/countersign.json}"
+      STRIPE=(--key-file "$(cd "$(dirname "$2")" && pwd)/$(basename "$2")")
+      shift
+      ;;
     --fresh) FRESH=(--fresh) ;;
     --address) ADDRESS=(--address "$2"); shift ;;
     --models)
@@ -29,6 +33,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+export COUNTERSIGN_CONFIG="$CONFIG"
+mkdir -p "$RUN_DIR"
+printf '%s\n' "$CONFIG" >"$IN_USE"
 ctl() { "$ROOT/scripts/gateway-ctl.sh" "$@"; }
 services() { "$ROOT/scripts/services.sh" "$@"; }
 SECONDS=0

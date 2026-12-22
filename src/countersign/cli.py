@@ -69,7 +69,7 @@ from countersign.stripe.client import StripeError
 from countersign.stripe.keys import KeyFileError
 from countersign.verdicts import Refused
 
-DEFAULT_CONFIG = Path("countersign.json")
+DEFAULT_CONFIG, IN_USE = Path("countersign.json"), Path("run") / "settings"  # in the project's folder
 DESCRIPTION = "Card charges that only the owner of the card can approve, enforced by OpenShell"
 MODULES = (
     cli_setup, cli_preflight, cli_openclaw, cli_charges, cli_devices, cli_mandate, cli_watch, cli_audit,
@@ -82,9 +82,17 @@ HANDLED_ERRORS = (
 )  # fmt: skip
 
 
+def settings_in_use() -> Path:
+    """What scripts/setup.sh set up last. Stripe's test mode and the stand-in can't run side by side."""
+    try:
+        return Path(IN_USE.read_text(encoding="utf-8").strip())
+    except OSError:
+        return DEFAULT_CONFIG
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="countersign", description=DESCRIPTION)
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--config", type=Path, default=settings_in_use(), help="default: what was set up last")
     commands = parser.add_subparsers(dest="command", required=True)
     for module in MODULES:
         module.register(commands)
