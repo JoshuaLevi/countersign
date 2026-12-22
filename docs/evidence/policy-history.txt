@@ -1,21 +1,21 @@
-# OpenShell's own history of the policy of one home's sandbox, on the morning of the video.
+# OpenShell's own history of the policy of one home's sandbox, in the run of the video.
 # The list is what the command printed; the times on the right are ours, written out from CREATED.
 #
 # Two charges, two routes: one of USD 64 inside the signed limits, one of USD 385 that the owner signed.
-# Each time the policy goes back to the same hash. The USD 1,685 motor came after version 78. The office
+# Each time the policy goes back to the same hash. The USD 1,685 motor came after version 96. The office
 # tried to approve it, the owner said no, and it left no trace here: for that one the policy never changed.
 
 $ openshell policy list oc-41wzaypf8zpesbhq
 VERSION  HASH           STATUS       CREATED
-78       d595b7b2c377   Loaded       1797936543421   11:49:03
-77       ac1e4bebac5a   Superseded   1797936510188   11:48:30
-76       d595b7b2c377   Superseded   1797936436612   11:47:16
-75       67cf7a1cb20b   Superseded   1797936431541   11:47:11
-74       d595b7b2c377   Superseded   1797936240234   11:44:00
+96       d595b7b2c377   Loaded       1797946041832   14:27:21
+95       af47def4e763   Superseded   1797945973160   14:26:13
+94       d595b7b2c377   Superseded   1797945854672   14:24:14
+93       67614a3ca51c   Superseded   1797945851627   14:24:11
+92       d595b7b2c377   Superseded   1797945616620   14:20:16
 
-# Version 75 is version 74 with this added, and nothing else:
-  charge_0ac4e06fa9ac:
-    name: charge_0ac4e06fa9ac
+# Version 93 is version 92 with this added, and nothing else:
+  charge_f131aa8d5f41:
+    name: charge_f131aa8d5f41
     endpoints:
       - host: host.openshell.internal
         port: 18990
@@ -24,15 +24,15 @@ VERSION  HASH           STATUS       CREATED
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_64ddc89ec6dd0ac4e06fa9ac/confirm
+              path: /v1/payment_intents/pi_f1c9d35a3643f131aa8d5f41/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 76 is version 74 again, line for line.
+# Version 94 is version 92 again, line for line.
 
-# Version 77 is version 74 with this added, and nothing else:
-  charge_45767952045a:
-    name: charge_45767952045a
+# Version 95 is version 92 with this added, and nothing else:
+  charge_9e8a93350621:
+    name: charge_9e8a93350621
     endpoints:
       - host: host.openshell.internal
         port: 18990
@@ -41,8 +41,8 @@ VERSION  HASH           STATUS       CREATED
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_5a4b0dd7ac4f45767952045a/confirm
+              path: /v1/payment_intents/pi_63344ca7c2699e8a93350621/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 78 is version 74 again, line for line.
+# Version 96 is version 92 again, line for line.

@@ -108,6 +108,9 @@ the Stripe key. Until one does, a bookkeeper or an IT provider can host it: one 
 Docker and the set-up script. The pool company runs the agent and has an ordinary OpenShell
 certificate. The owner holds the only key that says yes. To try it, one machine plays all three.
 
+The office can't add a phone of its own. A phone gets in with a one-time link, made on the gateway's
+machine when the owner puts the card on file, and the office has only OpenShell's command line.
+
 ### What OpenClaw does
 
 - **One agent per home**, each with its own profile, workspace, sandbox and provider. Every tool
@@ -297,7 +300,9 @@ bindings         = ["http_request_pre_credentials"]
 - **Root on the gateway's machine beats everything**, also the logs. That is why it belongs to the
   software company and not to the pool company.
 - **It can't stop a charge made outside OpenShell**, for example by hand in Stripe's dashboard. It
-  shows that charge to the owner in red.
+  shows that charge to the owner in red. For the staff, Stripe has
+  [roles](https://docs.stripe.com/get-started/account/teams/roles) that can look a charge up or refund
+  it, and not make one.
 - **A wrong bill that fits the signed limits goes through.** Nobody is asked about those; that is what the
   limits are for. It can cost no more than the owner signed for, here USD 100 a day and USD 250 a month,
   and it is on their page.
