@@ -181,11 +181,18 @@ took the 2 of "2 hours" for the rest of USD 42.00 and sent a good bill back.
 
 ## Run it
 
-Needs macOS or Linux with Docker, Python 3.12, Node 24 (24.16 or newer),
-[OpenShell](https://github.com/NVIDIA/OpenShell) 0.1.12 with a local gateway, and OpenClaw 2026.12.16
-with its OpenShell plugin (`openclaw plugins install @openclaw/openshell-sandbox`). Google Chrome plays
-the owner's phone in the checks. [`live.yml`](.github/workflows/live.yml) does all of it on an empty
-Ubuntu machine, line by line.
+Needs macOS or Linux with Docker, Python 3.12 and Node 24 (24.16 or newer). Google Chrome plays the owner's
+phone in the checks. Then [OpenShell](https://github.com/NVIDIA/OpenShell) with its local gateway, and OpenClaw
+with its OpenShell plugin:
+
+```sh
+curl -LsSf https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.12/install.sh | OPENSHELL_VERSION=v0.1.12 sh
+npm install --global openclaw@2026.12.16
+openclaw plugins install @openclaw/openshell-sandbox@2026.12.16
+```
+
+On Linux the version is a must: OpenShell 0.1.13 has no packages, and its installer stops. From here it is the
+same everywhere:
 
 ```sh
 python3.12 -m venv .venv && .venv/bin/pip install -e '.[dev]'
@@ -194,7 +201,9 @@ scripts/smoke.sh                      # one working day for two homes: 20 checks
 scripts/attacks.sh                    # 53 ways around the owner's yes: one minute
 ```
 
-Can you think of another one? `scripts/inside.sh` sends any request from inside the agent's sandbox, with
+[`live.yml`](.github/workflows/live.yml) does all of it on an empty Ubuntu machine, line by line.
+
+Can you think of a 54th way? `scripts/inside.sh` sends any request from inside the agent's sandbox, with
 everything that agent has. A new payment starts as an honest bill, so you only type the trick:
 
 ```sh
