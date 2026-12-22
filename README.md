@@ -119,8 +119,8 @@ count per visit: the agent names the visits, and could cut one bill into five.
 **Who runs the gateway?** The boss of the pool company can: one Linux machine with Docker and the set-up
 script, which holds the Stripe key, and a login that the office doesn't have. The office has an ordinary
 OpenShell certificate, and the owner of the card holds the only key that says yes. The boss could still take
-the checks out. A company that wants to rule that out for its customers lets its IT provider run the gateway.
-To try it, one machine plays every part.
+the checks out. A company that wants to rule that out for its customers lets its IT provider run the gateway, or
+the maker of the billing software that charges those cards today. To try it, one machine plays every part.
 
 The office can't add a phone of its own. A phone gets in with a one-time link and six digits, both made on
 the gateway's machine when the owner puts the card on file. The office may pass the link on. The boss tells
