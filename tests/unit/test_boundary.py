@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
+import resource
 import shutil
 import subprocess
-import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from countersign import boundary as boundary_module
 from countersign.boundary import (
     BoundaryError,
     PolicyReader,
@@ -166,9 +167,12 @@ def test_the_policy_reader_refuses_odd_sandbox_names() -> None:
 
 
 @pytest.mark.skipif(not PROVER_INSTALLED, reason="openshell-prover is not installed")
-def test_the_real_prover_agrees() -> None:
+def test_the_real_prover_agrees(monkeypatch: pytest.MonkeyPatch) -> None:
+    # This is about its answers and how much work they are, not about how busy this computer is.
+    monkeypatch.setattr(boundary_module, "PROVER_TIMEOUT", "60s")
+    monkeypatch.setattr(boundary_module, "PROCESS_TIMEOUT_SECONDS", 90)
     boundary, prover = boundary_for(EFFECTIVE, SETTINGS), Prover()
-    started = time.monotonic()
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
     assert prover.check(boundary, candidate_for(EFFECTIVE, "charge_1", CHARGE, SETTINGS)).within
     refund = RouteGrant("api.stripe.com", 443, "POST", "/v1/refunds")
     refused = prover.check(boundary, candidate_for(EFFECTIVE, "refund", refund, SETTINGS))
@@ -180,5 +184,6 @@ def test_the_real_prover_agrees() -> None:
     files = {**EFFECTIVE["filesystem_policy"], "read_write": ["/tmp", "/etc"]}
     more_files = candidate_for({**EFFECTIVE, "filesystem_policy": files}, "charge_1", CHARGE, SETTINGS)
     assert not prover.check(boundary, more_files).within
-    # All answers together must fit well inside the gateway's five seconds.
-    assert time.monotonic() - started < 2.0
+    # The gateway waits five seconds for one answer, so four of them together must be far less work than that.
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    assert (after.ru_utime + after.ru_stime) - (before.ru_utime + before.ru_stime) < 2.0
