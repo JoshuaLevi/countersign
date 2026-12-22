@@ -18,6 +18,7 @@ from countersign.stripe.payments import CANCELED, Payment, charge_of
 from countersign.verdicts import Refused
 
 STRIPE_UNREACHABLE = "stripe_unreachable"  # says nothing about the payment; ask again later
+UNKNOWN_PAYMENT = "unknown_payment"
 
 
 class Payments(Protocol):
@@ -78,4 +79,4 @@ class Drafts:
 
 
 def _unknown(tenant: Tenant, payment_id: str) -> Refused:
-    return Refused("unknown_payment", f"there is no payment {payment_id} on the card of {tenant.title}")
+    return Refused(UNKNOWN_PAYMENT, f"there is no payment {payment_id} on the card of {tenant.title}")

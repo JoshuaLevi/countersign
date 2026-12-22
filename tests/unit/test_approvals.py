@@ -277,6 +277,18 @@ def test_the_route_closes_as_soon_as_the_card_was_charged(desk: Desk) -> None:
     )
 
 
+@pytest.mark.parametrize("gone", ["withdrawn at Stripe", "not a payment of this card any more"])
+def test_a_route_closes_when_its_bill_can_never_be_charged(desk: Desk, gone: str) -> None:
+    desk.propose(make_charge())
+    approved = desk.yes()
+    if gone.startswith("withdrawn"):
+        desk.payments.cancel(PAYMENT_ID)
+    else:
+        del desk.payments.known[PAYMENT_ID]
+    assert desk.service.close_route(TENANT_A, approved) == "void"
+    assert desk.gateway.removed == [(TENANT_A.sandbox, approved.rule_name)] and desk.waits == []
+
+
 def test_a_route_that_is_not_used_closes_when_its_time_is_up_even_without_stripe(desk: Desk) -> None:
     desk.propose(make_charge())
     approved = desk.yes()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A clean working day: new test customers without charges, empty desks, no old requests.
+# A clean working day: new test customers without charges, empty desks, no old requests or open routes.
 #
 #   new-day.sh [--models ID...]
 #
@@ -18,9 +18,17 @@ esac
 offline && KIND=(--offline)
 [ -n "$WORKSPACE_ROOT" ] && PLACE=(--workspace-root "$WORKSPACE_ROOT")
 
-old_requests() { # refuse what still waits, sandbox by sandbox
+charge_rules() { openshell policy get "$1" --full 2>/dev/null </dev/null | sed -nE 's/^  (charge_[0-9a-z]+):$/\1/p'; }
+
+old_requests() { # refuse what still waits, and close a route that nobody used, sandbox by sandbox
+  local tenant sandbox rule
   for tenant in $(tenants); do
-    for sandbox in $(cs sandboxes "$tenant"); do openshell rule clear "$sandbox" >/dev/null 2>&1 </dev/null || true; done
+    for sandbox in $(cs sandboxes "$tenant"); do
+      openshell rule clear "$sandbox" >/dev/null 2>&1 </dev/null || true
+      for rule in $(charge_rules "$sandbox"); do
+        openshell policy update "$sandbox" --remove-rule "$rule" >/dev/null </dev/null
+      done
+    done
   done
 }
 

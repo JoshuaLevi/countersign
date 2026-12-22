@@ -16,7 +16,7 @@ from typing import Any, Protocol
 
 from countersign.charges import Charge, format_money
 from countersign.config import Settings, Tenant
-from countersign.drafts import STRIPE_UNREACHABLE, Drafts
+from countersign.drafts import STRIPE_UNREACHABLE, UNKNOWN_PAYMENT, Drafts
 from countersign.gateway import NOT_FOUND, GatewayError, Proposal
 from countersign.ledger import Ledger
 from countersign.moments import format_time
@@ -26,7 +26,7 @@ from countersign.scope import ScopeError
 from countersign.signing import Envelope, SignatureError, b64url_encode, verify_envelope
 from countersign.statements import ChargeStatement, StatementError, build_statement
 from countersign.storage import PayerKeyStore, Refusal, RefusalStore, SignatureStore, StorageError
-from countersign.stripe.payments import VISIT_KEY
+from countersign.stripe.payments import CANCELED, VISIT_KEY
 from countersign.verdicts import Refused
 
 PENDING = "pending"
@@ -37,6 +37,7 @@ FOLLOW_SECONDS = 30.0
 SLOW_POLL_SECONDS = 300.0
 CLOSED_AFTER_USE = "used"
 CLOSED_AFTER_TIMEOUT = "expired"
+CLOSED_WITHOUT_BILL = "void"
 NO_DRAFT = "none"
 DRAFT_WITHDRAWN = "withdrawn"
 
@@ -309,11 +310,16 @@ class ApprovalService:
             return refused.reason
         return DRAFT_WITHDRAWN
 
-    def _charged(self, tenant: Tenant, payment_id: str) -> bool:
+    def _settled(self, tenant: Tenant, payment_id: str) -> str:
+        """Why nobody needs the route any more: charged, or a bill that can never be. Empty while it may still be."""
         try:
-            return self._drafts.own(tenant, payment_id).paid
-        except Refused:
-            return False  # keep waiting; the route still closes when its time is up
+            payment = self._drafts.own(tenant, payment_id)
+        except Refused as refused:
+            # Any other trouble says nothing about the bill; the route still closes when its time is up.
+            return CLOSED_WITHOUT_BILL if refused.code == UNKNOWN_PAYMENT else ""
+        if payment.paid:
+            return CLOSED_AFTER_USE
+        return CLOSED_WITHOUT_BILL if payment.status == CANCELED else ""
 
     def _worth_asking(self, payment_id: str, now: float, asked: float) -> bool:
         """Stripe has news shortly after the guard let the charge out, and hardly ever otherwise."""
@@ -323,14 +329,14 @@ class ApprovalService:
         return bool(left) and now - datetime.fromisoformat(left).timestamp() < FOLLOW_SECONDS
 
     def close_route(self, tenant: Tenant, approved: Approved) -> str:
-        """Remove the route once the card was charged, or when its time is up."""
+        """Remove the route once the card was charged, the bill is gone, or its time is up."""
         closes = approved.closes_at(self._clock(), self._settings.route_ttl_seconds).timestamp()
         asked, outcome = float("-inf"), CLOSED_AFTER_TIMEOUT
         while (now := self._clock().timestamp()) < closes:
             if self._worth_asking(approved.payment_id, now, asked):
                 asked = now
-                if self._charged(tenant, approved.payment_id):
-                    outcome = CLOSED_AFTER_USE
+                if settled := self._settled(tenant, approved.payment_id):
+                    outcome = settled
                     break
             self._sleep(ROUTE_POLL_SECONDS)
         try:
