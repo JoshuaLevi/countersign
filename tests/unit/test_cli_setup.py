@@ -27,7 +27,7 @@ from .worlds import World
 pytestmark = pytest.mark.unit
 
 KEY = "sk_test_0123456789"
-OFFLINE = {"host": "host.docker.internal", "port": 18990, "local_url": "http://127.0.0.1:18990"}
+OFFLINE = {"host": "host.openshell.internal", "port": 18990, "local_url": "http://127.0.0.1:18990"}
 TRUST = GatewayTrust("openshell-gateway:openshell", "kid-1", b64url_encode(b"k" * 32))
 
 
