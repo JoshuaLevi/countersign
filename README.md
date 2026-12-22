@@ -64,7 +64,7 @@ At Stripe, preparing a charge and making it are two different addresses:
 `POST /v1/payment_intents` and `POST /v1/payment_intents/pi_…/confirm`. OpenShell can tell those
 apart, so the sandbox may do the first and not the second.
 
-![How it fits together. The OpenClaw agent works in an OpenShell sandbox and holds only a placeholder of the Stripe key. Every request it sends to Stripe passes a Countersign check in the supervisor middleware. Every change to the rules passes a Countersign check in the gateway interceptor: a signature from the owner's phone opens one route for one bill, and the office's own approval is refused](docs/img/how.png)
+![How it fits together. The OpenClaw agent works in an OpenShell sandbox and holds only a placeholder of the Stripe key. Every request it sends to Stripe passes the guard, a supervisor middleware. Every change to the rules passes the gateway interceptor: a signature from the owner's phone opens one route for one bill, and the office's own approval is refused](docs/img/how.png)
 
 <details>
 <summary>One bill over the limit, step by step</summary>
@@ -114,9 +114,11 @@ sequenceDiagram
 6. **What the owner can check afterwards.** The page lists every charge on the card, read from
    Stripe, next to who said yes. A charge without a yes is red.
 
-**The limits belong to the card.** They count per day and per month, on the gateway's clock (UTC),
-over every charge on that card. An approval inside the limits is good for that day only. They don't
-count per visit: the agent names the visits, and could cut one bill into five.
+**The limits belong to the card.** They count per day and per month, on the gateway's clock (UTC), over
+everything charged to that card without a yes of its own. An approval inside the limits is good for that day
+only. They don't count per visit: the agent names the visits, and could cut one bill into five. Each bill
+counts before its route opens, one at a time, so two at the same moment can't both take what is left of the
+day. And one yes is good for one charge: a second try is refused before and after the route closes.
 
 **Who runs the gateway?** The boss of the pool company can: one Linux machine with Docker and the set-up
 script, which holds the Stripe key, and a login that the office doesn't have. The office has an ordinary
