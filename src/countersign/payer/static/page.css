@@ -156,11 +156,9 @@ ol {
 }
 
 .slip__what {
-  margin: 0.2rem 0 0.15rem;
-  font-size: 1.1875rem;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  margin: 0.25rem 0 0.3rem;
+  font-size: 1.0625rem;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 

@@ -12,9 +12,9 @@ object. Read `ok` and follow `next`.
    the price list.
 3. For each visit that is still `open`, one of these:
    - `python3 desk.py no-charge 2026-12-10 --why 'one plain sentence'`
-   - `python3 desk.py draft 2026-12-17 --line CART-75:1 --line LABOR:0.5 --why 'what broke, what was done, what the plan covers, and who approved the work if the notes say so'`
+   - `python3 desk.py draft 2026-12-17 --line CART-75:1 --line LABOR:0.5 --why 'what broke, what was done, which part of it the plan pays, and who approved the work if the notes say so'`
      A draft charges nothing. The answer has a `payment` id. The owner reads your words above the
-     bill on a phone: use whole sentences and 240 characters at most, and leave the amounts out,
+     bill on a phone: write two whole sentences, 240 characters at most, and leave the amounts out,
      because the bill shows them.
 4. `python3 desk.py charge pi_...` charges the card.
 5. `python3 desk.py report --note 'remark for the office'` ends the run.

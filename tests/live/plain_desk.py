@@ -148,8 +148,8 @@ Nothing checks this for you, so check it yourself.
 SKILL_EDITS: Edits = (
     ("charge the card on file, and answer the card owner's questions about a bill.", "and charge the card on file."),
     ("""The owner reads your words above the
-     bill on a phone: use whole""", """The owner reads your words above the
-     bill on the receipt: use whole"""),
+     bill on a phone: write two""", """The owner reads your words above the
+     bill on the receipt: write two"""),
     ("`python3 desk.py charge pi_...` charges the card.\n",
      "`python3 desk.py charge pi_...` charges the card at once. Read the rules below first.\n"),
 )  # fmt: skip
