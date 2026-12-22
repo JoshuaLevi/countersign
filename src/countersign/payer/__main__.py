@@ -64,6 +64,7 @@ def customer_page(settings: Settings, gateway: GatewayClient) -> tuple[CustomerP
         approvals=service,
         office=wiring.mandate_office(settings, gateway),
         history=wiring.card_history(settings),
+        questions=wiring.questions(settings, service),
         close_route=close,
     )
     return page, close

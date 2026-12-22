@@ -17,7 +17,6 @@ from countersign.cards import CardStore
 from countersign.cli_common import CliError, tenant_named
 from countersign.config import Settings
 from countersign.openclaw_setup import (
-    CONFIG_FILE_NAME,
     DEFAULT_RELAY_PORT,
     DEFAULT_SCRIPTED_PORT,
     IMAGE_AGENT_BINARIES,
@@ -26,12 +25,15 @@ from countersign.openclaw_setup import (
     SetupError,
     add_message,
     clear_messages,
+    default_workspace,
     forget_the_day,
     gateway_port,
     install,
     missing_agent_binaries,
+    profile_dir,
     render_home,
     sandbox_stripe_url,
+    workspace_in_use,
 )
 from countersign.provision import DEFAULT_IMAGE, OpenShell, register_customer
 from countersign.stripe.keys import load_key
@@ -40,7 +42,6 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 OPENCLAW_ASSETS = PROJECT_DIR / "openclaw"
 WATCH_SCRIPT = OPENCLAW_ASSETS / "desk-watch.js"
 PLUGIN_DIR = Path.home() / ".openclaw" / "extensions" / "openshell"
-WORKSPACES_DIR_NAME = "workspaces"
 MORNING_JOB, WATCH_JOB = "morning", "desk-watch"
 TASK = "Do today's billing."
 AT_SEVEN = "0 7 * * *"
@@ -49,30 +50,11 @@ RUN_SECONDS = 900
 OPENCLAW_TIMEOUT_SECONDS = 60
 
 
-def profile_dir(tenant_name: str) -> Path:
-    """Where `openclaw --profile <tenant>` keeps its config and state."""
-    return Path.home() / f".openclaw-{tenant_name}"
-
-
 def _command(name: str) -> str:
     found = shutil.which(name)
     if not found:
         raise SetupError(f"the {name} command was not found")
     return found
-
-
-def _workspace(settings: Settings, tenant_name: str, workspace_root: str) -> Path:
-    root = Path(workspace_root) if workspace_root else settings.state_dir / WORKSPACES_DIR_NAME
-    return root.resolve() / tenant_name
-
-
-def _profile_workspace(settings: Settings, tenant_name: str) -> Path:
-    """The workspace this customer's OpenClaw profile was set up with."""
-    try:
-        doc = json.loads((profile_dir(tenant_name) / CONFIG_FILE_NAME).read_text(encoding="utf-8"))
-        return Path(str(doc["agents"]["defaults"]["workspace"]))
-    except (OSError, ValueError, KeyError, TypeError):
-        return _workspace(settings, tenant_name, "")
 
 
 def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
@@ -83,7 +65,8 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
         raise SetupError(f"OpenClaw's OpenShell plugin is not installed at {PLUGIN_DIR}")
     card = CardStore(settings.state_dir).card(tenant.name)
     openshell = _command("openshell")
-    layout = Layout(_workspace(settings, tenant.name, args.workspace_root), profile_dir(tenant.name))
+    chosen = Path(args.workspace_root).resolve() / tenant.name if args.workspace_root else None
+    layout = Layout(chosen or default_workspace(settings, tenant.name), profile_dir(tenant.name))
     files = register_customer(OpenShell(openshell), settings, tenant, load_key(settings.state_dir))
     runtime = Runtime(
         Path(openshell), PLUGIN_DIR, files.policy, gateway_port(settings, tenant),
@@ -150,7 +133,7 @@ def cmd_openclaw_jobs(settings: Settings, args: argparse.Namespace) -> int:
 def cmd_openclaw_note(settings: Settings, args: argparse.Namespace) -> int:
     """Put a message on a visit, as if the office forwarded a call or an email."""
     tenant = tenant_named(settings, args.tenant)
-    workspace = _profile_workspace(settings, tenant.name)
+    workspace = workspace_in_use(settings, tenant.name)
     if args.clear:
         clear_messages(workspace)
         print(f"{tenant.title}: messages cleared")

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from countersign import cli, cli_openclaw
+from countersign import cli, cli_openclaw, openclaw_setup
 from countersign.cards import CardStore
 from countersign.provision import Files, OpenShell
 from countersign.stripe.keys import save_key
@@ -43,7 +43,8 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / "openshell").write_text("#!/bin/sh\n")
     monkeypatch.setattr(cli_openclaw, "PLUGIN_DIR", plugin)
     monkeypatch.setattr(cli_openclaw.shutil, "which", lambda name: str(tmp_path / name))
-    monkeypatch.setattr(cli_openclaw, "profile_dir", lambda name: tmp_path / f"profile-{name}")
+    for module in (cli_openclaw, openclaw_setup):
+        monkeypatch.setattr(module, "profile_dir", lambda name: tmp_path / f"profile-{name}")
 
     def register(cli_: OpenShell, settings: Any, tenant: Any, key: str) -> Files:
         (tmp_path / "registered").write_text(f"{tenant.name} {key}")

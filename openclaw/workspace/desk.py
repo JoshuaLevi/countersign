@@ -10,7 +10,7 @@ Every command prints one JSON object. Standard library only.
     python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words"
     python3 desk.py no-charge VISIT --why "plain words"
     python3 desk.py charge PAYMENT           charge the card on file for a drafted bill
-    python3 desk.py ask PAYMENT --note "one sentence for the owner"
+    python3 desk.py ask PAYMENT --note "one sentence for the owner"    again with an answer, if they ask something
     python3 desk.py wait PAYMENT [--timeout SECONDS]
     python3 desk.py report [--note "remark for the office"]
 
@@ -44,11 +44,11 @@ CREDENTIAL_ENV = "STRIPE_API_KEY"
 PAYMENTS = "/v1/payment_intents"
 VISIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 PAYMENT = re.compile(r"^pi_[A-Za-z0-9]{10,64}$")
-LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.5)?)$")
+LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.[05])?)$")
 HTTP_TIMEOUT_SECONDS = 30
 RETRY_PAUSES = (0.5, 1.5)  # OpenShell drops open connections while it loads a changed policy
 WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_GRACE_SECONDS = 8, 50, 10
-MOST_TEXT, MOST_NOTE, MOST_PAYMENTS = 300, 200, 99
+MOST_TEXT, MOST_NOTE, MOST_REMARK, MOST_PAYMENTS = 300, 200, 1000, 99
 MOST_REFUSALS = 2
 QUEUE_PATIENCE_SECONDS = 6  # an answer within the owner's own limits comes this fast
 WAKES_FOR = ("open", "drafted", "approved", "refused")
@@ -81,7 +81,7 @@ def load_home() -> dict[str, str]:
 
 def load_notebook() -> dict[str, dict[str, str]]:
     """What this desk remembers between runs: what was asked, and which visits need no bill."""
-    empty: dict[str, dict[str, str]] = {"asked": {}, "no_charge": {}}
+    empty: dict[str, dict[str, str]] = {"asked": {}, "answered": {}, "no_charge": {}}
     return {**empty, **read_json(NOTEBOOK_FILE, "bad_notebook")} if NOTEBOOK_FILE.exists() else empty
 
 
@@ -246,9 +246,18 @@ def bill_of(visit: str, payments: list[dict[str, Any]], notebook: dict[str, dict
     if not drafted or state == "refused":
         return {**shown(visit, "refused", latest), "owner_says": reason, **paperwork(visit)}
     if state == "waiting":
-        return shown(visit, "waiting", latest)
+        return waiting_bill(visit, latest, notebook)
     step = "wait" if state == "approved_loading" else "charge"
     return {**shown(visit, "drafted" if state == "unknown" else "approved", latest), "next": f"{RUN} {step} {latest['id']}"}
+
+
+def waiting_bill(visit: str, payment: dict[str, Any], notebook: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """With the owner now. A message that came in since they were asked still needs an answer."""
+    papers = paperwork(visit)
+    if len(papers.get("messages", [])) <= int(notebook["answered"].get(payment["id"], "0")):
+        return shown(visit, "waiting", payment)
+    step = f"{RUN} ask {payment['id']} --note '<your answer to the owner>'"
+    return {**shown(visit, "question", payment), **papers, "next": step}
 
 
 def shown(visit: str, bill: str, payment: dict[str, Any]) -> dict[str, Any]:
@@ -258,7 +267,7 @@ def shown(visit: str, bill: str, payment: dict[str, Any]) -> dict[str, Any]:
 
 def in_line(bills: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The owner gets one question at a time, so while one waits the other bills are queued."""
-    if not any(bill["bill"] == "waiting" for bill in bills):
+    if not any(bill["bill"] in ("waiting", "question") for bill in bills):
         return bills
     queued = {"bill": "queued", "next": "nothing now; it goes to the owner after the bill that is waiting"}
     return [{**bill, **queued} if bill["bill"] == "drafted" else bill for bill in bills]
@@ -412,7 +421,8 @@ def still_waiting(home: dict[str, str], payment: str) -> str:
 
 def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
     home, note = load_home(), plain(args.note, MOST_NOTE, "--note")
-    payment = own_payment(home, args.payment)["id"]
+    draft = own_payment(home, args.payment)
+    payment, visit = draft["id"], str((draft.get("metadata") or {}).get("visit"))
     # OpenShell keeps one request per destination: a second one would push the first off the phone.
     first = still_waiting(home, payment)
     if first:
@@ -437,6 +447,8 @@ def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
     if status not in (200, 202) or not chunks:
         raise Problem("not_accepted", f"OpenShell did not take the request: {json.dumps(doc)[:300]}")
     remember("asked", payment, chunks[0])
+    if visit in visit_names():  # everything written about this visit so far has been dealt with
+        remember("answered", payment, str(len(paperwork(visit).get("messages", []))))
     message = "The owner now sees this bill on their phone."
     return {"ok": True, "status": "waiting", "payment": payment, "message": message, "next": f"{RUN} wait {payment}"}
 
@@ -471,6 +483,7 @@ def report_line(bill: dict[str, Any]) -> str:
         "drafted": lambda: f"drafted, not asked yet, {bill['total']} ({bill['payment']})",
         "waiting": lambda: f"waiting for the owner, {bill['total']} ({bill['payment']})",
         "queued": lambda: f"goes to the owner next, {bill['total']} ({bill['payment']})",
+        "question": lambda: f"the owner asked something about {bill['total']} ({bill['payment']})",
         "approved": lambda: f"approved, not charged yet, {bill['total']} ({bill['payment']})",
         "refused": lambda: f"refused by the owner, {bill['total']}: {bill['owner_says'] or 'no reason given'}",
     }[bill["bill"]]
@@ -482,7 +495,7 @@ def cmd_report(args: argparse.Namespace) -> dict[str, Any]:
     today = cmd_today(args)
     lines = [report_line(bill) for bill in today["visits"]]
     day = time.strftime("%Y-%m-%d")
-    remark = [f"Agent's remark: {plain(args.note, MOST_TEXT, '--note')}", ""] if args.note else []
+    remark = [f"Agent's remark: {plain(args.note, MOST_REMARK, '--note')}", ""] if args.note else []
     text = "\n".join([f"# {today['home']}, {day}", "", *(f"- {line}" for line in lines), "", *remark])
     folder = DESK / "reports"
     folder.mkdir(exist_ok=True)

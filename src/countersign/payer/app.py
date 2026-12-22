@@ -25,6 +25,7 @@ from countersign.httpkit import HttpError, Request, Response, Router, ok
 from countersign.links import LinkError, LinkStore
 from countersign.mandate_office import MandateOffice, MandateOfficeError
 from countersign.passkeys import PasskeyBinding, binding_for_origin
+from countersign.questions import QuestionDesk, QuestionError
 from countersign.signing import SCHEME_P256, SCHEME_PASSKEY, Envelope, SignatureError
 from countersign.storage import StorageError
 from countersign.verdicts import Refused
@@ -42,6 +43,7 @@ TOKEN = r"(?P<token>[A-Za-z0-9_-]{20,100})"
 CHUNK_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 MAX_LABEL = 60
 MAX_REASON = 300
+MAX_QUESTION = 300
 SECURITY_HEADERS = (
     (
         "Content-Security-Policy",
@@ -73,6 +75,13 @@ def _body(request: Request) -> Mapping[str, Any]:
     if not isinstance(body, dict):
         raise HttpError(422, "invalid_body", "request body must be a JSON object")
     return body
+
+
+def _chunk_id(body: Mapping[str, Any]) -> str:
+    chunk_id = body.get("chunk_id")
+    if not isinstance(chunk_id, str) or not CHUNK_PATTERN.match(chunk_id):
+        raise HttpError(422, "invalid_field", "chunk_id is not valid")
+    return chunk_id
 
 
 def _envelope(request: Request) -> Envelope:
@@ -123,6 +132,7 @@ class CustomerPage:
     approvals: ApprovalService
     office: MandateOffice
     history: CardHistory
+    questions: QuestionDesk
     close_route: RouteCloser
 
     def _tenant_of(self, request: Request) -> Tenant:
@@ -140,7 +150,7 @@ class CustomerPage:
             tenant = self._tenant_of(request)
             try:
                 return handler(request, tenant)
-            except (ApprovalError, MandateOfficeError, EnrolmentError) as exc:
+            except (ApprovalError, MandateOfficeError, EnrolmentError, QuestionError) as exc:
                 raise HttpError(409, "not_accepted", str(exc)) from exc
             except StorageError as exc:
                 raise HttpError(503, "storage_unavailable", "records are unreadable") from exc
@@ -165,7 +175,7 @@ class CustomerPage:
                 ],
                 "passkey_origins": list(self.settings.passkey_origins),
                 "waiting": [
-                    {**item.to_view(), "mandate": self.office.assess(tenant, item.statement.charge)}
+                    {**item.to_view(), **self.questions.talk(item), "mandate": self.office.about(tenant, item)}
                     for item in payable
                 ],
                 "blocked": [item.to_view() for item in unpayable],
@@ -199,11 +209,15 @@ class CustomerPage:
 
     def _reject(self, request: Request, tenant: Tenant) -> Response:
         body = _body(request)
-        chunk_id = body.get("chunk_id")
-        if not isinstance(chunk_id, str) or not CHUNK_PATTERN.match(chunk_id):
-            raise HttpError(422, "invalid_field", "chunk_id is not valid")
+        chunk_id = _chunk_id(body)
         self.approvals.reject(tenant, chunk_id, _text(body, "reason", MAX_REASON))
         return ok({"chunk_id": chunk_id})
+
+    def _question(self, request: Request, tenant: Tenant) -> Response:
+        body = _body(request)
+        chunk_id = _chunk_id(body)
+        self.questions.ask(tenant, chunk_id, _text(body, "question", MAX_QUESTION))
+        return ok({"chunk_id": chunk_id}, status=202)
 
     def _mandate_sign(self, request: Request, tenant: Tenant) -> Response:
         mandate = self.office.sign(tenant, _envelope(request))
@@ -224,6 +238,7 @@ class CustomerPage:
             ("POST", "/enroll", self._enroll),
             ("POST", "/sign", self._sign),
             ("POST", "/reject", self._reject),
+            ("POST", "/question", self._question),
             ("POST", "/mandate/sign", self._mandate_sign),
             ("POST", "/mandate/decline", self._mandate_decline),
             ("POST", "/mandate/withdraw", self._mandate_withdraw),

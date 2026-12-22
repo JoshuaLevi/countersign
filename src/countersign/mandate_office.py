@@ -172,6 +172,17 @@ class MandateOffice:
             reasons = (refused.reason,)
         return {"inside": not reasons, "reasons": list(reasons)}
 
+    def about(self, tenant: Tenant, item: PendingCharge) -> dict[str, Any] | None:
+        """The same for a waiting charge, and whether it goes through without the owner.
+
+        A charge that fits can still be refused by the gateway. Then the owner decides after all.
+        """
+        verdict = self.assess(tenant, item.statement.charge)
+        if verdict is None:
+            return None
+        by_itself = verdict["inside"] and item.proposal.chunk_id not in self._refused
+        return {**verdict, "by_itself": by_itself}
+
     def _terms(self, mandate: Mandate) -> dict[str, Any]:
         try:
             boundary = load_boundary(self.gate.settings.state_dir, mandate.boundary_sha256)

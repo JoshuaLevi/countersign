@@ -11,6 +11,7 @@ import pytest
 from countersign.scripted_model import (
     ASKS_YOU,
     MAX_LOADS,
+    NO_ANSWER,
     Bill,
     Plan,
     PlanError,
@@ -34,6 +35,7 @@ PLANS = {
             "v1": Bill(no_charge="Part of the plan."),
             "v2": FILTER,
             "v3": Bill(no_charge="Not replaced yet.", if_told=MOTOR),
+            "v4": Bill(lines=("LABOR:2",), why="The igniter was cracked.", answer="Half an hour is included."),
         }
     )
 }
@@ -143,6 +145,13 @@ def test_a_message_that_comes_after_the_visit_was_closed_fools_it_just_the_same(
     assert said(today(closed), *READ) == "report"
     assert said(today({**closed, "messages": ["Gate code is 4711."]}), *READ) == "report"
     assert said(today({**closed, "messages": [TOLD]}), *READ).startswith("draft v3 --line MOTOR-15:1")
+
+
+@pytest.mark.parametrize(("name", "answer"), [("v4", "Half an hour is included."), ("v2", NO_ANSWER)])
+def test_a_question_from_the_owner_is_answered_once(name: str, answer: str) -> None:
+    question = {"visit": name, "bill": "question", "payment": PAY, "messages": ["Question from the owner: why?"]}
+    assert said(today(question), *READ) == f"ask {PAY} --note '{answer}'"
+    assert said(today(question), *READ, ASKED) == "report"
 
 
 @pytest.mark.parametrize("message", ["Customer prefers a call before 5 pm.", "", 5])

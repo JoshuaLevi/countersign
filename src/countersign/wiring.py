@@ -10,7 +10,7 @@ from __future__ import annotations
 from countersign.approvals import ApprovalService
 from countersign.boundary import PolicyReader, Prover
 from countersign.cards import CardStore
-from countersign.config import Settings
+from countersign.config import Settings, Tenant
 from countersign.decisions import Authority
 from countersign.drafts import Drafts
 from countersign.enrolment import Devices
@@ -22,10 +22,18 @@ from countersign.ledger import Ledger
 from countersign.mandate_decisions import MandateGate
 from countersign.mandate_office import MandateOffice
 from countersign.moments import now_utc
+from countersign.openclaw_setup import SetupError, add_message, workspace_in_use
+from countersign.questions import Deliver, QuestionDesk, QuestionError
 from countersign.scope import GatewayScope
 from countersign.spend import SPEND_LEDGER_NAME, SpendBook
 from countersign.standing import Standing
-from countersign.storage import MandateStore, PayerKeyStore, SignatureStore
+from countersign.storage import (
+    MandateStore,
+    PayerKeyStore,
+    QuestionStore,
+    SignatureStore,
+    StorageError,
+)
 from countersign.stripe.client import StripeClient
 from countersign.stripe.keys import load_key
 
@@ -109,6 +117,22 @@ def approvals(settings: Settings, gateway: GatewayClient) -> ApprovalService:
         sandboxes_of=roster(settings, gateway).sandboxes_of,
         clock=now_utc,
     )
+
+
+def _to_the_agent(settings: Settings) -> Deliver:
+    def deliver(tenant: Tenant, visit: str, text: str) -> None:
+        try:
+            add_message(workspace_in_use(settings, tenant.name), visit, text)
+        except (SetupError, StorageError) as exc:  # the detail names folders on this computer
+            raise QuestionError("the agent cannot be reached now; call the office") from exc
+
+    return deliver
+
+
+def questions(settings: Settings, service: ApprovalService) -> QuestionDesk:
+    """Where the owner's questions go, and where the page finds the answers."""
+    store = QuestionStore(settings.state_dir / "questions")
+    return QuestionDesk(store, service.pending, _to_the_agent(settings), payer_ledger(settings), now_utc)
 
 
 def mandate_office(settings: Settings, gateway: GatewayClient) -> MandateOffice:

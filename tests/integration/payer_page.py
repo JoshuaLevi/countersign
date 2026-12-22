@@ -16,7 +16,9 @@ from countersign.httpkit import make_server
 from countersign.ledger import Ledger
 from countersign.links import LinkStore
 from countersign.payer.app import CustomerPage
+from countersign.questions import QuestionDesk
 from countersign.signing import Envelope, SoftwareSigner
+from countersign.storage import QuestionStore
 from tests.unit.factories import TENANT_A
 from tests.unit.test_mandate_office import Office
 
@@ -31,6 +33,7 @@ class Page(Office):
         self.links = LinkStore(state / "links.json")
         self.token = self.links.page_token(TENANT_A.name)
         self.closed: list[tuple[str, str]] = []
+        self.delivered: list[tuple[str, str]] = []
         self.page = CustomerPage(
             settings=self.settings,
             links=self.links,
@@ -38,6 +41,11 @@ class Page(Office):
             approvals=self.service,
             office=self.office,
             history=CardHistory(self.payments, self.drafts, self.ledger_path, self.book),
+            questions=QuestionDesk(
+                store=QuestionStore(state / "questions"), pending=self.service.pending,
+                deliver=lambda tenant, visit, text: self.delivered.append((visit, text)),
+                ledger=Ledger(self.ledger_path), clock=self.clock,
+            ),
             close_route=lambda tenant, approved: self.closed.append((tenant.name, approved.payment_id)),
         )
 

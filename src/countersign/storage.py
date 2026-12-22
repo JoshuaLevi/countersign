@@ -8,7 +8,7 @@ file that cannot be read or parsed fails closed.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +82,38 @@ class SignatureStore:
 
     def put(self, payment_id: str, envelope: Envelope) -> None:
         write_json(_file_for(self._directory, payment_id), envelope.to_dict())
+
+
+@dataclass(frozen=True)
+class Question:
+    """What the owner asked about one bill, and what the agent had written on it by then."""
+
+    chunk_id: str
+    note: str
+    text: str
+    asked_at: str
+
+
+class QuestionStore:
+    """What owners asked, one file per payment, oldest first."""
+
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
+
+    def questions(self, payment_id: str) -> tuple[Question, ...]:
+        doc = read_json(_file_for(self._directory, payment_id))
+        if doc is None:
+            return ()
+        try:
+            return tuple(Question(**item) for item in doc["questions"])
+        except (KeyError, TypeError) as exc:
+            raise StorageError(f"corrupt questions about {payment_id}") from exc
+
+    def add(self, payment_id: str, question: Question) -> None:
+        file = _file_for(self._directory, payment_id)
+        with exclusive(file):
+            asked = [*self.questions(payment_id), question]
+            write_json(file, {"questions": [asdict(item) for item in asked]})
 
 
 @dataclass(frozen=True)

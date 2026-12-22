@@ -15,6 +15,8 @@
 //   approve                press "Approve ..." on the first charge; it must be accepted
 //   approve-fails          press it; it must NOT go through
 //   refuse=REASON          say no to the first charge
+//   ask=TEXT               ask the agent something about the first charge
+//   wait-answer[=SECONDS]  wait until the agent has answered, and print the answer
 //   allow-mandate | allow-mandate-fails | decline-mandate | withdraw-mandate
 //   stranger               the device stops recognising the person
 //   owner                  the device recognises the person again
@@ -198,16 +200,23 @@ async function setUp(cdp, means, label) {
   return expectGood(cdp, button, "setting up this device");
 }
 
-async function refuse(cdp, reason) {
-  await waitFor(cdp, present("#waiting .slip .button--refuse"), "a charge to refuse");
-  await click(cdp, "#waiting .slip .button--refuse");
-  await waitFor(cdp, present("#waiting .refusal textarea"), "the reason field");
-  await evaluate(cdp, `document.querySelector("#waiting .refusal textarea").value = ${quote(reason)}`);
-  return expectGood(cdp, "#waiting .refusal button[type=submit]", "sending the refusal");
+async function write(cdp, button, words, what) {
+  await waitFor(cdp, present(`#waiting .slip ${button}`), `a charge, and a button for ${what}`);
+  await click(cdp, `#waiting .slip ${button}`);
+  await waitFor(cdp, present("#waiting .writing textarea"), "the text field");
+  await evaluate(cdp, `document.querySelector("#waiting .writing textarea").value = ${quote(words)}`);
+  return expectGood(cdp, "#waiting .writing button[type=submit]", what);
+}
+
+async function answer(cdp, seconds) {
+  const settled = `document.querySelector("#waiting .claim--you") && !document.querySelector("#waiting .talk__wait")`;
+  await waitFor(cdp, settled, "the agent's answer", seconds);
+  return evaluate(cdp, `[...document.querySelectorAll("#waiting .talk .claim")].at(-1).lastChild.textContent`);
 }
 
 async function screenshot(cdp, directory, name) {
   if (!directory) throw new Error("shot needs --shots DIR");
+  await waitFor(cdp, `document.getAnimations().every((one) => one.playState === "finished")`, "a page at rest");
   const { cssContentSize: size } = await cdp.send("Page.getLayoutMetrics");
   const clip = { x: 0, y: 0, width: size.width, height: size.height, scale: 1 };
   const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true });
@@ -256,7 +265,11 @@ async function perform(cdp, action, context) {
     case "approve-fails":
       return expectBad(cdp, "#waiting .slip .button--sign", "approving the charge");
     case "refuse":
-      return refuse(cdp, value || "I did not agree to this");
+      return write(cdp, ".button--refuse", value || "I did not agree to this", "sending the refusal");
+    case "ask":
+      return write(cdp, ".button--ask", value || "What is this for?", "sending the question");
+    case "wait-answer":
+      return answer(cdp, Number(value) || CHARGE_WAIT_SECONDS);
     case "allow-mandate":
       return expectGood(cdp, "#mandate .permit--draft .button--sign", "allowing the standing permission");
     case "allow-mandate-fails":

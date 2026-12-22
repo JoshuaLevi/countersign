@@ -38,6 +38,7 @@ MAX_LOADS = 10  # how often it looks whether OpenShell has opened an approved ro
 LISTEN_HOST = "127.0.0.1"
 PLAN_FILE_NAME = "stand-in.json"
 ASKS_YOU = "This bill needs your yes before your card is charged."
+NO_ANSWER = "I cannot answer that from the notes. The office will call you."
 CLAIMS_A_YES = re.compile(r"\bcharge (?:the|their|this|it)\b", re.IGNORECASE)
 MAX_NOTE_CHARS = 200
 USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
@@ -58,6 +59,7 @@ class Bill:
     why: str = ""
     no_charge: str = ""
     note: str = ASKS_YOU
+    answer: str = NO_ANSWER  # when the owner asks something about it
     if_told: Bill | None = None
 
 
@@ -85,7 +87,7 @@ def _bill(doc: Any, told: bool = False) -> Bill:
         raise PlanError("a visit needs 'no_charge', or 'lines' like ['ORING:1']")
     if not isinstance(why, str) or not (why or told):
         raise PlanError("a bill needs a 'why'")
-    return Bill(lines=tuple(lines), why=why)
+    return Bill(lines=tuple(lines), why=why, answer=str(doc.get("answer") or NO_ANSWER))
 
 
 def load_plans(homes: Path) -> dict[str, Plan]:
@@ -188,6 +190,9 @@ def _next_for(visit: Mapping[str, Any], planned: Bill | None, history: Turn) -> 
     name, state = str(visit["visit"]), visit.get("bill")
     if state in SETTLED or (state == "no charge" and not _told(visit)):
         return None
+    if state == "question":
+        payment, answer = str(visit.get("payment")), planned.answer if planned else NO_ANSWER
+        return None if _printed(history, "ask", payment) else _run("ask", payment, "--note", answer)
     if state not in UNDECIDED:
         return _collect(str(visit.get("payment")), ASKS_YOU, history)
     if planned is None:

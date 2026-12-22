@@ -8,7 +8,8 @@
     },
     "2026-12-18": {
       "lines": ["IGN-KIT:1", "LABOR:2"],
-      "why": "The heater did not start because the igniter was cracked. Devon replaced it in 2.5 hours; the first half hour is included in your plan."
+      "why": "The heater did not start because the igniter was cracked. Devon replaced it in 2.5 hours; the first half hour is included in your plan.",
+      "answer": "Your plan covers the first 30 minutes of a repair. This one took 2.5 hours, so 2 hours are billed."
     },
     "2026-12-19": {
       "no_charge": "The pump motor was not replaced. The owner gets a quote first.",

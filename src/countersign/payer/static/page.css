@@ -196,8 +196,14 @@ body {
   text-transform: uppercase;
 }
 
-.slip__what {
+.slip__by {
   margin: 0 0 0.8rem;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.slip__what {
+  margin: 0 0 0.25rem;
   font-size: 1.05rem;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -265,12 +271,20 @@ body {
   overflow-wrap: anywhere;
 }
 
-.facts .mono {
-  font: 0.82rem/1.5 var(--mono);
+.talk {
+  margin: 0 0 1rem;
+}
+
+.talk__wait {
+  margin: 0;
+  padding: 0.2rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-style: italic;
 }
 
 .claim {
-  margin: 0 0 1rem;
+  margin: 0 0 0.6rem;
   padding: 0.6rem 0.75rem;
   border: 1px dashed var(--rule);
   color: var(--ink-soft);
@@ -287,11 +301,46 @@ body {
   text-transform: uppercase;
 }
 
+.claim--you {
+  margin-left: 2rem;
+  border-style: solid;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.route {
+  margin-top: 1rem;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.route summary {
+  padding: 0.35rem 0;
+  cursor: pointer;
+}
+
+.route p {
+  margin: 0.3rem 0 0.5rem;
+}
+
+.route code {
+  color: var(--ink);
+  font: 0.8rem/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
 /* Buttons */
 
 .actions {
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
+}
+
+.actions > .button--sign,
+.actions > .button--quiet,
+.actions > .writing {
+  grid-column: 1 / -1;
 }
 
 button {
@@ -336,8 +385,16 @@ button[disabled] {
   font-weight: 500;
 }
 
-.refusal {
-  margin-top: 0.9rem;
+.button--ask {
+  background: var(--slip);
+}
+
+.writing {
+  margin-top: 0.5rem;
+}
+
+.writing button {
+  width: 100%;
 }
 
 /* Blocked requests */
@@ -473,22 +530,19 @@ button[disabled] {
 .flag {
   margin: 0 0 1rem;
   padding: 0.6rem 0.75rem;
-  border-left: 4px solid var(--stop);
-  background: var(--stop-tint);
+  border-left: 4px solid var(--ink);
   font-size: 0.9rem;
   overflow-wrap: anywhere;
 }
 
 .flag--inside {
   border-left-color: var(--go);
-  background: transparent;
   color: var(--ink-soft);
 }
 
 .flag b {
   display: block;
   margin-bottom: 0.2rem;
-  color: var(--stop);
   font: 700 0.7rem/1.3 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -496,11 +550,6 @@ button[disabled] {
 
 .flag--inside b {
   color: var(--go);
-}
-
-.flag ul {
-  margin: 0;
-  padding-left: 1.1rem;
 }
 
 /* What was really charged on the card */
@@ -573,16 +622,6 @@ button[disabled] {
 
 .colophon p {
   margin: 0;
-}
-
-@media (min-width: 30rem) {
-  .actions {
-    grid-template-columns: 2fr 1fr;
-  }
-
-  .refusal {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

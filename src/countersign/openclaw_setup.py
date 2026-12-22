@@ -28,6 +28,7 @@ from typing import Any
 
 from countersign.cards import CardOnFile
 from countersign.config import HTTPS_PORT, Processor, Settings, Tenant
+from countersign.files import exclusive, write_json
 from countersign.provision import DEFAULT_IMAGE
 
 # Under the project's openclaw/ folder.
@@ -37,6 +38,7 @@ ANSWERS_FILE_NAME = "stand-in.json"  # what the scripted model does; no agent ma
 HOME_FILE_NAME, MESSAGES_FILE_NAME = "home.json", "messages.json"
 MEMORY_FILE_NAMES = ("desk.json", MESSAGES_FILE_NAME)
 REPORTS_DIR_NAME = "reports"
+WORKSPACES_DIR_NAME = "workspaces"  # in the state folder, unless another place is given
 MAX_MESSAGE_CHARS = 500
 CONFIG_FILE_NAME = "openclaw.json"
 # The helper runs under this interpreter in DEFAULT_IMAGE; OpenShell matches the resolved path.
@@ -242,6 +244,24 @@ def install(
     _write_private(layout.config_file, json.dumps(config, indent=2) + "\n")
 
 
+def profile_dir(tenant_name: str) -> Path:
+    """Where `openclaw --profile <tenant>` keeps its config and state."""
+    return Path.home() / f".openclaw-{tenant_name}"
+
+
+def default_workspace(settings: Settings, tenant_name: str) -> Path:
+    return (settings.state_dir / WORKSPACES_DIR_NAME).resolve() / tenant_name
+
+
+def workspace_in_use(settings: Settings, tenant_name: str) -> Path:
+    """The workspace this customer's OpenClaw profile was set up with."""
+    try:
+        doc = json.loads((profile_dir(tenant_name) / CONFIG_FILE_NAME).read_text(encoding="utf-8"))
+        return Path(str(doc["agents"]["defaults"]["workspace"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return default_workspace(settings, tenant_name)
+
+
 def forget_the_day(workspace: Path) -> None:
     """Empty the desk: what was asked, which visits needed no bill, messages and reports."""
     for name in MEMORY_FILE_NAMES:
@@ -261,9 +281,12 @@ def add_message(workspace: Path, visit: str, text: str) -> int:
     if not text.strip() or len(text) > MAX_MESSAGE_CHARS or "\n" in text:
         raise SetupError(f"a message is one line of 1 to {MAX_MESSAGE_CHARS} characters")
     file = workspace / MESSAGES_FILE_NAME
-    messages = _messages(file)
-    updated = [*messages.get(visit, []), text]
-    _write_json(file, {**messages, visit: updated})
+    # The office's command and the customer's page both write here. The lock stays outside the
+    # workspace, and a reader (OpenClaw copies the folder) never sees half a file.
+    with exclusive(workspace.with_name(f"{workspace.name}-{MESSAGES_FILE_NAME}")):
+        messages = _messages(file)
+        updated = [*messages.get(visit, []), text]
+        write_json(file, {**messages, visit: updated})
     return len(updated)
 
 

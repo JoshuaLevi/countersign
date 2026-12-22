@@ -158,6 +158,8 @@ def test_after_a_refusal_the_clerk_asks_again_only_once_the_sandbox_has_changed(
     assert desk.office.approve_inside(TENANT_A) == () and desk.gateway.approved == []
     assert desk.kinds().count("mandate_charge_refused") == 1
     assert "evil.example" in dict(desk.records())["mandate_charge_refused"]["reason"]
+    # The page must offer the decision to the owner after all.
+    assert desk.office.about(TENANT_A, desk.waiting()) == {"inside": True, "reasons": [], "by_itself": False}
     # The host put the sandbox's policy right: now it is worth asking once more.
     desk.policies.policy = {**desk.policies.policy, "version": 1, "landlock": {"compatibility": "hard"}}
     assert [approved.chunk_id for approved in desk.office.approve_inside(TENANT_A)] == [CHUNK]

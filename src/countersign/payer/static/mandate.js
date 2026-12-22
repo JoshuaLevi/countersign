@@ -98,13 +98,13 @@ function mandateFlag(assessment) {
   if (!assessment) return null;
   const box = el("div", assessment.inside ? "flag flag--inside" : "flag flag--outside");
   if (assessment.inside) {
-    box.append(el("b", "", "Inside your standing permission"), "It goes through without asking you.");
+    const what = assessment.by_itself
+      ? "It goes through without asking you."
+      : "The gateway did not let it through by itself, so it is up to you.";
+    box.append(el("b", "", "Inside your standing permission"), what);
     return box;
   }
-  box.append(el("b", "", "Outside your standing permission"));
-  const list = el("ul");
-  for (const reason of assessment.reasons) list.append(el("li", "", reason));
-  box.append(list);
+  box.append(el("b", "", "Why you are asked"), assessment.reasons[0]);
   return box;
 }
 

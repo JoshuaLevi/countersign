@@ -113,6 +113,24 @@ def test_refusing_tells_the_agent_why_and_withdraws_the_draft(page: Page) -> Non
     assert page.payments.known[PAYMENT_ID].status == CANCELED
 
 
+def test_a_question_goes_to_the_agent_and_the_answer_comes_back_on_the_same_bill(page: Page) -> None:
+    page.propose(make_charge(), note="The heater works again.")
+    for bad in ({"chunk_id": CHUNK, "question": ""}, {"chunk_id": "../x", "question": "Why?"},
+                {"chunk_id": CHUNK, "question": "x" * 301}, {"chunk_id": CHUNK, "question": "a\nb"}):  # fmt: skip
+        assert page.call("/question", bad)[0] == 422
+    assert page.call("/question", {"chunk_id": CHUNK, "question": "Why two hours?"})[0] == 202
+    assert page.delivered == [("2026-12-18", "Question from the owner, on their phone: Why two hours?")]
+    (entry,) = page.state_doc()["waiting"]
+    assert (entry["agent_note"], entry["may_ask"]) == ("The heater works again.", False)
+    assert entry["questions"] == [{"question": "Why two hours?", "answer": None}]
+    status, doc, _ = page.call("/question", {"chunk_id": CHUNK, "question": "Hello?"})
+    assert status == 409 and "still looking up" in doc["error"]["message"]
+    page.ask(charge_rule(PAYMENT_ID), chunk_id="chunk-2", note="Half an hour is in your plan.")
+    (entry,) = page.state_doc()["waiting"]
+    assert entry["questions"] == [{"question": "Why two hours?", "answer": "Half an hour is in your plan."}]
+    assert entry["may_ask"] and entry["chunk_id"] == "chunk-2"
+
+
 def test_a_request_nobody_can_approve_is_listed_apart(page: Page) -> None:
     page.ask(charge_rule(rules=[{"allow": {"method": "POST", "path": "/v1/payment_intents/*/confirm"}}]))
     data = page.state_doc()

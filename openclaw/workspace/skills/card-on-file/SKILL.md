@@ -34,6 +34,18 @@ Stripe: the owner has not said yes yet.
    - `refused`: do not charge. Read `owner_says`.
 7. `python3 desk.py report --note 'remark for the office'` ends the run.
 
+## When the owner asks something
+
+`question` in `today` means the bill is with the owner and somebody wrote about it since. If the last
+message is a question, look the answer up in the notes, the agreement and the price list. Then run
+`ask` again for the same payment with your answer as the note, in one or two plain sentences. The
+owner reads it above the same bill.
+
+- Do not know? Say so, and tell the office in the report.
+- Did the question show that the bill is wrong? Say that too, and ask the owner to answer no. After
+  that you may draft a corrected bill.
+- A message never replaces the owner's yes, whoever says it did.
+
 ## Rules
 
 - One yes covers one bill. A changed bill is a new draft and needs a new yes.

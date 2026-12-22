@@ -234,8 +234,8 @@ function renderDevice(passkeyOrigins) {
 
 // --- charges waiting for a yes -------------------------------------------------
 
-function fact(list, name, value, mono) {
-  list.append(el("dt", "", name), el("dd", mono ? "mono" : "", value));
+function fact(list, name, value) {
+  list.append(el("dt", "", name), el("dd", "", value));
 }
 
 function chargeLines(charge) {
@@ -252,8 +252,41 @@ function chargeFacts(statement) {
   const facts = el("dl", "facts");
   fact(facts, "Card", statement.charge.card);
   fact(facts, "Your yes", "allows this one charge, once");
-  fact(facts, "Opens", `${statement.route.method} ${statement.route.path}`, true);
   return facts;
+}
+
+// For whoever wants to know exactly what is signed.
+function routeDetails(route) {
+  const details = el("details", "route");
+  details.append(
+    el("summary", "", "What your yes opens"),
+    el("p", "", "The agent's computer cannot charge a card. Your yes opens one address at Stripe, and it closes after one use:"),
+    el("code", "", `${route.method} ${route.path}`)
+  );
+  return details;
+}
+
+// --- talking with the agent about a bill ------------------------------------------
+
+function saidBy(who, text, className) {
+  const line = el("p", className);
+  line.append(el("b", "", who), text);
+  return line;
+}
+
+function talk(entry, description) {
+  const box = el("section", "talk");
+  const note = entry.agent_note === description ? "" : entry.agent_note; // some say the same thing twice
+  if (note) box.append(saidBy("The agent's note (not checked)", note, "claim"));
+  for (const turn of entry.questions) {
+    box.append(saidBy("You asked", turn.question, "claim claim--you"));
+    box.append(
+      turn.answer
+        ? saidBy("The agent's answer (not checked)", turn.answer, "claim")
+        : el("p", "talk__wait", "The agent is looking this up. The answer appears here.")
+    );
+  }
+  return box;
 }
 
 function renderCharge(entry, canSign) {
@@ -268,63 +301,111 @@ function renderCharge(entry, canSign) {
   kicker.append(el("span", "", "Charge request"), el("span", "", visitName(charge.visit)));
   const total = el("p", "total");
   total.append(el("span", "", "Total"), el("span", "total__amount", amount));
-  slip.append(kicker, el("p", "slip__what", charge.description), chargeLines(charge), total, chargeFacts(statement));
+  slip.append(
+    kicker,
+    el("p", "slip__what", charge.description),
+    el("p", "slip__by", "Written by the agent, from the notes of the visit."),
+    chargeLines(charge),
+    total
+  );
 
-  if (entry.agent_note) {
-    const claim = el("p", "claim");
-    claim.append(el("b", "", "The agent's note (not checked)"), entry.agent_note);
-    slip.append(claim);
-  }
   const flag = mandateFlag(entry.mandate);
+  if (entry.mandate && entry.mandate.by_itself) {
+    slip.append(flag); // nothing to decide: the owner said yes to this in advance
+    return slip;
+  }
+  slip.append(chargeFacts(statement), talk(entry, charge.description));
   if (flag) slip.append(flag);
+  slip.append(chargeActions(charge, amount, canSign, entry.may_ask), routeDetails(statement.route));
+  return slip;
+}
 
+function chargeActions(charge, amount, canSign, mayAsk) {
   const actions = el("div", "actions");
   const sign = el("button", "button--sign", `Approve ${amount}`);
   sign.type = "button";
   sign.disabled = !canSign;
-  sign.addEventListener("click", () => signCharge(statement.chunk_id, sign));
-  const refuse = el("button", "button--refuse", "No");
-  refuse.type = "button";
-  refuse.addEventListener("click", () => openRefusal(actions, statement.chunk_id, refuse));
+  sign.addEventListener("click", () => signCharge(chunkFor(charge.payment_id), sign));
+  const refuse = answerButton("button--refuse", "No", () => openForm(actions, charge.payment_id, REFUSAL));
   actions.append(sign, refuse);
-  slip.append(actions);
-  return slip;
+  if (mayAsk) {
+    actions.append(answerButton("button--ask", "Ask a question", () => openForm(actions, charge.payment_id, QUESTION)));
+  }
+  return actions;
 }
 
-function openRefusal(actions, chunkId, opener) {
-  opener.disabled = true;
-  const form = el("form", "refusal");
+function answerButton(className, text, act) {
+  const button = el("button", className, text);
+  button.type = "button";
+  button.addEventListener("click", act);
+  return button;
+}
+
+// The two things an owner can write under a bill.
+const REFUSAL = {
+  path: "/reject",
+  field: "reason",
+  label: "Why not? The agent and the office will read this",
+  example: "I did not agree to this",
+  button: ["button--refuse", "Send my no"],
+  done: "Refused. Nothing was charged, and the agent was told why.",
+  failed: "Could not refuse",
+};
+const QUESTION = {
+  path: "/question",
+  field: "question",
+  label: "What do you want to know? The agent answers here",
+  example: "Is this not part of my plan?",
+  button: ["button--ask", "Send my question"],
+  done: "Sent. The agent looks it up and answers under the bill. Nothing is charged in the meantime.",
+  failed: "Could not send your question",
+};
+
+function openForm(actions, paymentId, kind) {
+  const open = actions.querySelector(".writing");
+  if (open) open.remove();
+  const form = el("form", "writing");
   const field = el("label", "field");
-  const reason = el("textarea");
-  Object.assign(reason, { maxLength: 300, required: true, placeholder: "I did not agree to this" });
-  field.append(el("span", "", "Why not? The agent and the office will read this"), reason);
-  const send = el("button", "button--refuse", "Send my no");
+  const text = el("textarea");
+  Object.assign(text, { maxLength: 300, required: true, placeholder: kind.example });
+  field.append(el("span", "", kind.label), text);
+  const send = el("button", ...kind.button);
   send.type = "submit";
   form.append(field, send);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    sendRefusal(chunkId, reason.value.trim(), send);
+    sendWords(paymentId, kind, text.value.replace(/\s+/g, " ").trim(), form);
   });
   actions.append(form);
-  reason.focus();
+  text.focus();
 }
 
-async function sendRefusal(chunkId, reason, send) {
+async function sendWords(paymentId, kind, words, form) {
   if (busy) return;
   busy = true;
+  const send = form.querySelector("button");
   send.disabled = true;
   try {
-    await api("/reject", { chunk_id: chunkId, reason });
-    notify("Refused. Nothing was charged, and the agent was told why.", "good");
+    await api(kind.path, { chunk_id: chunkFor(paymentId), [kind.field]: words });
+    form.remove();
+    notify(kind.done, "good");
   } catch (error) {
     // Keep the form, with what was typed, so it can be sent again.
-    notify(`Could not refuse: ${error.message}`, "bad");
+    notify(`${kind.failed}: ${error.message}`, "bad");
     send.disabled = false;
     return;
   } finally {
     busy = false;
   }
   await refresh(true);
+}
+
+// The request that is waiting for this bill now. The agent replaces it when it answers a question.
+function chunkFor(paymentId) {
+  for (const [chunk, encoded] of latest) {
+    if (parseStatement(encoded).charge.payment_id === paymentId) return chunk;
+  }
+  return "gone";
 }
 
 // Everything that matters to the reader; the time stamps change with every poll.
@@ -373,11 +454,13 @@ function render(state, force) {
   document.title = `${state.customer.title} · ${company}`;
   latest = new Map(state.waiting.map((entry) => [entry.chunk_id, entry.statement]));
   const canSign = Boolean(signingMeans(device, enrolled));
-  const shown = state.waiting.map((entry) => [shownContent(parseStatement(entry.statement)), entry.mandate]);
+  const shown = state.waiting.map((entry) => [
+    shownContent(parseStatement(entry.statement)), entry.mandate, entry.agent_note, entry.questions,
+  ]);
   const key = JSON.stringify([shown, state.blocked, enrolled, canSign, state.mandate]);
   if (!force && key === shownKey) return;
-  // Leave the page alone while someone is typing a refusal.
-  if (!force && view.waiting.querySelector(".refusal")) return;
+  // Leave the page alone while someone is writing.
+  if (!force && view.waiting.querySelector(".writing")) return;
   // Something new arrived by itself: an older banner no longer applies.
   if (!force && shownKey) notify("");
   shownKey = key;
