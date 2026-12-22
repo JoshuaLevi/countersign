@@ -20,6 +20,7 @@ from countersign.signing_base import SignatureError
 
 # These names end up in OpenShell provider and profile names.
 NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
+CONTACT_PATTERN = re.compile(r"([a-z][a-z0-9-]{0,30}):(\S{1,200})")
 HOST_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
 DEFAULT_STATEMENT_TTL_SECONDS = 600
 DEFAULT_ROUTE_TTL_SECONDS = 120
@@ -59,6 +60,14 @@ class Guard:
 
 
 @dataclass(frozen=True)
+class Contact:
+    """Where OpenClaw reaches somebody: a channel, and who that is there."""
+
+    channel: str
+    target: str
+
+
+@dataclass(frozen=True)
 class Tenant:
     """One customer with a card on file.
 
@@ -69,6 +78,7 @@ class Tenant:
     name: str
     sandbox: str
     title: str
+    tell: Contact | None = None  # who hears it when a bill waits; nobody unless the settings say so
 
     @property
     def profile(self) -> str:
@@ -198,6 +208,15 @@ def _guard(doc: Any) -> Guard:
     return Guard(name, _port(doc.get("port", DEFAULT_GUARD_PORT), "guard.port"))
 
 
+def _contact(value: Any) -> Contact | None:
+    if value is None:
+        return None
+    found = CONTACT_PATTERN.fullmatch(value) if isinstance(value, str) else None
+    if found is None:
+        raise ConfigError("tenant.tell must name a channel of OpenClaw and somebody there, like telegram:123456789")
+    return Contact(*found.groups())
+
+
 def _tenant(doc: Any) -> Tenant:
     if not isinstance(doc, dict):
         raise ConfigError("each tenant must be an object")
@@ -208,7 +227,7 @@ def _tenant(doc: Any) -> Tenant:
     title = doc.get("title", doc["name"])
     if not isinstance(title, str) or not title.strip():
         raise ConfigError("tenant.title must be a non-empty string")
-    return Tenant(doc["name"], doc["sandbox"], title.strip())
+    return Tenant(doc["name"], doc["sandbox"], title.strip(), _contact(doc.get("tell")))
 
 
 def _tenants(raw: Any) -> tuple[Tenant, ...]:

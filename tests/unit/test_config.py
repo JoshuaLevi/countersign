@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from countersign.config import ConfigError, Settings
+from countersign.config import ConfigError, Contact, Settings
 
 pytestmark = pytest.mark.unit
 
@@ -34,6 +34,18 @@ def test_valid_settings(tmp_path: Path) -> None:
     assert (settings.guard.name, settings.guard.port) == ("charge-guard", 18995)
     assert settings.company == "The company" and settings.payer_port == 18991
     assert settings.papers == tmp_path / "papers"
+
+
+def test_where_openclaw_reaches_an_owner(tmp_path: Path) -> None:
+    told = {**VALID, "tenants": [{**HOME, "tell": "telegram:123456789"}, VALID["tenants"][1]]}
+    settings = Settings.from_dict(told, tmp_path)
+    assert [tenant.tell for tenant in settings.tenants] == [Contact("telegram", "123456789"), None]
+
+
+@pytest.mark.parametrize("value", ["", "123456789", "telegram:", ":123", "Tele gram:1", "telegram:1 2", 7, ["telegram:1"]])
+def test_a_contact_that_openclaw_could_not_use(tmp_path: Path, value: Any) -> None:
+    with pytest.raises(ConfigError, match="telegram:123456789"):
+        Settings.from_dict({**VALID, "tenants": [{**HOME, "tell": value}]}, tmp_path)
 
 
 def test_the_papers_of_the_company_are_where_the_settings_say(tmp_path: Path) -> None:

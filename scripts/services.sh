@@ -12,6 +12,7 @@
 #   openclaw     one OpenClaw gateway per customer
 #   rounds       instead of openclaw, and only started by name: one watcher for all customers, that
 #                starts OpenClaw where something is new (for more homes than fit in memory)
+#   messages     only started by name: an OpenClaw without an agent's work, that tells owners a bill waits
 #
 # The relay reads the model key from a file outside the repository
 # (COUNTERSIGN_MODEL_KEY_FILE, default ../.env.openrouter, line OPENROUTER=...)
@@ -20,7 +21,9 @@ set -eu
 . "$(dirname "$0")/common.sh"
 
 ALL="stripe interceptor guard payer scripted relay openclaw"
+BY_NAME="rounds messages"
 ROUND_SECONDS=300
+MESSAGES_PROFILE=owner-messages # the name that countersign/payer/bell.py sends from
 
 pid_of() { [ -f "$RUN_DIR/$1.pid" ] && cat "$RUN_DIR/$1.pid" || true; }
 
@@ -126,9 +129,21 @@ start_openclaw() {
   done
   for tenant in $(tenants); do
     [ -f "$RUN_DIR/openclaw-$tenant.pid" ] || continue
-    port="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["gateway"]["port"])' "$HOME/.openclaw-$tenant/openclaw.json")"
-    until_ready "openclaw-$tenant" 60 listening 127.0.0.1 "$port"
+    until_ready "openclaw-$tenant" 60 listening 127.0.0.1 "$(port_of "$tenant")"
   done
+}
+
+port_of() { # the port in the settings of an OpenClaw profile
+  "$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["gateway"]["port"])' "$HOME/.openclaw-$1/openclaw.json"
+}
+
+start_messages() {
+  port="$(port_of "$MESSAGES_PROFILE" 2>/dev/null)" || {
+    log "messages not started: first link a channel, see 'A message when a bill waits' in the README"
+    return 1
+  }
+  launch messages openclaw --profile "$MESSAGES_PROFILE" gateway run
+  until_ready messages 60 listening 127.0.0.1 "$port"
 }
 
 start_rounds() {
@@ -152,17 +167,17 @@ names() { # one line per process, openclaw spelled out per customer
 action="${1:-status}"
 [ $# -gt 0 ] && shift
 if [ $# -eq 0 ]; then
-  if [ "$action" = start ]; then set -- $ALL; else set -- $ALL rounds; fi
+  if [ "$action" = start ]; then set -- $ALL; else set -- $ALL $BY_NAME; fi
 fi
 for name in "$@"; do
-  case " $ALL rounds " in *" $name "*) ;; *) log "there is no service '$name'; there are: $ALL rounds"; exit 2 ;; esac
+  case " $ALL $BY_NAME " in *" $name "*) ;; *) log "there is no service '$name'; there are: $ALL $BY_NAME"; exit 2 ;; esac
 done
 case "$action" in
   start) for name in "$@"; do "start_$name"; done ;;
   stop) for name in $(names "$@"); do stop_one "$name"; done ;;
   status) for name in $(names "$@"); do if running "$name"; then echo "$name running"; else echo "$name stopped"; fi; done ;;
   *)
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

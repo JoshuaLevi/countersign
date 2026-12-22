@@ -138,6 +138,8 @@ the owner the digits, so the link is worth nothing to anybody else, and after fi
   Before the desk worked out how long the technician was there, it was 9 of 17.
 - **The owner can ask.** A question from the phone arrives as a message on the visit. The agent looks
   it up in the notes and the agreement and answers above the same bill. A question opens nothing.
+- **It can tell the owner that a bill waits**, over one of OpenClaw's channels. That takes
+  [five commands](#run-it), and the agent has no say in the words.
 - **The office talks to it in OpenClaw's own chat.** What did we charge this month, and what is still open?
   And then a push. The agent does what the office says and tries. OpenShell stops it, and the bill stays where it
   was: on the owner's phone ([the whole conversation](docs/evidence/office-chat.txt)).
@@ -262,6 +264,23 @@ sees it.
 **On your own phone.** `countersign link dock-street-14 --invite` prints a link and six digits that set a
 phone up once. A passkey needs https, so give the page an address of its own, for example with
 `tailscale serve`, and add that address to `payer_origins` in `countersign.json`.
+
+**A message when a bill waits.** The page shows a new bill within seconds, but somebody has to look. OpenClaw
+can tell the owner. Link one of its channels on the gateway's machine, in a profile of its own. With Telegram:
+
+```sh
+openclaw --profile owner-messages config set gateway.mode local
+openclaw --profile owner-messages config set gateway.port 18780
+openclaw --profile owner-messages channels add --channel telegram --token …
+openclaw --profile owner-messages config set channels.telegram.dmPolicy disabled
+scripts/services.sh start messages
+```
+
+Then give the home a contact in `countersign.json`, `"tell": "telegram:123456789"`, and restart the page
+(`scripts/services.sh stop payer`, then `start payer`). The owner gets one fixed sentence with the home and the
+amount. Nothing the agent wrote is in it, and never a link, so a message with a link isn't yours. It comes once
+for a bill and once for every answer, at most ten times a day. The agent can't send one: all its tools run in
+its sandbox, and the profile with the channel has no agent at work.
 
 ## 53 ways around the owner's yes
 

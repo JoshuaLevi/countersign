@@ -27,6 +27,7 @@ from countersign.ledger import LedgerError
 from countersign.links import LINKS_FILE_NAME, LinkStore
 from countersign.payer.app import CustomerPage, redact
 from countersign.payer.background import Caretaker, Clerk, RouteCloser, leftover_routes
+from countersign.payer.bell import bell_of
 from countersign.scope import GatewayScope
 from countersign.stripe.keys import KeyFileError
 
@@ -87,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     caretaker.round()  # an earlier run may have stopped between opening a route and closing it
     stop = threading.Event()
     clerk = Clerk(page.office, settings.tenants, close, _say)
-    for work in (clerk.run, caretaker.run):
+    for work in (clerk.run, caretaker.run, bell_of(page, _say).run):
         threading.Thread(target=work, args=(stop,), daemon=True).start()
     _say(f"customer page listening on http://{LISTEN_HOST}:{server.server_port}")
     try:

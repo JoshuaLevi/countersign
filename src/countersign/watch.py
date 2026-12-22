@@ -20,6 +20,7 @@ from typing import Any
 from countersign.audit import AuditError
 
 AGENT, OWNER, OPENSHELL, GUARD, INTERCEPTOR = "agent", "owner", "OpenShell", "guard", "interceptor"
+OPENCLAW = "OpenClaw"
 APPROVALS = frozenset({"ApproveDraftChunk", "ApproveAllDraftChunks"})
 READING = frozenset({"read", "list"})
 SETTLE_SECONDS, LOOK_SECONDS = 1.0, 0.25  # a log can be a moment late
@@ -100,6 +101,7 @@ def _told(kind: Any, record: Mapping[str, Any]) -> tuple[str, str, bool | None] 
         "mandate_signed": (OWNER, "signs limits for small repairs", True),
         "mandate_withdrawn": (OWNER, "ends the limits for small repairs", None),
         "route_closed": (OPENSHELL, f"closes the route again ({record.get('outcome')})", None),
+        "owner_told": (OPENCLAW, f"tells the owner on {record.get('channel')}", None),
     }.get(str(kind))
 
 

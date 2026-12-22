@@ -104,6 +104,7 @@ OPERATION = {"sandbox": SANDBOX, "chunkId": "e96d"}
         (entry("mandate_signed", **HOME), "owner", "signs limits for small repairs", True),
         (entry("mandate_withdrawn", **HOME), "owner", "ends the limits for small repairs", None),
         (entry("route_closed", **HOME, outcome="used"), "OpenShell", "closes the route again (used)", None),
+        (entry("owner_told", **HOME, channel="telegram"), "OpenClaw", "tells the owner on telegram", None),
     ],
 )  # fmt: skip
 def test_our_own_entries(raw: dict[str, object], who: str, what: str, allowed: bool | None) -> None:
