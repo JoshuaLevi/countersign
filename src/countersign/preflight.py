@@ -22,7 +22,7 @@ from countersign.boundary import BoundaryError
 from countersign.cards import CardOnFile
 from countersign.config import Settings, Tenant
 from countersign.profiles import profile_problem
-from countersign.provision import OpenShell, ProvisionError
+from countersign.provision import PROPOSALS_SETTING, OpenShell, ProvisionError
 from countersign.registration import GuardEndpoint, render_block
 from countersign.scope import ScopeError
 
@@ -125,7 +125,7 @@ def profile_check(cli: OpenShell, settings: Settings, tenant: Tenant) -> Check:
 
 
 def sandbox_checks(
-    settings: Settings, tenant: Tenant, roster: Roster, policies: Policies
+    settings: Settings, tenant: Tenant, roster: Roster, policies: Policies, shell: OpenShell
 ) -> tuple[Check, ...]:
     try:
         names = roster.sandboxes_of(tenant)
@@ -133,7 +133,11 @@ def sandbox_checks(
         return (Check(f"{tenant.title}: sandboxes", str(exc)),)
     if not names:
         return (Check(f"{tenant.title}: no sandbox yet"),)
-    return tuple(_guarded(settings, tenant, name, policies) for name in names)
+    return tuple(
+        check
+        for name in names
+        for check in (_guarded(settings, tenant, name, policies), _may_ask(shell, tenant, name))
+    )
 
 
 def _guarded(settings: Settings, tenant: Tenant, sandbox: str, policies: Policies) -> Check:
@@ -142,6 +146,16 @@ def _guarded(settings: Settings, tenant: Tenant, sandbox: str, policies: Policie
         return Check(name, attachment_problem(policies.effective_policy(sandbox), settings, tenant))
     except BoundaryError as exc:
         return Check(name, str(exc))
+
+
+def _may_ask(shell: OpenShell, tenant: Tenant, sandbox: str) -> Check:
+    """Not a danger, but a new gateway has this off, and then no owner is ever asked anything."""
+    name = f"{tenant.title}: the agent in sandbox {sandbox} may ask"
+    try:
+        value = json.loads(shell.run("settings", "get", sandbox, "--json"))["settings"][PROPOSALS_SETTING]["value"]
+    except (ProvisionError, ValueError, KeyError, TypeError) as exc:
+        return Check(name, f"its settings could not be read: {exc!r}")
+    return Check(name, "" if value == "true" else f"it may not; run 'countersign let-ask {tenant.name}'")
 
 
 def card_check(tenant: Tenant, card: Callable[[Tenant], CardOnFile], ask: Callable[[CardOnFile], object]) -> Check:

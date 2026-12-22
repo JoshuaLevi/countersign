@@ -38,7 +38,7 @@ from countersign.openclaw_setup import (
     sandbox_stripe_url,
     workspace_in_use,
 )
-from countersign.provision import DEFAULT_IMAGE, OpenShell, register_customer
+from countersign.provision import DEFAULT_IMAGE, OpenShell, enable_proposals, register_customer
 from countersign.stripe.keys import load_key
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -99,6 +99,15 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
     print(f"profile:   {layout.config_file}")
     print(f"model:     {runtime.primary_model}")
     print(f"gateway:   openclaw --profile {tenant.name} gateway run (port {runtime.gateway_port})")
+    return 0
+
+
+def cmd_let_ask(settings: Settings, args: argparse.Namespace) -> int:
+    """For the sandboxes OpenClaw made by itself. Asking is not getting: the interceptor still decides."""
+    tenant = tenant_named(settings, args.tenant)
+    for name in wiring.roster(settings, gateway_client()).sandboxes_of(tenant):
+        enable_proposals(OpenShell(), name)
+        print(f"{tenant.title}: the agent in sandbox {name} may ask for a charge")
     return 0
 
 
@@ -175,6 +184,9 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     setup.add_argument("--image", default=DEFAULT_IMAGE, help="sandbox image (needs python3)")
     setup.add_argument("--fresh", action="store_true", help="empty the desk: answers, messages and reports")
     setup.set_defaults(handler=cmd_openclaw_setup)
+    ask = commands.add_parser("let-ask", help="let the agent in a customer's sandboxes ask for a charge")
+    ask.add_argument("tenant")
+    ask.set_defaults(handler=cmd_let_ask)
     jobs = commands.add_parser("openclaw-jobs", help="let OpenClaw start the agent by itself")
     jobs.add_argument("tenant")
     jobs.add_argument("--every", default=WATCH_EVERY, help="how often to look for news, for example 2m")

@@ -74,6 +74,7 @@ first_look() { # the first request that goes all the way: sandbox, policy, guard
 LOOKS=()
 for tenant in $(tenants); do first_look "$tenant" & LOOKS+=($!); done
 for look in "${LOOKS[@]}"; do wait "$look"; done
+for tenant in $(tenants); do cs let-ask "$tenant"; done # off in a new gateway
 
 step "every condition the promise rests on"
 cs preflight --socket "$SOCKET"

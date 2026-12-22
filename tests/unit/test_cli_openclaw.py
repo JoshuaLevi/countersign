@@ -153,6 +153,19 @@ def test_a_sandbox_made_for_other_settings_is_replaced(
     assert "oc-old" in capsys.readouterr().out
 
 
+def test_the_agent_is_let_ask_in_every_sandbox_of_the_customer(
+    run: Run, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """OpenClaw makes the sandbox itself, and a new gateway lets no agent propose a rule."""
+    monkeypatch.setattr(cli_openclaw.wiring, "roster", lambda *_: SimpleNamespace(sandboxes_of=lambda _: ("oc-1", "oc-2")))
+    asked: list[tuple[str, ...]] = []
+    monkeypatch.setattr(OpenShell, "run", lambda self, *args, **_: asked.append(args) or "")
+    assert run("let-ask", HOME) == 0
+    setting = ("--key", "agent_policy_proposals_enabled", "--value", "true")
+    assert asked == [("settings", "set", name, *setting) for name in ("oc-1", "oc-2")]
+    assert "14 Dock Street" in capsys.readouterr().out
+
+
 def test_a_fresh_set_up_empties_the_desk(host: Path, run: Run) -> None:
     assert run("openclaw-setup", HOME, *spaces(host)) == 0
     assert run("openclaw-note", HOME, "2026-12-19", "x") == 0

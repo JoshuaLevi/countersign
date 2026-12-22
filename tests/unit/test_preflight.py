@@ -40,6 +40,9 @@ BASE = '[openshell]\nversion = 2\n\n[openshell.gateway]\ncompute_driver = "docke
 TRUST = GatewayTrust("openshell-gateway:openshell", "kid-1", b64url_encode(b"k" * 32))
 
 
+MAY_ASK = json.dumps({"settings": {"agent_policy_proposals_enabled": {"scope": "sandbox", "value": "true"}}})
+
+
 def problems(text: str) -> list[str]:
     return [check.problem for check in gateway_file_checks(text, SOCKET, GUARD) if not check.ok]
 
@@ -117,16 +120,32 @@ class Roster:
 
 
 def test_every_sandbox_with_the_customers_key_has_the_guard() -> None:
-    settings = make_settings()
+    settings, shell = make_settings(), Shell(MAY_ASK)
     policies = FakePolicies(effective_policy(settings, TENANT_A))
-    checks = sandbox_checks(settings, TENANT_A, Roster("home-a", "oc-1"), policies)
-    assert [c.ok for c in checks] == [True, True] and "oc-1" in checks[1].name
+    checks = sandbox_checks(settings, TENANT_A, Roster("home-a", "oc-1"), policies, shell)
+    assert [c.ok for c in checks] == [True] * 4 and "oc-1" in checks[2].name
     policies.policy = {**policies.policy, "network_middlewares": {}}
-    assert not sandbox_checks(settings, TENANT_A, Roster("home-a"), policies)[0].ok
+    assert not sandbox_checks(settings, TENANT_A, Roster("home-a"), policies, shell)[0].ok
     policies.error = BoundaryError("the policy could not be read")
-    assert "could not be read" in sandbox_checks(settings, TENANT_A, Roster("home-a"), policies)[0].problem
-    assert not sandbox_checks(settings, TENANT_A, Roster(broken=True), policies)[0].ok
-    assert sandbox_checks(settings, TENANT_A, Roster(), policies)[0].ok  # nothing to guard yet
+    assert "could not be read" in sandbox_checks(settings, TENANT_A, Roster("home-a"), policies, shell)[0].problem
+    assert not sandbox_checks(settings, TENANT_A, Roster(broken=True), policies, shell)[0].ok
+    assert sandbox_checks(settings, TENANT_A, Roster(), policies, shell)[0].ok  # nothing to guard yet
+
+
+@pytest.mark.parametrize(
+    ("answer", "words"),
+    [
+        (MAY_ASK.replace('"true"', '"<unset>"'), "countersign let-ask dock-street-14"),
+        ("{}", "could not be read"),
+        ("no such sandbox", "could not be read"),
+        (ProvisionError("openshell settings get could not run"), "could not be read"),
+    ],
+)
+def test_an_agent_that_may_not_ask_is_noticed(answer: str | Exception, words: str) -> None:
+    """A new gateway has this off, and then no owner is ever asked anything."""
+    policies = FakePolicies(effective_policy(make_settings(), TENANT_A))
+    guarded, asks = sandbox_checks(make_settings(), TENANT_A, Roster("home-a"), policies, Shell(answer))
+    assert guarded.ok and words in asks.problem
 
 
 def test_the_report_fails_when_one_line_fails() -> None:
@@ -169,7 +188,7 @@ class Host:
         return ("home-a",) if tenant == TENANT_A else ()
 
     def run(self, *args: str, **_: Any) -> str:
-        return self.profiles[args[2]]
+        return MAY_ASK if args[0] == "settings" else self.profiles[args[2]]
 
     def check_customer(self, card: Any) -> None:
         if self.stripe_error:
