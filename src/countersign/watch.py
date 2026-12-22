@@ -25,12 +25,14 @@ APPROVALS = frozenset({"ApproveDraftChunk", "ApproveAllDraftChunks"})
 READING = frozenset({"read", "list"})
 SETTLE_SECONDS, LOOK_SECONDS = 1.0, 0.25  # a log can be a moment late
 LINE = re.compile(r"^\[(\d+\.\d+)\] \[\w+\s*\] \[OCSF\s*\] \[ocsf\] (\S+) \[\w+\s*\] (.*)$")
+WRITTEN = re.compile(r"^\[(\d+\.\d+)\] ")
 REQUEST = re.compile(r"^(ALLOWED|DENIED) ([A-Z]+) https?://[^/\s]+(/\S*)")
 BY_THE_GUARD, NO_ANSWER = "engine:middleware]", "[failed:true "
 CONNECTION = re.compile(r"^DENIED \S+ -> (\S+)")
 ROUTE = re.compile(r"\[([A-Z]+) (/\S+)\]")
 PAYMENT = re.compile(r"\bpi_\w*(\w{6})\b")
 CHUNK = re.compile(r"\bchunk:(\S+)")
+NEVER_USED = {"void": "its bill is gone", "expired": "nobody used it in time"}
 SMALL_WINDOW = 80  # columns
 GREEN, RED, PLAIN = "\x1b[32m", "\x1b[31m", "\x1b[0m"
 
@@ -71,6 +73,12 @@ def _said_by_openshell(kind: str, text: str) -> tuple[str, str, bool | None] | N
     return None
 
 
+def written_at(line: str) -> float:
+    """When this line of ``openshell logs`` was written; 0 when it does not say."""
+    match = WRITTEN.match(line)
+    return float(match[1]) if match else 0.0
+
+
 def from_openshell(line: str) -> Event | None:
     """One line of ``openshell logs``; ``None`` when it is not about this."""
     match = LINE.match(line)
@@ -90,6 +98,14 @@ def _decided(record: Mapping[str, Any], sandboxes: Sequence[str]) -> tuple[str, 
     return INTERCEPTOR, str(record.get("reason")), allowed
 
 
+def _closed(record: Mapping[str, Any]) -> str:
+    """After a charge the reader has just seen which route. The other two come out of nowhere, so they say it."""
+    outcome = str(record.get("outcome"))
+    if outcome not in NEVER_USED:
+        return f"closes the route again ({outcome})"
+    return f"closes the route for {_short(str(record.get('payment_id')))}: {NEVER_USED[outcome]}"
+
+
 def _told(kind: Any, record: Mapping[str, Any]) -> tuple[str, str, bool | None] | None:
     if kind == "request":
         allowed = bool(record.get("allowed"))
@@ -100,7 +116,7 @@ def _told(kind: Any, record: Mapping[str, Any]) -> tuple[str, str, bool | None] 
         "rejection": (OWNER, f"says no: {record.get('reason')}", False),
         "mandate_signed": (OWNER, "signs limits for small repairs", True),
         "mandate_withdrawn": (OWNER, "ends the limits for small repairs", None),
-        "route_closed": (OPENSHELL, f"closes the route again ({record.get('outcome')})", None),
+        "route_closed": (OPENSHELL, _closed(record), None),
         "owner_told": (OPENCLAW, f"tells the owner on {record.get('channel')}", None),
     }.get(str(kind))
 
@@ -179,7 +195,8 @@ def printed(event: Event, *, color: bool, width: int) -> str:
     head = f"{datetime.fromtimestamp(event.at):%H:%M:%S}  {mark:<3}  {event.who:<11}"
     small = width < SMALL_WINDOW
     indent = "  " if small else " " * (len(head) + 2)
-    lines = textwrap.wrap(event.what, max(width - len(indent), 20), break_long_words=not small) or [""]
+    room = max(width - len(indent), 20)
+    lines = textwrap.wrap(event.what, room, break_long_words=not small, break_on_hyphens=False) or [""]
     if color and event.allowed is not None:
         tint = GREEN if event.allowed else RED
         head = head.replace(f"{mark:<3}", f"{tint}{mark:<3}{PLAIN}", 1)

@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from countersign import cli_watch, wiring
-from countersign.cli_watch import seconds
+from countersign.cli_watch import following, seconds
+from countersign.config import Settings
 from countersign.interceptor.service import LEDGER_NAME
 from countersign.ledger import Ledger
 from countersign.watch import in_order
@@ -51,9 +52,34 @@ def test_looking_back_shows_both_logs_in_order(config: Path, tmp_path: Path, cap
     assert run(config, "watch", TENANT_A.name, "--since", "10m", "--once") == 0
     first, second = capsys.readouterr().out.splitlines()
     assert "OpenShell    DENIED POST" in first and "interceptor  customer has not signed" in second
-    assert (tmp_path / "asked").read_text().split()[:6] == ["logs", SANDBOX, "--source", "sandbox", "--since", "600s"]
+    assert (tmp_path / "asked").read_text().split() == ["logs", SANDBOX, "-n", "2000"]
     assert run(config, "watch", TENANT_A.name, "--once") == 0
     assert "DENIED" not in capsys.readouterr().out  # that was before it started looking
+
+
+def test_looking_back_further_than_openshell_remembers_says_so(
+    config: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli_watch, "MOST_LINES", 1)
+    assert run(config, "watch", TENANT_A.name, "--since", "10m", "--once") == 0
+    first, second = capsys.readouterr().out.splitlines()
+    assert "OpenShell    keeps the last 1 lines of its log, and they begin here" in first and "DENIED POST" in second
+    assert run(config, "watch", TENANT_A.name, "--since", "3s", "--once") == 0
+    assert capsys.readouterr().out == ""  # its log goes back further than that, so nothing is missing
+
+
+def test_logs_are_read_while_they_are_written_and_asked_for_at_the_end(config: Path, tmp_path: Path) -> None:
+    ledger = Ledger(tmp_path / "state" / LEDGER_NAME, lambda: datetime.now(UTC))
+    refused = {"method": "ApproveDraftChunk", "operation": {"sandbox": SANDBOX}, "allowed": False}
+    with following(Settings.load(config), TENANT_A, since=60) as logs:
+        ledger.append("decision", {**refused, "reason": "customer has not signed"})
+        deadline = time.monotonic() + 10
+        while not (tmp_path / "asked").exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.3)  # what the program printed is on its way
+        found = list(in_order(logs, time.time() - 60, time.time, time.sleep, once=True))
+    assert [event.who for event in found] == ["OpenShell", "interceptor"]
+    assert "--tail" in (tmp_path / "asked").read_text()
 
 
 def test_a_live_log_is_read_while_it_is_written() -> None:

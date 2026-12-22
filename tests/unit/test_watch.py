@@ -104,6 +104,10 @@ OPERATION = {"sandbox": SANDBOX, "chunkId": "e96d"}
         (entry("mandate_signed", **HOME), "owner", "signs limits for small repairs", True),
         (entry("mandate_withdrawn", **HOME), "owner", "ends the limits for small repairs", None),
         (entry("route_closed", **HOME, outcome="used"), "OpenShell", "closes the route again (used)", None),
+        (entry("route_closed", **HOME, outcome="void", payment_id=PAYMENT_ID),
+         "OpenShell", f"closes the route for pi_…{PAYMENT_ID[-6:]}: its bill is gone", None),
+        (entry("route_closed", **HOME, outcome="expired", payment_id=PAYMENT_ID),
+         "OpenShell", f"closes the route for pi_…{PAYMENT_ID[-6:]}: nobody used it in time", None),
         (entry("owner_told", **HOME, channel="telegram"), "OpenClaw", "tells the owner on telegram", None),
     ],
 )  # fmt: skip
@@ -200,3 +204,10 @@ def test_lines_are_short_and_color_is_for_a_terminal() -> None:
     assert "\x1b[31m" in printed(long, color=True, width=80)
     assert "\x1b[32m" in printed(Event(AT, "owner", "signs", True), color=True, width=80)
     assert io.StringIO(plain).readline().split()[1:3] == ["no", "interceptor"]
+
+
+def test_a_name_with_a_hyphen_stays_in_one_piece() -> None:
+    """A path or a permission that is cut in two can't be searched for."""
+    event = Event(AT, "guard", "inside the standing permission " * 2 + "m-6b2462cb1118-of-this-home")
+    for width in (110, 100, 90, 60):
+        assert "m-6b2462cb1118-of-this-home" in printed(event, color=False, width=width)

@@ -15,15 +15,25 @@ from queue import Empty, SimpleQueue
 
 from countersign import wiring
 from countersign.cli_common import gateway_client, tenant_named
-from countersign.config import Settings
+from countersign.config import Settings, Tenant
 from countersign.guard.service import LEDGER_NAME as GUARD_LEDGER_NAME
 from countersign.interceptor.service import LEDGER_NAME as GATEWAY_LEDGER_NAME
 from countersign.provision import OpenShell
-from countersign.watch import Event, Follower, from_ledger, from_openshell, in_order, printed
+from countersign.watch import (
+    OPENSHELL,
+    Event,
+    Follower,
+    from_ledger,
+    from_openshell,
+    in_order,
+    printed,
+    written_at,
+)
 
 LEDGERS = (GATEWAY_LEDGER_NAME, GUARD_LEDGER_NAME, wiring.PAYER_LEDGER_NAME)
 UNITS = {"s": 1, "m": 60, "h": 3600}
-MOST_LINES = "2000"  # what OpenShell keeps of a sandbox's log
+MOST_LINES = 2000  # what OpenShell keeps of a sandbox's log
+OF_A_SANDBOX = " [sandbox] "
 DEFAULT_WIDTH = 100
 Source = Callable[[], Sequence[Event]]
 
@@ -74,7 +84,7 @@ def _streams(commands: Sequence[Sequence[str]]) -> Iterator[Source]:
 
 
 def _logs(sandbox: str, since: int) -> tuple[str, ...]:
-    return ("logs", sandbox, "--source", "sandbox", "--since", f"{max(since, 1)}s", "-n", MOST_LINES)
+    return ("logs", sandbox, "--source", "sandbox", "--since", f"{max(since, 1)}s", "-n", str(MOST_LINES))
 
 
 def _show(events: Iterator[Event], color: bool) -> None:
@@ -83,22 +93,47 @@ def _show(events: Iterator[Event], color: bool) -> None:
         print(printed(event, color=color, width=width), flush=True)
 
 
-def cmd_watch(settings: Settings, args: argparse.Namespace) -> int:
-    tenant = tenant_named(settings, args.tenant)
-    sandboxes = wiring.roster(settings, gateway_client()).sandboxes_of(tenant)
-    start, color, shell = time.time() - args.since, args.color or sys.stdout.isatty(), OpenShell()
+def _ours(settings: Settings, tenant: Tenant, sandboxes: Sequence[str]) -> list[Source]:
+    """What our own services wrote down about this card."""
 
-    def ours(follower: Follower) -> Source:
+    def new_in(follower: Follower) -> Source:
         return lambda: [event for raw in follower.new() if (event := from_ledger(raw, tenant.name, sandboxes))]
 
-    ledgers = [ours(Follower(settings.state_dir / name)) for name in LEDGERS]
+    return [new_in(Follower(settings.state_dir / name)) for name in LEDGERS]
+
+
+@contextmanager
+def following(settings: Settings, tenant: Tenant, since: int = 0) -> Iterator[list[Source]]:
+    """Every log around this card, read while it is written. Afterwards OpenShell has only the last lines of its own."""
+    sandboxes, shell = wiring.roster(settings, gateway_client()).sandboxes_of(tenant), OpenShell()
+    with _streams([(shell.binary, *_logs(name, since), "--tail") for name in sandboxes]) as openshell:
+        yield [*_ours(settings, tenant, sandboxes), openshell]
+
+
+def _remembered(lines: Sequence[str], start: float) -> list[Event]:
+    """What OpenShell logged, and where its log begins when that is later than somebody asked for."""
+    events = _events([line for line in lines if OF_A_SANDBOX in line])
+    begins = written_at(lines[0]) if len(lines) >= MOST_LINES else 0.0
+    if begins <= start:
+        return events
+    return [Event(begins, OPENSHELL, f"keeps the last {MOST_LINES:,} lines of its log, and they begin here"), *events]
+
+
+def _looked_back(settings: Settings, tenant: Tenant, start: float) -> Iterator[Event]:
+    sandboxes, shell = wiring.roster(settings, gateway_client()).sandboxes_of(tenant), OpenShell()
+    said = [shell.run("logs", name, "-n", str(MOST_LINES)).splitlines() for name in sandboxes]
+    openshell = [event for lines in said for event in _remembered(lines, start)]
+    return in_order([*_ours(settings, tenant, sandboxes), lambda: openshell], start, time.time, time.sleep, once=True)
+
+
+def cmd_watch(settings: Settings, args: argparse.Namespace) -> int:
+    tenant, color, start = tenant_named(settings, args.tenant), args.color or sys.stdout.isatty(), time.time() - args.since
     if args.once:
-        said = [line for name in sandboxes for line in shell.run(*_logs(name, args.since)).splitlines()]
-        _show(in_order([*ledgers, lambda: _events(said)], start, time.time, time.sleep, once=True), color)
+        _show(_looked_back(settings, tenant, start), color)
         return 0
     try:
-        with _streams([(shell.binary, *_logs(name, args.since), "--tail") for name in sandboxes]) as openshell:
-            _show(in_order([*ledgers, openshell], start, time.time, time.sleep), color)
+        with following(settings, tenant, args.since) as logs:
+            _show(in_order(logs, start, time.time, time.sleep), color)
     except KeyboardInterrupt:
         pass
     return 0
