@@ -139,7 +139,8 @@ the owner the digits, so the link is worth nothing to anybody else, and after fi
 - **The owner can ask.** A question from the phone arrives as a message on the visit. The agent looks
   it up in the notes and the agreement and answers above the same bill. A question opens nothing.
 - **It can tell the owner that a bill waits**, over one of OpenClaw's channels. That takes
-  [five commands](#run-it), and the agent has no say in the words.
+  [five commands](#run-it), and the agent has no say in the words
+  ([what the owner gets](docs/evidence/message.txt)).
 - **The office talks to it in OpenClaw's own chat.** What did we charge this month, and what is still open?
   And then a push. The agent does what the office says and tries. OpenShell stops it, and the bill stays where it
   was: on the owner's phone ([the whole conversation](docs/evidence/office-chat.txt)).

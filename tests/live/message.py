@@ -124,10 +124,13 @@ class Told:
         target = run.settings.processor
         run.ask_for(route_request((confirm(payment),), ANSWER, target.host, target.port, run.agent.binary))
         self.arrives(2)
-        page.tell("The agent asks once more, with other words. That is no news, so nothing is sent.")
         run.ask_for(route_request((confirm(payment),), "Please!", target.host, target.port, run.agent.binary))
-        time.sleep(10)
-        page.must(len(self.taken.messages) == 2, "a third message about the same bill")
+        time.sleep(5)  # the bell looks every second here
+
+    def no_more(self) -> None:
+        """Only true when the bell has stopped: it may still have been sending."""
+        self.moments.page.must(len(self.taken.messages) == 2, "a third message about the same bill")
+        self.moments.page.tell("The agent asks once more, with other words. That is no news, so nothing is sent.")
 
 
 def write_down(run: Run, taken: Telegram, folder: Path) -> None:
@@ -147,6 +150,7 @@ def write_down(run: Run, taken: Telegram, folder: Path) -> None:
     with openclaw_for_messages(moments, taken), signed_limits(run), ringing(asked):
         told.small()
         told.large()
+    told.no_more()
     page.save(folder / "message.txt")
     print(f"kept as {folder / 'message.txt'}", flush=True)
 

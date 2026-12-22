@@ -1,0 +1,61 @@
+# Real: openshell 0.1.12, its gateway and its prover, and Countersign.
+# Real as well: OpenClaw 2026.12.16 (012a457).
+# Played: a script is the agent and the owner's phone, and the card is at a stand-in for Stripe.
+# And a stand-in for Telegram takes the messages. Nobody was sent anything.
+
+# OpenClaw gets the company's channel, in a profile of its own. No agent works in it.
+
+$ openclaw --profile owner-messages config set channels.telegram.apiRoot http://127.0.0.1:51556
+Updated channels.telegram.apiRoot. Change will apply without restarting the gateway.
+
+$ openclaw --profile owner-messages config set gateway.mode local
+Updated gateway.mode. Restart the gateway to apply.
+
+$ openclaw --profile owner-messages config set gateway.port 18780
+Updated gateway.port. Restart the gateway to apply.
+
+$ openclaw --profile owner-messages channels add --channel telegram --token 123456:stand-in
+Added Telegram account "default".
+
+$ openclaw --profile owner-messages config set channels.telegram.dmPolicy disabled
+Updated channels.telegram.dmPolicy. Change will apply without restarting the gateway.
+
+$ scripts/services.sh start messages
+
+# A bill inside the limits that the owner signed.
+
+> POST /v1/payment_intents
+< 200 pi_5690e5e5bc0715f511e5148c: USD 64.00, requires_confirmation
+
+> POST http://policy.local/v1/proposals
+>   may I: POST /v1/payment_intents/pi_5690e5e5bc0715f511e5148c/confirm
+< accepted as ca65518e-f9df-460e-af27-1618a76baf71
+
+the gateway asks Countersign: yes, inside the signed standing permission m-bee0aacfea24 of 14 Dock Street: USD 64.00 on Visa ending 4242 (visit 191543-filter); USD 64.00 of USD 250.00 used this month; proven inside the signed boundary
+
+> POST /v1/payment_intents/pi_5690e5e5bc0715f511e5148c/confirm
+< 200 pi_5690e5e5bc0715f511e5148c: USD 64.00, succeeded
+
+# It is paid, and nobody had to be told.
+
+# A bill above them. It waits for the owner.
+
+> POST /v1/payment_intents
+< 200 pi_9ec10a54a12869a55b6dc7fc: USD 385.00, requires_confirmation
+
+> POST http://policy.local/v1/proposals
+>   may I: POST /v1/payment_intents/pi_9ec10a54a12869a55b6dc7fc/confirm
+< accepted as 60d6f9eb-a11f-4c35-8313-92b65abb068b
+
+Telegram gets, for 123456789:
+  Blue Heron Pools: a bill of USD 385.00 for 14 Dock Street waits for your yes or no. Open your page
+  to see it. This message never has a link in it.
+
+# On the page, the owner asks: Why two hours of labor?
+# The agent asks for the same route again, with its answer.
+
+Telegram gets, for 123456789:
+  Blue Heron Pools: your question about the bill of USD 385.00 for 14 Dock Street has an answer.
+  Open your page to see it. This message never has a link in it.
+
+# The agent asks once more, with other words. That is no news, so nothing is sent.
