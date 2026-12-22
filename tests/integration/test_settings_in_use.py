@@ -55,6 +55,22 @@ def test_another_company_has_settings_of_its_own(project: Path) -> None:
     assert look(project) == str(rentals)
 
 
+def test_with_a_key_that_company_goes_to_stripe_itself(project: Path) -> None:
+    key, garage, moved = project / "key", project / "countersign.garage.json", project / "run" / "garage.stripe.json"
+    key.write_text("STRIPE_TEST_KEY=none\n")
+    garage.write_text("{}")
+    tools = project / ".venv" / "bin"
+    tools.mkdir(parents=True)
+    (tools / "python").write_text("#!/bin/sh\necho http://127.0.0.1:18990\n")  # what settings with a stand-in say
+    (tools / "countersign").write_text(f'#!/bin/sh\ncase "$*" in *at-stripe) echo "{moved}" ;; *) exit 1 ;; esac\n')
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    set_up(project, "--key-file", str(key), "--settings", str(garage))
+    assert look(project) == str(moved)
+    set_up(project, "--offline", "--settings", str(garage))
+    assert look(project) == str(garage)
+
+
 def test_the_agents_of_the_company_before_it_are_stopped_first(project: Path) -> None:
     """They hold the ports that the agents of the next one need."""
     log = project / "stopped"

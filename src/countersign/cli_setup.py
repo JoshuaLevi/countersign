@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shlex
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 from countersign import wiring
 from countersign.cards import CardStore
 from countersign.cli_common import CliError, tenant_named
-from countersign.config import Settings
+from countersign.config import HTTPS_PORT, Settings
 from countersign.gateway import GatewayAddress
 from countersign.gateway_place import find_gateway
 from countersign.guard.certs import own_address
@@ -32,6 +33,7 @@ from countersign.stripe.keys import (
 from countersign.stripe.setup import DEFAULT_CURRENCY, make_offline_cards, put_cards_on_file
 
 DEFAULT_SOCKET = "run/interceptor.sock"
+STRIPE = {"host": "api.stripe.com", "port": HTTPS_PORT}
 
 
 def _offline_key(settings: Settings) -> str:
@@ -54,6 +56,19 @@ def _stripe_key(settings: Settings, key_file: Path | None) -> str:
     if key.startswith(OFFLINE_PREFIX):
         raise CliError("give --key-file: a file with a line STRIPE_TEST_KEY=...")
     return key
+
+
+def cmd_at_stripe(settings: Settings, args: argparse.Namespace) -> int:
+    """The same company at Stripe itself. Cards and evidence of the stand-in stay where they are."""
+    if not settings.processor.local_url:
+        raise CliError("these settings name no stand-in, so they are at Stripe already")
+    doc = json.loads(args.config.read_text(encoding="utf-8"))
+    own = {"state_dir": f"{settings.state_dir.resolve()}-stripe", "papers": str(settings.papers.resolve())}
+    file = Path("run").resolve() / f"{args.config.stem}.stripe.json"
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(json.dumps({**doc, **own, "processor": STRIPE}, indent=2) + "\n", encoding="utf-8")
+    print(file)
+    return 0
 
 
 def _end_permissions(settings: Settings) -> None:
@@ -167,6 +182,8 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     stripe.add_argument("--currency", default=DEFAULT_CURRENCY)
     stripe.add_argument("--fresh", action="store_true", help="new test customers, with no charges yet")
     stripe.set_defaults(handler=cmd_stripe_setup)
+    moved = commands.add_parser("at-stripe", help="these settings with Stripe itself in the place of the stand-in")
+    moved.set_defaults(handler=cmd_at_stripe)
     guard = commands.add_parser("guard-setup", help="certificate and gateway key for the guard")
     guard.add_argument("--address", default="", help="address that this host and its containers can both reach")
     guard.set_defaults(handler=cmd_guard_setup)

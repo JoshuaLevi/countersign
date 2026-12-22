@@ -40,6 +40,9 @@ while [ $# -gt 0 ]; do
 done
 [ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 CONFIG="${SETTINGS:-$CONFIG}"
+if [ "${STRIPE[0]}" = --key-file ] && offline; then # settings with a stand-in: the same company, at Stripe itself
+  CONFIG="$(cs at-stripe)"
+fi
 BEFORE="$(cat "$IN_USE" 2>/dev/null || true)"
 if [ -f "$BEFORE" ] && [ "$BEFORE" != "$CONFIG" ]; then # its agents and services hold the ports these need
   COUNTERSIGN_CONFIG="$BEFORE" "$ROOT/scripts/services.sh" stop

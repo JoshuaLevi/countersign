@@ -6,6 +6,7 @@ import io
 import json
 import shlex
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import pytest
 
 from countersign import cli_setup, wiring
 from countersign.cards import CardStore
+from countersign.config import Processor, Settings
 from countersign.gateway import GatewayAddress
 from countersign.guard.trust import GatewayTrust, load_trust
 from countersign.signing_base import b64url_encode
@@ -85,6 +87,21 @@ def test_the_offline_set_up_goes_with_offline_settings_only(
     key = load_key(tmp_path / "state")
     assert run(offline, "stripe-setup", "--offline") == 0
     assert load_key(tmp_path / "state") == key  # running sandboxes hold it
+
+
+def test_a_company_with_a_stand_in_can_go_to_stripe_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Everything stays the same but Stripe, and the state: cards and evidence of one are nothing to the other."""
+    monkeypatch.chdir(tmp_path)
+    offline = write_settings(tmp_path, processor=OFFLINE)
+    assert run(offline, "at-stripe") == 0
+    moved = Path(capsys.readouterr().out.strip())
+    assert moved == tmp_path / "run" / f"{offline.stem}.stripe.json"
+    before, after = Settings.load(offline), Settings.load(moved)
+    assert after.processor == Processor("api.stripe.com", 443) and after.state_dir != before.state_dir
+    assert replace(after, processor=before.processor, state_dir=before.state_dir) == before
+    assert run(moved, "at-stripe") == 1 and "no stand-in" in capsys.readouterr().err
 
 
 def test_a_real_key_is_not_used_for_the_stand_in(tmp_path: Path) -> None:
