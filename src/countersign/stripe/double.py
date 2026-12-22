@@ -75,6 +75,10 @@ def _whole(value: str | None) -> int:
     return int(value)
 
 
+def _metadata(form: Mapping[str, str]) -> dict[str, str]:
+    return {name[len(METADATA) : -1]: value for name, value in form.items() if name.startswith(METADATA)}
+
+
 @dataclass
 class StripeDouble:
     keys: Sequence[str]
@@ -119,7 +123,7 @@ class StripeDouble:
             customer=customer, payment_method=self._owned(form.get("payment_method", ""), customer),
             description=form.get("description", ""), created=int(self.clock()),
             confirmation_method=form.get("confirmation_method", "automatic"),
-            metadata={k[len(METADATA):-1]: v for k, v in form.items() if k.startswith(METADATA)},
+            metadata=_metadata(form),
         )  # fmt: skip
         self.intents[intent.id] = intent
         return self.confirm(intent.id, form) if form.get("confirm") == "true" else intent.to_dict()
@@ -145,7 +149,9 @@ class StripeDouble:
         changes: dict[str, Any] = {name: form[name] for name in UPDATABLE if name in form}
         if "amount" in changes:
             changes["amount"] = _whole(changes["amount"])
-        return self._keep(replace(intent, **changes))
+        merged = {**intent.metadata, **_metadata(form)}
+        kept = {name: value for name, value in merged.items() if value}  # an empty value takes a key away
+        return self._keep(replace(intent, metadata=kept, **changes))
 
     def confirm(self, intent_id: str, form: Mapping[str, str]) -> dict[str, Any]:
         intent = self._open(intent_id, "confirm")
@@ -188,13 +194,18 @@ def _form(request: Request) -> dict[str, str]:
     return {**request.query, **dict(pairs)}
 
 
+def _masked(key: str) -> str:
+    """As Stripe does it: the answer to a wrong key must not hand that key to whoever sent the request."""
+    return f"{key[:8]}{'*' * len(key[8:-4])}{key[-4:]}" if len(key) > 16 else "*" * len(key)
+
+
 def build_router(double: StripeDouble) -> Router:
     def route(act: Callable[[Request, dict[str, str]], dict[str, Any]]) -> Callable[[Request], Response]:
         def handle(request: Request) -> Response:
             key = request.headers.get("authorization", "").removeprefix("Bearer ")
             if key not in double.keys:
-                error = {"code": "api_key_invalid", "message": f"Invalid API Key provided: {key}"}
-                return _answer(401, {"error": error})
+                message = f"Invalid API Key provided: {_masked(key)}"
+                return _answer(401, {"error": {"type": "invalid_request_error", "message": message}})
             try:
                 form = _form(request)
                 with double.lock:

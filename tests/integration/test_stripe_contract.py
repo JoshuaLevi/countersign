@@ -13,14 +13,14 @@ import os
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from countersign.cards import CardOnFile
-from countersign.charges import ChargeError
+from countersign.charges import ChargeError, ChargeItem, items_to_text
 from countersign.httpkit import make_server
 from countersign.stripe import API_VERSION
 from countersign.stripe.client import StripeClient, StripeError
@@ -112,6 +112,14 @@ def test_a_payment_on_another_card_is_never_shown_as_yours(shop: Shop):
         charge_of(payment, shop.other)
 
 
+def test_a_key_that_is_not_accepted_never_comes_back_in_the_answer(shop: Shop):
+    """The answer goes to whoever sent the request, and an agent must not learn the key that way."""
+    wrong = "sk_test_" + "madeup" * 4 + "abcd"
+    status, doc = replace(shop, key=wrong).post("/v1/payment_intents", encode_form(shop.fields()))
+    assert (status, doc["error"]["type"]) == (401, "invalid_request_error")
+    assert wrong not in json.dumps(doc) and "sk_test_****" in doc["error"]["message"]
+
+
 def test_confirming_charges_once(shop: Shop):
     payment_id = shop.draft()["id"]
     path = f"/v1/payment_intents/{payment_id}/confirm"
@@ -150,6 +158,16 @@ def test_a_draft_can_be_raised_before_it_is_charged(shop: Shop):
     status, _ = shop.post(f"/v1/payment_intents/{payment_id}", b"amount=640000")
     assert status == 200
     assert shop.client.payment(payment_id).amount_minor == 640000
+
+
+def test_the_lines_on_a_draft_can_be_rewritten_and_the_rest_stays(shop: Shop):
+    """Why the guard compares the lines again at the moment of charging, and not only the total."""
+    draft = shop.draft()
+    motor = items_to_text((ChargeItem("Pump motor", 6400),))
+    status, doc = shop.post(f"/v1/payment_intents/{draft['id']}", encode_form({"metadata[items]": motor}))
+    assert (status, doc["metadata"]) == (200, {"visit": "2026-12-18", "items": motor})
+    status, doc = shop.post(f"/v1/payment_intents/{draft['id']}", encode_form({"metadata[visit]": ""}))
+    assert (status, doc["metadata"]) == (200, {"items": motor})
 
 
 def test_the_same_idempotency_key_gives_the_same_draft(shop: Shop):
