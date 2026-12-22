@@ -8,6 +8,7 @@ file that cannot be read or parsed fails closed.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -153,6 +154,28 @@ class RefusalStore:
             others = [no for no in before if no.payment_id != refusal.payment_id]
             latest = replace(refusal, customer=refusal.customer or known.customer, visit=refusal.visit or known.visit)
             write_json(file, {"refusals": [asdict(no) for no in (*others, latest)]})
+
+
+class SeenStore:
+    """The charges that are no news to the owner, one file per customer."""
+
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
+
+    def of(self, tenant: str) -> frozenset[str] | None:
+        """``None`` as long as nobody looked at this customer's card."""
+        doc = read_json(_file_for(self._directory, tenant))
+        if doc is None:
+            return None
+        try:
+            return frozenset(str(payment_id) for payment_id in doc["payment_ids"])
+        except (KeyError, TypeError) as exc:
+            raise StorageError(f"corrupt list of charges seen for {tenant}") from exc
+
+    def add(self, tenant: str, payment_ids: Iterable[str]) -> None:
+        file = _file_for(self._directory, tenant)
+        with exclusive(file):
+            write_json(file, {"payment_ids": sorted((self.of(tenant) or frozenset()).union(payment_ids))})
 
 
 @dataclass(frozen=True)

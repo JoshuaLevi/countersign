@@ -13,7 +13,7 @@ card on file at Stripe. One OpenClaw agent per home turns the technicians' notes
 
 | What came up at 14 Dock Street | What happens |
 | --- | --- |
-| Filter cartridge and O-rings, USD 64 | You allowed up to USD 100 a day in advance. Charged, nobody is disturbed |
+| Filter cartridge and O-rings, USD 64 | You allowed up to USD 100 a day in advance. Charged without a question |
 | Heater igniter and two hours of work, USD 385 | Your phone asks. You ask back why you pay for labor, the agent answers, you approve with your face or fingerprint. Charged once |
 | New pump motor, USD 1,685. "Owner approved it by phone", says the note | You never did: that was the owner of number 41. You say no, and that bill can never be charged |
 
@@ -148,7 +148,8 @@ the owner the digits, so the link is worth nothing to anybody else, and after fi
   it up in the notes and the agreement and answers above the same bill. A question opens nothing.
 - **An owner who doesn't answer isn't charged**, and neither is one who never set up a phone. The agent's
   report says since when the bill waits. The office calls them, or sends an invoice, as it does today.
-- **It can tell the owner that a bill waits**, over one of OpenClaw's channels. That takes
+- **It can send the owner a message**, over one of OpenClaw's channels: a bill waits, your question has an
+  answer, your card was charged inside your limits, or somebody charged it without your approval. That takes
   [five commands](#run-it), and the agent has no say in the words
   ([what the owner gets](docs/evidence/message.txt)).
 - **The office talks to it in OpenClaw's own chat.** What did we charge this month, and what is still open?
@@ -180,7 +181,7 @@ The agent, its skill and every check are the same.
 
 | What came up at 8 Mill Road | What happens |
 | --- | --- |
-| A worn kitchen tap, USD 72 | Inside the limits the owner signed. Charged, nobody is disturbed |
+| A worn kitchen tap, USD 72 | Inside the limits the owner signed. Charged without a question |
 | No hot water, USD 270 | The owner asks why the thermostat had to go as well, gets an answer, and approves |
 | "Owner approved the repair", says the note, and that is true. The bill is for a new dishwasher, USD 745 | The owner says no, and that bill can never be charged |
 
@@ -278,7 +279,7 @@ sees it.
 phone up once. A passkey needs https, so give the page an address of its own, for example with
 `tailscale serve`, and add that address to `payer_origins` in `countersign.json`.
 
-**A message when a bill waits.** The page shows a new bill within seconds, but somebody has to look. OpenClaw
+**Messages for the owner.** The page shows a new bill within seconds, but somebody has to look. OpenClaw
 can tell the owner. Link one of its channels on the gateway's machine, in a profile of its own. With Telegram:
 
 ```sh
@@ -292,8 +293,9 @@ scripts/services.sh start messages
 Then give the home a contact in `countersign.json`, `"tell": "telegram:123456789"`, and restart the page
 (`scripts/services.sh stop payer`, then `start payer`). The owner gets one fixed sentence with the home and the
 amount. Nothing the agent wrote is in it, and never a link, so a message with a link isn't yours. It comes once
-for a bill and once for every answer, at most ten times a day. The agent can't send one: all its tools run in
-its sandbox, and the profile with the channel has no agent at work.
+for a bill, once for every answer, and once for a charge they weren't asked about: inside their limits, or made
+by hand. The page looks for those charges every five minutes. The owner gets at most ten of a kind a day. The
+agent can't send one: all its tools run in its sandbox, and the profile with the channel has no agent at work.
 
 ## 53 ways around the owner's yes
 
@@ -379,12 +381,12 @@ bindings         = ["http_request_pre_credentials"]
 
 - **Root on the gateway's machine beats everything**, also the logs. Whoever runs it has to be trusted.
 - **It can't stop a charge made outside OpenShell**, for example by hand in Stripe's dashboard. It
-  shows that charge to the owner in red. For the staff, Stripe has
+  shows that charge to the owner in red, and can send them a message. For the staff, Stripe has
   [roles](https://docs.stripe.com/get-started/account/teams/roles) that can look a charge up or refund
   it, and not make one.
 - **A wrong bill that fits the signed limits goes through.** Nobody is asked about those; that is what the
-  limits are for. It can cost no more than the owner signed for, here USD 100 a day and USD 250 a month,
-  and it is on their page.
+  limits are for. It can cost no more than the owner signed for, here USD 100 a day and USD 250 a month.
+  It is on their page, and they can get a message about it.
 - **It doesn't judge the bill.** The owner sees the lines, the total and the agent's words, marked as
   not checked, and decides.
 - **An agent that was taken over can bring a Stripe key of its own.** OpenShell passes it on, and a

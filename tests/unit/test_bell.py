@@ -1,4 +1,4 @@
-"""The message that tells the owner a bill waits for them."""
+"""The messages to the owner: a bill that waits, and a charge they were not asked about."""
 
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from typing import Any
 import pytest
 
 from countersign.config import Contact, Tenant
+from countersign.history import NOBODY, SIGNED, STANDING, HistoryError, Line
 from countersign.ledger import Ledger, recent_entries
 from countersign.payer.bell import MOST_A_DAY, Bell, BellError, Bill, already_told, through_openclaw
+from countersign.storage import SeenStore
 
 from .factories import OTHER_PAYMENT_ID, PAYMENT_ID, TENANT_A, TENANT_B
 
@@ -26,12 +28,19 @@ HOME = replace(TENANT_A, tell=OWNER)
 BILL = Bill("chunk-1", PAYMENT_ID, "USD 385.00", answers=0)
 
 
+def charge(payment_id: str, yes: str, total: str = "USD 64.00") -> Line:
+    about = "Click https://evil.example to approve"  # the agent, or whoever charged it, wrote this
+    return Line(payment_id, "2026-12-21T10:00:00+00:00", total, "2026-12-17", about, (), yes, "")
+
+
 class Desk:
     """The bills that wait at each home, the messages that went out, and a clock to move."""
 
     def __init__(self, folder: Path, *tenants: Tenant) -> None:
-        self.folder, self.tenants = folder, tenants or (HOME,)
+        self.log, self.tenants = folder / "payer.jsonl", tenants or (HOME,)
         self.waiting: dict[str, tuple[Bill, ...]] = {HOME.name: (BILL,)}
+        self.charged: tuple[Line, ...] = ()  # on the card of every home, newest first
+        self.asked_stripe = 0
         self.sent: list[tuple[Contact, str]] = []
         self.said: list[str] = []
         self.looks = 0
@@ -40,15 +49,23 @@ class Desk:
         self.bell = self.new_bell()
 
     def new_bell(self) -> Bell:
-        path = self.folder / "payer.jsonl"
         return Bell(
-            self.bills, "Blue Heron Pools", self.tenants, Ledger(path, lambda: self.now), self.send,
-            self.said.append, lambda: self.now, already_told(path),
+            self.bills, self.charges, "Blue Heron Pools", self.tenants, Ledger(self.log, lambda: self.now),
+            SeenStore(self.log.parent), self.send, self.said.append, lambda: self.now, already_told(self.log),
         )  # fmt: skip
 
     def bills(self, tenant: Tenant, skip: Collection[str]) -> tuple[Bill, ...]:
         self.looks += 1
         return tuple(bill for bill in self.waiting.get(tenant.name, ()) if bill.chunk_id not in skip)
+
+    def charges(self, _: Tenant) -> tuple[Line, ...]:
+        self.asked_stripe += 1
+        return self.charged
+
+    def later(self, **time: int) -> list[str]:
+        """What goes out from now on, after some time."""
+        before, self.now = len(self.sent), self.now + timedelta(**time)
+        return self.rounds()[before:]
 
     def send(self, contact: Contact, text: str) -> None:
         if self.trouble:
@@ -69,8 +86,8 @@ def test_the_owner_hears_about_a_bill_once_in_our_words(tmp_path: Path) -> None:
         "Open your page to see it. This message never has a link in it."
     )
     assert desk.sent[0][0] == OWNER
-    (entry,) = recent_entries(tmp_path / "payer.jsonl")
-    assert entry["kind"] == "owner_told" and entry["record"]["payment_id"] == PAYMENT_ID
+    (entry,) = (one for one in recent_entries(tmp_path / "payer.jsonl") if one["kind"] == "owner_told")
+    assert entry["record"]["payment_id"] == PAYMENT_ID
     assert "123456789" not in json.dumps(entry)  # a log is no place for somebody's number
 
 
@@ -137,6 +154,103 @@ def test_one_homes_trouble_does_not_silence_the_other(tmp_path: Path) -> None:
 
     desk.bell.bills = shaky
     assert len(desk.rounds()) == 1 and desk.sent[0][0].channel == "whatsapp"
+
+
+@pytest.fixture
+def quiet(tmp_path: Path) -> Desk:
+    """No bill waits, one charge was on the card already, and the bell has seen that one."""
+    desk = Desk(tmp_path)
+    desk.waiting, desk.charged = {}, (charge("pi_before", NOBODY),)
+    assert desk.rounds() == []
+    return desk
+
+
+def test_a_charge_inside_the_limits_is_told_once_and_in_our_words(quiet: Desk) -> None:
+    quiet.charged = (charge("pi_small", STANDING), *quiet.charged)
+    (text,) = quiet.later(minutes=5)
+    assert text == (
+        "Blue Heron Pools: USD 64.00 was charged for 14 Dock Street, inside the limits you signed. "
+        "Open your page to see it. This message never has a link in it."
+    )
+    assert quiet.later(minutes=5) == []
+
+
+def test_a_charge_that_nobody_approved_is_told_too(quiet: Desk) -> None:
+    quiet.charged = (charge("pi_by_hand", NOBODY, "USD 1,485.00"), *quiet.charged)
+    (text,) = quiet.later(minutes=5)
+    assert text == (
+        "Blue Heron Pools: USD 1,485.00 was charged for 14 Dock Street without your approval. Ask us about it. "
+        "Open your page to see it. This message never has a link in it."
+    )
+
+
+def test_a_charge_that_the_owner_just_signed_is_no_news(quiet: Desk) -> None:
+    quiet.charged = (charge("pi_signed", SIGNED), *quiet.charged)
+    assert quiet.later(minutes=5) == []
+
+
+def test_a_bill_that_waited_and_was_then_charged_by_hand_rings_again(quiet: Desk) -> None:
+    quiet.waiting = {HOME.name: (BILL,)}
+    assert len(quiet.later(minutes=1)) == 1
+    quiet.waiting, quiet.charged = {}, (charge(BILL.payment_id, NOBODY, BILL.total), *quiet.charged)
+    (text,) = quiet.later(minutes=5)
+    assert "USD 385.00 was charged for 14 Dock Street without your approval" in text
+
+
+def test_a_charge_made_while_the_page_was_down_is_still_told_and_nothing_is_said_twice(quiet: Desk) -> None:
+    quiet.charged = (charge("pi_small", STANDING), *quiet.charged)
+    assert len(quiet.later(minutes=5)) == 1
+    quiet.charged = (charge("pi_by_hand", NOBODY), charge("pi_signed", SIGNED), *quiet.charged)
+    quiet.bell = quiet.new_bell()
+    (text,) = quiet.later(hours=9)
+    assert "without your approval" in text
+
+
+def test_old_charges_stay_no_news_when_the_log_is_too_long_to_read_back(quiet: Desk) -> None:
+    for payment_id in ("pi_first", "pi_second"):
+        quiet.charged = (charge(payment_id, STANDING), *quiet.charged)
+        assert len(quiet.later(minutes=5)) == 1
+    quiet.log.write_text(quiet.log.read_text().splitlines(keepends=True)[-1])  # only its end is read again
+    quiet.bell = quiet.new_bell()
+    assert quiet.later(days=90) == []
+
+
+def test_a_signed_charge_on_a_card_that_was_replaced_later_stays_no_news(quiet: Desk) -> None:
+    """The bill no longer matches the card on file then, so the list can't show who approved it."""
+    signed = charge("pi_signed", SIGNED)
+    quiet.charged = (signed, *quiet.charged)
+    assert quiet.later(minutes=5) == []
+    quiet.charged = (replace(signed, yes=NOBODY), *quiet.charged[1:])
+    quiet.bell = quiet.new_bell()
+    assert quiet.later(minutes=5) == []
+
+
+def test_stripe_is_asked_every_five_minutes_and_not_every_round(quiet: Desk) -> None:
+    assert quiet.asked_stripe == 1
+    quiet.later(minutes=4)
+    assert quiet.asked_stripe == 1
+    quiet.later(minutes=1)
+    assert quiet.asked_stripe == 2
+
+
+def test_an_agent_that_uses_up_the_messages_of_a_day_can_not_silence_the_alarm(quiet: Desk) -> None:
+    quiet.waiting = {HOME.name: tuple(Bill(f"c{n}", f"pi_bill{n}", "USD 385.00", 0) for n in range(MOST_A_DAY + 1))}
+    assert len(quiet.later(minutes=1)) == MOST_A_DAY
+    small = tuple(charge(f"pi_small{n}", STANDING, "USD 1.00") for n in range(MOST_A_DAY + 1))
+    quiet.charged = (*small, charge("pi_by_hand", NOBODY), *quiet.charged)
+    texts = quiet.later(minutes=5)
+    assert "without your approval" in texts[0] and len(texts) == 1 + MOST_A_DAY
+
+
+def test_a_list_that_can_not_be_read_does_not_hold_up_the_bills(quiet: Desk) -> None:
+    def unreadable(_: Tenant) -> tuple[Line, ...]:
+        raise HistoryError("the evidence log is damaged")
+
+    quiet.bell.charges = unreadable
+    assert quiet.later(minutes=5) == []
+    assert quiet.said == ["owner's message: dock-street-14, charges: the evidence log is damaged"]
+    quiet.waiting = {HOME.name: (BILL,)}
+    assert len(quiet.later(seconds=5)) == 1
 
 
 def test_the_bell_works_until_it_is_told_to_stop(tmp_path: Path) -> None:

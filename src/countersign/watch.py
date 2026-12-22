@@ -33,6 +33,7 @@ ROUTE = re.compile(r"\[([A-Z]+) (/\S+)\]")
 PAYMENT = re.compile(r"\bpi_\w*(\w{6})\b")
 CHUNK = re.compile(r"\bchunk:(\S+)")
 NEVER_USED = {"void": "its bill is gone", "expired": "nobody used it in time"}
+NOT_ASKED = {"nobody": ": a charge that nobody approved", "standing": ": a charge inside the limits"}
 SMALL_WINDOW = 80  # columns
 GREEN, RED, PLAIN = "\x1b[32m", "\x1b[31m", "\x1b[0m"
 
@@ -117,7 +118,9 @@ def _told(kind: Any, record: Mapping[str, Any]) -> tuple[str, str, bool | None] 
         "mandate_signed": (OWNER, "signs limits for small repairs", True),
         "mandate_withdrawn": (OWNER, "ends the limits for small repairs", None),
         "route_closed": (OPENSHELL, _closed(record), None),
-        "owner_told": (OPENCLAW, f"tells the owner on {record.get('channel')}", None),
+        "owner_told": (
+            OPENCLAW, f"tells the owner on {record.get('channel')}{NOT_ASKED.get(str(record.get('about')), '')}", None,
+        ),
     }.get(str(kind))
 
 

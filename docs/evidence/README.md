@@ -14,7 +14,7 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`outage.txt`](outage.txt) | the owner said yes, and then the guard is switched off: OpenShell lets nothing through, and the yes still counts once when the guard is back |
 | [`prover.txt`](prover.txt) | the agent gets one website more after the owner signed limits: `openshell-prover` names it, and small bills need a yes again |
-| [`message.txt`](message.txt) | OpenClaw tells the owner that a bill waits: nothing for a small bill, one message for USD 385, one more for the answer to a question. A stand-in for Telegram took them, so nobody was sent anything |
+| [`message.txt`](message.txt) | what the owner hears from OpenClaw: a small bill was charged inside the limits, a bill of USD 385 waits, a question has an answer, and somebody charged the card by hand. A stand-in for Telegram took the messages, so nobody was sent anything |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless. And its kind of login doesn't get the Stripe key |
 | [`office-chat.txt`](office-chat.txt) | the office in OpenClaw's own chat: what did we charge this month? And then: charge the motor now, please |
@@ -140,11 +140,12 @@ OpenRouter's own counter by USD 0.031 on 22 December 2026. Looking for news cost
 
 ## The run in the video
 
-One take, recorded on 22 December 2026 with `be71480`. Three things changed after it: a rule also goes when its bill
-does, the set-up asks OpenShell for the key, and the agent's report says since when a bill waits. Before this take,
-others broke off on a fault in the recorder or in Countersign, and those are fixed. In three the agent got the labor on a bill wrong, and we threw those
-away: that is why the desk now gives the time on site. In this one it needed three tries for the first draft, an
-apostrophe in the shell, and two for the motor, one letter too many. [`agent.json`](video/agent.json) shows that too.
+One take, recorded on 22 December 2026 with `be71480`. Four things changed after it: a rule also goes when its bill
+does, the set-up asks OpenShell for the key, the agent's report says since when a bill waits, and the owner gets a
+message about a charge they weren't asked about. Before this take, others broke off on a fault in the recorder or in
+Countersign, and those are fixed. In three the agent got the labor on a bill wrong, and we threw those away: that is
+why the desk now gives the time on site. In this one it needed three tries for the first draft, an apostrophe in the
+shell, and two for the motor, one letter too many. [`agent.json`](video/agent.json) shows that too.
 
 | | What |
 | --- | --- |

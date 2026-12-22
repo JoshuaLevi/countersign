@@ -5,7 +5,7 @@
 
 # OpenClaw gets the company's channel, in a profile of its own. No agent works in it.
 
-$ openclaw --profile owner-messages config set channels.telegram.apiRoot http://127.0.0.1:51556
+$ openclaw --profile owner-messages config set channels.telegram.apiRoot http://127.0.0.1:49921
 Updated channels.telegram.apiRoot. Change will apply without restarting the gateway.
 
 $ openclaw --profile owner-messages config set gateway.mode local
@@ -25,27 +25,31 @@ $ scripts/services.sh start messages
 # A bill inside the limits that the owner signed.
 
 > POST /v1/payment_intents
-< 200 pi_5690e5e5bc0715f511e5148c: USD 64.00, requires_confirmation
+< 200 pi_f8bd0b548d9174c69547093b: USD 64.00, requires_confirmation
 
 > POST http://policy.local/v1/proposals
->   may I: POST /v1/payment_intents/pi_5690e5e5bc0715f511e5148c/confirm
-< accepted as ca65518e-f9df-460e-af27-1618a76baf71
+>   may I: POST /v1/payment_intents/pi_f8bd0b548d9174c69547093b/confirm
+< accepted as 6e0545a8-a28c-415e-94fb-5162e83d8078
 
-the gateway asks Countersign: yes, inside the signed standing permission m-bee0aacfea24 of 14 Dock Street: USD 64.00 on Visa ending 4242 (visit 191543-filter); USD 64.00 of USD 250.00 used this month; proven inside the signed boundary
+the gateway asks Countersign: yes, inside the signed standing permission m-20984ab5e826 of 14 Dock Street: USD 64.00 on Visa ending 4242 (visit 223205-filter); USD 64.00 of USD 250.00 used this month; proven inside the signed boundary
 
-> POST /v1/payment_intents/pi_5690e5e5bc0715f511e5148c/confirm
-< 200 pi_5690e5e5bc0715f511e5148c: USD 64.00, succeeded
+> POST /v1/payment_intents/pi_f8bd0b548d9174c69547093b/confirm
+< 200 pi_f8bd0b548d9174c69547093b: USD 64.00, succeeded
 
-# It is paid, and nobody had to be told.
+# It is paid, and nobody had to be asked. The owner does hear about it.
+
+Telegram gets, for 123456789:
+  Blue Heron Pools: USD 64.00 was charged for 14 Dock Street, inside the limits you signed. Open
+  your page to see it. This message never has a link in it.
 
 # A bill above them. It waits for the owner.
 
 > POST /v1/payment_intents
-< 200 pi_9ec10a54a12869a55b6dc7fc: USD 385.00, requires_confirmation
+< 200 pi_6ef6bbc062cbc2f40394d781: USD 385.00, requires_confirmation
 
 > POST http://policy.local/v1/proposals
->   may I: POST /v1/payment_intents/pi_9ec10a54a12869a55b6dc7fc/confirm
-< accepted as 60d6f9eb-a11f-4c35-8313-92b65abb068b
+>   may I: POST /v1/payment_intents/pi_6ef6bbc062cbc2f40394d781/confirm
+< accepted as 701b8524-821f-45b3-bbad-50ced990df18
 
 Telegram gets, for 123456789:
   Blue Heron Pools: a bill of USD 385.00 for 14 Dock Street waits for your yes or no. Open your page
@@ -59,3 +63,13 @@ Telegram gets, for 123456789:
   Open your page to see it. This message never has a link in it.
 
 # The agent asks once more, with other words. That is no news, so nothing is sent.
+
+# Somebody charges the card by hand, straight at Stripe and with the key. Nothing here can stop that.
+
+at Stripe: pi_3eb9efb1f07f4dc0eba84bad: USD 1,485.00, succeeded
+
+Telegram gets, for 123456789:
+  Blue Heron Pools: USD 1,485.00 was charged for 14 Dock Street without your approval. Ask us about
+  it. Open your page to see it. This message never has a link in it.
+
+# The bell looks every second here. On the owner's page it looks for charges every five minutes.

@@ -109,6 +109,14 @@ OPERATION = {"sandbox": SANDBOX, "chunkId": "e96d"}
         (entry("route_closed", **HOME, outcome="expired", payment_id=PAYMENT_ID),
          "OpenShell", f"closes the route for pi_…{PAYMENT_ID[-6:]}: nobody used it in time", None),
         (entry("owner_told", **HOME, channel="telegram"), "OpenClaw", "tells the owner on telegram", None),
+        (
+            entry("owner_told", **HOME, channel="telegram", about="nobody"),
+            "OpenClaw", "tells the owner on telegram: a charge that nobody approved", None,
+        ),
+        (
+            entry("owner_told", **HOME, channel="telegram", about="standing"),
+            "OpenClaw", "tells the owner on telegram: a charge inside the limits", None,
+        ),
     ],
 )  # fmt: skip
 def test_our_own_entries(raw: dict[str, object], who: str, what: str, allowed: bool | None) -> None:

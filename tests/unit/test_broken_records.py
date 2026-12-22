@@ -23,6 +23,7 @@ from countersign.storage import (
     QuestionStore,
     Refusal,
     RefusalStore,
+    SeenStore,
     SignatureStore,
     StorageError,
 )
@@ -51,6 +52,8 @@ def world(tmp_path: Path) -> World:
         ({"questions": [{"text": "x"}]}, PAYMENT_ID, lambda folder: QuestionStore(folder).questions(PAYMENT_ID)),
         ({}, HOME, lambda folder: RefusalStore(folder).of(HOME)),
         ({"refusals": [{"visit": "x"}]}, HOME, lambda folder: RefusalStore(folder).of(HOME)),
+        ({}, HOME, lambda folder: SeenStore(folder).of(HOME)),
+        ({"payment_ids": 1}, HOME, lambda folder: SeenStore(folder).of(HOME)),
         ([], HOME, lambda folder: MandateStore(folder).draft(HOME)),
         ({"tenant": "someone-else"}, HOME, lambda folder: MandateStore(folder).signed(HOME)),
         ({"tenant": HOME, "draft": {}}, HOME, lambda folder: MandateStore(folder).draft(HOME)),
