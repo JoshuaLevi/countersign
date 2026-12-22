@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from countersign.canonical import digest_of
+from countersign.files import FILE_MODE
 
 GENESIS_HASH = "0" * 64
 TAIL_BYTES = 64 * 1024
@@ -54,6 +55,13 @@ class LedgerCheck:
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _private(path: str, flags: int) -> int:
+    """Opens a file that only this user can read, also when it does not exist yet."""
+    descriptor = os.open(path, flags, FILE_MODE)
+    os.fchmod(descriptor, FILE_MODE)
+    return descriptor
 
 
 def _last_entry(handle: BinaryIO) -> tuple[int, str]:
@@ -132,7 +140,7 @@ class Ledger:
         with self._lock:
             try:
                 self._path.parent.mkdir(parents=True, exist_ok=True)
-                with self._path.open("ab+") as handle:
+                with open(self._path, "ab+", opener=_private) as handle:
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
                     try:
                         return self._append_locked(handle, kind, record)

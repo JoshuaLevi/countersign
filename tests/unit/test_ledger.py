@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import stat
 from pathlib import Path
 
 import pytest
 
-from countersign.ledger import Ledger, ledger_safe, verify
+from countersign.ledger import Ledger, _entry_hash, ledger_safe, verify
 
 pytestmark = pytest.mark.unit
 
@@ -52,6 +53,31 @@ def test_deleting_a_line_breaks_the_chain(tmp_path: Path) -> None:
     lines = path.read_text().splitlines()
     path.write_text("\n".join([lines[0], lines[2]]) + "\n")
     assert not verify(path).ok
+
+
+def _with_its_own_hash(entry: dict[str, object]) -> str:
+    """A line as a careful forger writes it: the hash fits the new content."""
+    return json.dumps({**entry, "hash": _entry_hash(entry)}, sort_keys=True)
+
+
+def test_a_line_rewritten_with_a_fitting_hash_still_breaks_the_chain(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.jsonl"
+    ledger = Ledger(path)
+    for code in ("unsigned", "unsigned", "payer_signed"):
+        ledger.append("decision", {"code": code})
+    lines = path.read_text().splitlines()
+    second = json.loads(lines[1])
+    path.write_text("\n".join([lines[0], _with_its_own_hash({**second, "record": {"code": "payer_signed"}}), lines[2]]))
+    check = verify(path)
+    assert not check.ok and "line 3" in check.message  # the next line names the old hash
+    path.write_text("\n".join([lines[0], _with_its_own_hash({**second, "seq": 7})]))
+    assert not verify(path).ok
+
+
+def test_only_this_user_can_read_a_log(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.jsonl"
+    Ledger(path).append("a", {})
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
 def test_missing_ledger_is_reported(tmp_path: Path) -> None:
