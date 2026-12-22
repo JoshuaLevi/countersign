@@ -1,0 +1,78 @@
+name: live
+
+# A fresh Ubuntu machine, NVIDIA OpenShell and OpenClaw as they come, and then the working day and
+# every attempt against the running gateway. No account, no key: a stand-in plays Stripe, and a
+# scripted model that believes every note plays the agent.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "ci/**"]
+
+permissions:
+  contents: read
+
+env:
+  OPENSHELL_VERSION: v0.1.12
+  OPENCLAW_VERSION: 2026.12.16
+  CHROME_BINARY: /usr/bin/google-chrome
+
+defaults:
+  run:
+    shell: bash  # a step fails when any command in a pipe does
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: This machine
+        run: |
+          uname -srm
+          docker version --format 'Docker {{.Server.Version}}'
+          "$CHROME_BINARY" --version
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >>"$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >>"$GITHUB_ENV"
+      - name: NVIDIA OpenShell
+        run: |
+          curl -LsSf "https://raw.githubusercontent.com/ai-openshell/openshell/$OPENSHELL_VERSION/install.sh" -o "$RUNNER_TEMP/install-openshell.sh"
+          sh "$RUNNER_TEMP/install-openshell.sh"
+          openshell --version
+          openshell status
+      - name: OpenClaw and its OpenShell plugin
+        run: |
+          npm install --global --no-fund --no-audit "openclaw@$OPENCLAW_VERSION"
+          openclaw plugins install "@openclaw/openshell-sandbox@$OPENCLAW_VERSION"
+          openclaw --version
+      - name: Set up two homes
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --quiet -e '.[dev]'
+          scripts/setup.sh --offline --fresh
+      - name: One working day
+        run: scripts/smoke.sh | tee "$RUNNER_TEMP/day.txt"
+      - name: Every way around the owner's yes
+        run: scripts/attacks.sh | tee "$RUNNER_TEMP/attacks.txt"
+      - name: Summary
+        if: always()
+        run: |
+          for part in day attacks; do
+            [ -s "$RUNNER_TEMP/$part.txt" ] || continue
+            printf '%s\n' '```text' "$(cat "$RUNNER_TEMP/$part.txt")" '```' '' >>"$GITHUB_STEP_SUMMARY"
+          done
+      - name: What went wrong
+        if: failure()
+        run: |
+          tail -n 60 logs/*.log || true
+          systemctl --user status openshell-gateway --no-pager || true
+          journalctl --user -u openshell-gateway --no-pager -n 80 || true
+          ls -la ~/.config/openshell ~/.openclaw/extensions || true
+          cat ~/.config/openshell/gateway.toml || true
