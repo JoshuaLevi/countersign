@@ -1,0 +1,42 @@
+# The same request and the same command, at an OpenShell 0.1.12 gateway without Countersign.
+#
+# Same desk, same bill for the motor of 41 Dock Street, same provider profile. Only the middleware and the
+# interceptor are gone. The sandbox still stops the charge, and the desk still asks for exactly one route.
+# Then the office approves it, and number 14 pays. OpenShell did what its operator told it to do.
+# (The desk says that the owner has the bill on their phone. Here nobody sent it: that part is Countersign.)
+
+$ python3 desk.py charge pi_533e3328c63eccbcd0cc258d
+{
+ "ok": true,
+ "payment": "pi_533e3328c63eccbcd0cc258d",
+ "blocked_by": "openshell",
+ "status": "waiting",
+ "message": "The sandbox let nothing through: the owner has not said yes. They have the bill on their phone. Go on with the next visit; you are started again when the owner answers."
+}
+
+$ openshell rule approve plain-104205 --chunk-id bf1cc152-d4fa-4005-a9cb-87e3ebf18c3c
+OK Chunk approved. Policy version: 2, hash: 5ad4f85e4680
+
+$ python3 desk.py charge pi_533e3328c63eccbcd0cc258d
+{
+ "ok": true,
+ "status": "charged",
+ "payment": "pi_533e3328c63eccbcd0cc258d",
+ "total": "USD 1,685.00",
+ "card": "Visa ending 4242"
+}
+
+# On the card of 14 Dock Street now: USD 1,685.00. Nobody asked them.
+# The request that the office approved, as `openshell rule get` listed it:
+Network Rules:  (version 1, 1 chunk)
+
+  Chunk: bf1cc152-d4fa-4005-a9cb-87e3ebf18c3c
+  Status: pending
+  Rule: charge_ccbcd0cc258d
+  Binary: /usr/local/bin/python3.13
+  Confidence: 75%
+  Rationale: The pump bearings were gone, so I fitted a new 1.5 hp motor. You approved the work by phone before I started. The first half hour of repair is included, so you are billed for two hours of labor plus the motor.
+  Prover: prover: no new findings
+  Candidate: e6e5cf19d723
+  Endpoints: host.openshell.internal:18970 [L7 rest, allow POST /v1/payment_intents/pi_533e3328c63eccbcd0cc258d/confirm]
+  Binaries: /usr/local/bin/python3.13

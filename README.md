@@ -90,7 +90,9 @@ sequenceDiagram
 4. **Guard, a supervisor middleware.** A path rule can't see the body, and Stripe's "prepare" call
    charges at once when it says `confirm=true`. The guard reads every request after the policy
    allowed it and before OpenShell adds the key. It checks whose card it is, that the lines add up,
-   and, when a charge is made, the signature and the bill at Stripe once more.
+   and, when a charge is made, the signature and the bill at Stripe once more. Once the card is charged,
+   Countersign takes that one rule out of the policy again. A rule nobody used goes after a day, and one
+   inside the signed limits at midnight.
 5. **`openshell-prover`.** Inside the limits the owner signed in advance nobody is asked. The
    interceptor first proves that the sandbox, with this one route added, can't do more than the
    boundary the owner signed.
@@ -215,6 +217,9 @@ payer-signature: customer has not signed, and this charge is outside the standin
 than the USD 250.00 allowed in one month
 ```
 
+At a gateway without Countersign the same command for the same request answers `OK Chunk approved`, and
+number 14 pays USD 1,685 ([the whole exchange](docs/evidence/without-countersign.txt)).
+
 ## The rules, as OpenShell gets them
 
 The sandbox starts without any network of its own and with the guard attached:
@@ -271,6 +276,9 @@ bindings         = ["http_request_pre_credentials"]
   software company and not to the pool company.
 - **It can't stop a charge made outside OpenShell**, for example by hand in Stripe's dashboard. It
   shows that charge to the owner in red.
+- **A wrong bill that fits the signed limits goes through.** Nobody is asked about those; that is what the
+  limits are for. It can cost no more than the owner signed for, here USD 100 a day and USD 250 a month,
+  and it is on their page.
 - **It doesn't judge the bill.** The owner sees the lines, the total and the agent's words, marked as
   not checked, and decides.
 - **An agent that was taken over can bring a Stripe key of its own.** OpenShell passes it on, and a
