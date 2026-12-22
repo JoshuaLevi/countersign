@@ -50,6 +50,8 @@ class ChargeGuard:
             return self._draft(tenant, asked)
         if kind == CHARGE:
             no_query(asked)
+            if asked.body not in (b"", CHARGE_BODY):
+                raise Refused("body_not_allowed", "a charge has no details of its own; they are in what was signed")
             return self._charge(tenant, sandbox, payment_id)
         if asked.body:
             raise Refused("body_not_allowed", "a read has no body")

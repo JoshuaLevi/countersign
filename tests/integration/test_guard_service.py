@@ -143,7 +143,9 @@ def test_a_draft_charges_nothing_until_the_owner_signed(street: Street) -> None:
     refused = agent.go("POST", confirm, b"off_session=true")
     assert (refused.status, refused.code) == (403, "not_signed") and len(agent.sent) == 1
     street.sign(payment)
-    charged = agent.go("POST", confirm, b"off_session=true&amount=99")
+    changed = agent.go("POST", confirm, b"off_session=true&amount=99")
+    assert (changed.status, changed.code) == (403, "body_not_allowed") and len(agent.sent) == 1
+    charged = agent.go("POST", confirm, b"off_session=true")
     assert (charged.status, charged.code, charged.doc["amount_received"]) == (200, "succeeded", 38500)
     assert agent.sent[-1][3] == b"off_session=true"
     again = agent.go("POST", confirm, b"off_session=true")

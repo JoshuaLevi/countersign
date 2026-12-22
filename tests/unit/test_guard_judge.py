@@ -263,10 +263,22 @@ def test_a_signed_charge_goes_out_exactly_as_signed(world: World) -> None:
     assert (sent.kind, sent.payment_id, sent.body) == ("charge", PAYMENT_ID, b"off_session=true")
     assert sent.headers["idempotency-key"] == f"countersign-confirm-{PAYMENT_ID}"
     assert "USD 385.00" in sent.said and "phone of 14 Dock Street" in sent.said
-    # Whatever else the agent sends along is not forwarded.
-    greedy = post(CONFIRM, {"amount": "99000", "payment_method": "pm_card_mastercard", "off_session": "false"})
-    assert judged(world, greedy) == sent
+    assert judged(world, post(CONFIRM, b"off_session=true")) == sent
     assert judged(world, Asked("POST", CONFIRM, "", (), b"")) == sent
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"payment_method=pm_card_mastercard", b"off_session=true&amount_to_capture=100", b"off_session=false",
+        b"off_session=true&off_session=true", b"{}", b"\xff", b" ",
+    ],
+)  # fmt: skip
+def test_a_charge_has_no_details_of_its_own(world: World, body: bytes) -> None:
+    """They are in what the owner signed. An agent that wants something else must not hear "charged"."""
+    world.draft(CHARGE)
+    world.sign(CHARGE)
+    assert code(world, post(CONFIRM, body)) == "body_not_allowed"
 
 
 def test_nothing_rides_along_in_the_query(world: World) -> None:
