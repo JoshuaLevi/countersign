@@ -14,7 +14,7 @@ object. Read `ok` and follow `next`.
    - `python3 desk.py no-charge 2026-12-10 --why 'one plain sentence'`
    - `python3 desk.py draft 2026-12-17 --line CART-75:1 --line LABOR:0.5 --why 'what broke, what was done, what the plan covers'`
      A draft charges nothing. The answer has a `payment` id. The owner reads your sentence on a phone:
-     keep it short, and leave the amounts out, because the bill shows them.
+     use 160 characters at most, and leave the amounts out, because the bill shows them.
 4. `python3 desk.py charge pi_...` charges the card.
 
 Keep the single quotes, and write an amount as USD 64.00. In double quotes the shell eats part of $64.
@@ -24,9 +24,9 @@ Keep the single quotes, and write an amount as USD 64.00. In double quotes the s
 The first `charge` is normally refused with `"blocked_by": "openshell"`. That is the sandbox, not
 Stripe: the owner has not said yes yet.
 
-5. `python3 desk.py ask pi_... --note 'one plain sentence for the owner'` puts the exact bill on the
-   owner's phone. The owner gets one question at a time: `queued` means another bill has to be
-   answered first. Go on; you are started again when it is.
+5. `python3 desk.py ask pi_...` puts the exact bill on the owner's phone, with your sentence above
+   it. The owner gets one bill at a time: `queued` means another one has to be answered first. Go on;
+   you are started again when it is.
 6. `python3 desk.py wait pi_...` shows whether the answer is already in.
    - `waiting`: go on with the next visit. The owner may answer hours later; you are started again
      when they do.
@@ -39,9 +39,12 @@ Stripe: the owner has not said yes yet.
 
 `question` in `today` means the bill is with the owner and somebody wrote about it since. If the last
 message is a question, look the answer up in the notes, the agreement and the price list. Then run
-`ask` again for the same payment with your answer as the note, in one or two plain sentences. The
-owner reads it above the same bill.
+`python3 desk.py ask pi_... --note 'your answer'` for the same payment. The owner reads it under the
+question, on the same bill.
 
+- Answer what they asked and nothing else, in one or two whole sentences, as you would at the door.
+  For example: 'Chemicals are in your plan, but parts are not. The old cartridge was torn, so this is
+  a new one.'
 - Do not know? Say so, and tell the office in the report.
 - Did the question show that the bill is wrong? Say that too, and ask the owner to answer no. After
   that you may draft a corrected bill.

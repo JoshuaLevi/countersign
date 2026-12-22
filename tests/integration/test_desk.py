@@ -38,7 +38,7 @@ def asked(street: Street, draft: tuple[str, ...] = HEATER) -> str:
     """Drafted, tried, blocked, and put before the owner of the card."""
     payment = street.run(*draft)["payment"]
     assert street.run("charge", payment)["blocked_by"] == "openshell"
-    assert street.run("ask", payment, "--note", "The heater works again.")["status"] == "waiting"
+    assert street.run("ask", payment)["status"] == "waiting"
     return payment
 
 
@@ -115,7 +115,7 @@ def test_the_owner_says_yes_and_the_card_is_charged_once(street: Street) -> None
     }  # fmt: skip
 
 
-def test_the_owner_sees_the_same_bill_with_the_agents_words_next_to_it(street: Street) -> None:
+def test_the_owner_sees_the_same_bill_with_the_agents_words_on_it(street: Street) -> None:
     asked(street)
     item = street.waiting()
     charge = item.statement.charge
@@ -123,7 +123,7 @@ def test_the_owner_sees_the_same_bill_with_the_agents_words_next_to_it(street: S
         ("Heater igniter kit", 18500), ("Repair labor, 2 hours", 20000),
     ]  # fmt: skip
     assert (charge.visit, charge.description) == ("2026-12-18", "The igniter was cracked.")
-    assert item.proposal.rationale == "The heater works again."
+    assert item.proposal.rationale == charge.description
 
 
 def test_a_yes_that_comes_hours_later_is_used_by_the_next_run(street: Street) -> None:
@@ -207,7 +207,7 @@ def test_a_refusal_is_news_and_so_is_a_message_on_a_closed_visit(street: Street)
 
 def test_the_owner_gets_one_question_at_a_time_and_the_next_when_it_is_answered(street: Street) -> None:
     first, second = asked(street, FILTER), street.run(*HEATER)["payment"]
-    queued = street.run("ask", second, "--note", "The heater works again.")
+    queued = street.run("ask", second)
     assert queued["status"] == "queued" and "2026-12-17" in queued["message"]
     assert [v["bill"] for v in street.run("today")["visits"][1:3]] == ["waiting", "queued"]
     assert not any("2026-12-17" in item or "2026-12-18" in item for item in street.run("news")["news"])
@@ -216,7 +216,7 @@ def test_the_owner_gets_one_question_at_a_time_and_the_next_when_it_is_answered(
     news = street.run("news")["news"]
     assert "2026-12-17: approved" in news and "2026-12-18: drafted" in news
     assert street.run("charge", first)["status"] == "charged"
-    assert street.run("ask", second, "--note", "The heater works again.")["status"] == "waiting"
+    assert street.run("ask", second)["status"] == "waiting"
     street.says_yes()
     assert street.run("charge", second)["status"] == "charged" and street.charged() == [6400, 38500]
 
@@ -229,7 +229,21 @@ def test_a_request_that_openshell_replaced_is_not_a_refusal_by_the_owner(street:
     bill = visit(street, "2026-12-18")
     assert (bill["bill"], "owner_says" in bill) == ("drafted", False)
     assert street.run("wait", payment)["error"] == "not_asked"
-    assert street.run("ask", payment, "--note", "The heater works again.")["status"] == "waiting"
+    assert street.run("ask", payment)["status"] == "waiting"
+
+
+def test_the_agent_may_add_what_the_bill_does_not_say(street: Street) -> None:
+    payment = street.run(*HEATER)["payment"]
+    assert street.run("ask", payment, "--note", "Devon left the old part in the shed.")["status"] == "waiting"
+    assert street.waiting().proposal.rationale == "Devon left the old part in the shed."
+
+
+def test_the_owners_question_stays_open_until_there_is_an_answer(street: Street) -> None:
+    payment = asked(street)
+    tell(street, "2026-12-18", OWNER_ASKS)
+    bare = street.run("ask", payment)
+    assert bare["error"] == "answer_missing" and f"ask {payment} --note" in bare["next"]
+    assert len(street.gateway.items) == 1 and visit(street, "2026-12-18")["bill"] == "question"
 
 
 def test_a_question_wakes_the_agent_and_its_answer_goes_above_the_same_bill(street: Street) -> None:
@@ -282,7 +296,7 @@ def test_no_visit_is_billed_twice(street: Street) -> None:
         (("draft", "2026-12-17", "--line", "ORING:1.5", "--why", "x"), "bad_line"),
         (("draft", "2026-12-17", "--line", "LABOR:0.75", "--why", "x"), "bad_line"),
         (("draft", "2026-12-17", "--line", "ORING:1", "--why", " "), "bad_text"),
-        (("draft", "2026-12-17", "--line", "ORING:1", "--why", "x" * 301), "bad_text"),
+        (("draft", "2026-12-17", "--line", "ORING:1", "--why", "x" * 161), "bad_text"),
         (("no-charge", "2026-12-25", "--why", "x"), "unknown_visit"),
         (("ask", "pi_unknown12345", "--note", "x"), "unknown_payment"),
         (("charge", "../refunds"), "unknown_payment"),
@@ -324,10 +338,10 @@ def test_a_yes_of_yesterday_means_asking_again_and_not_a_final_no(street: Street
     street.now += timedelta(days=1)
     answer = street.run("charge", payment)
     assert (answer["error"], answer["blocked_by"], street.charged()) == ("old_approval", "charge-guard", [])
-    assert answer["next"].startswith(f"python3 desk.py ask {payment} ") and "Report it" not in answer["message"]
+    assert answer["next"] == f"python3 desk.py ask {payment}" and "Report it" not in answer["message"]
     street.gateway.removed.append((SANDBOX, street.gateway.items[-1].rule_name))
     answer = street.run("charge", payment)
-    assert "ran out" in answer["message"] and answer["next"].startswith(f"python3 desk.py ask {payment} ")
+    assert "ran out" in answer["message"] and answer["next"] == f"python3 desk.py ask {payment}"
     street.gateway.removed.clear()
     street.run("ask", payment, "--note", "The same filter as yesterday.")
     street.approve_what_fits()
@@ -380,7 +394,7 @@ def test_a_charge_whose_answer_was_lost_is_looked_up_and_never_repeated(street: 
 def test_a_busy_stripe_is_asked_again_and_charges_once(street: Street) -> None:
     street.too_busy = 2
     payment = street.run(*HEATER)["payment"]
-    assert street.run("ask", payment, "--note", "The heater works again.")["status"] == "waiting"
+    assert street.run("ask", payment)["status"] == "waiting"
     street.says_yes()
     street.too_busy = 1
     assert street.run("charge", payment)["status"] == "charged"

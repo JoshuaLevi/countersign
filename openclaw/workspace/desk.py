@@ -10,7 +10,8 @@ Every command prints one JSON object. Standard library only.
     python3 desk.py draft VISIT --line CODE:QTY [--line CODE:QTY ...] --why "plain words"
     python3 desk.py no-charge VISIT --why "plain words"
     python3 desk.py charge PAYMENT           charge the card on file for a drafted bill
-    python3 desk.py ask PAYMENT --note "one sentence for the owner"    again with an answer, if they ask something
+    python3 desk.py ask PAYMENT              put the bill before the owner of the card
+    python3 desk.py ask PAYMENT --note "your answer"    when the owner asked something about it
     python3 desk.py wait PAYMENT [--timeout SECONDS]
     python3 desk.py report [--note "remark for the office"]
 
@@ -51,7 +52,7 @@ HTTP_TIMEOUT_SECONDS = 30
 RETRY_PAUSES = (0.5, 1.5, 3)
 PASSING_TROUBLE = ("no_connection", "busy")
 WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_GRACE_SECONDS = 8, 50, 10
-MOST_TEXT, MOST_NOTE, MOST_REMARK, MOST_PAYMENTS = 300, 200, 1000, 99
+MOST_WHY, MOST_NOTE, MOST_REMARK, MOST_PAYMENTS = 160, 200, 1000, 99
 MOST_REFUSALS = 2
 QUEUE_PATIENCE_SECONDS = 6  # an answer within the owner's own limits comes this fast
 WAKES_FOR = ("open", "drafted", "approved", "refused")
@@ -227,7 +228,7 @@ def bill_line(text: str, prices: dict[str, dict[str, str]]) -> dict[str, Any]:
 def plain(text: str, most: int, name: str) -> str:
     words = " ".join(text.split())
     if not words or len(words) > most:
-        raise Problem("bad_text", f"{name} must be 1 to {most} characters")
+        raise Problem("bad_text", f"{name} must be 1 to {most} characters; this is {len(words)}")
     return words
 
 
@@ -283,13 +284,21 @@ def bill_of(visit: str, payments: list[dict[str, Any]], notebook: dict[str, dict
     return {**shown(visit, "drafted" if state == "unknown" else "approved", latest), "next": f"{RUN} {step} {latest['id']}"}
 
 
+def unanswered(papers: dict[str, Any], payment: str, notebook: dict[str, dict[str, str]]) -> bool:
+    """Whether somebody wrote about this bill since the owner was asked."""
+    return len(papers.get("messages", [])) > int(notebook["answered"].get(payment, "0"))
+
+
+def answer_step(payment: str) -> str:
+    return f"{RUN} ask {payment} --note '<your answer, in whole sentences>'"
+
+
 def waiting_bill(visit: str, payment: dict[str, Any], notebook: dict[str, dict[str, str]]) -> dict[str, Any]:
     """With the owner now. A message that came in since they were asked still needs an answer."""
     papers = paperwork(visit)
-    if len(papers.get("messages", [])) <= int(notebook["answered"].get(payment["id"], "0")):
+    if not unanswered(papers, payment["id"], notebook):
         return shown(visit, "waiting", payment)
-    step = f"{RUN} ask {payment['id']} --note '<your answer to the owner>'"
-    return {**shown(visit, "question", payment), **papers, "next": step}
+    return {**shown(visit, "question", payment), **papers, "next": answer_step(payment["id"])}
 
 
 def shown(visit: str, bill: str, payment: dict[str, Any]) -> dict[str, Any]:
@@ -353,7 +362,7 @@ def not_billed_yet(visit: str, mine: list[dict[str, Any]]) -> None:
 
 
 def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
-    visit, why = known_visit(args.visit), plain(args.why, MOST_TEXT, "--why")
+    visit, why = known_visit(args.visit), plain(args.why, MOST_WHY, "--why")
     prices = price_list()
     lines = [bill_line(text, prices) for text in args.line]
     home = load_home()
@@ -382,7 +391,7 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_no_charge(args: argparse.Namespace) -> dict[str, Any]:
-    visit, why = known_visit(args.visit), plain(args.why, MOST_TEXT, "--why")
+    visit, why = known_visit(args.visit), plain(args.why, MOST_REMARK, "--why")
     not_billed_yet(visit, of_visit(payments_of(load_home()), visit))
     remember("no_charge", visit, why)
     return {"ok": True, "visit": visit, "bill": "no charge", "why": why}
@@ -442,7 +451,7 @@ def why_blocked(home: dict[str, str], payment: str) -> dict[str, Any]:
 
 
 def ask_step(payment: str) -> str:
-    return f"{RUN} ask {payment} --note '<one plain sentence for the owner>'"
+    return f"{RUN} ask {payment}"
 
 
 def still_waiting(home: dict[str, str], payment: str) -> str:
@@ -457,12 +466,23 @@ def still_waiting(home: dict[str, str], payment: str) -> str:
     return ""
 
 
+def note_with(draft: dict[str, Any], visit: str, text: str) -> str:
+    """What the agent adds to the bill, or else what the bill says already. A question needs an answer."""
+    payment, notebook = draft["id"], load_notebook()
+    if text:
+        billed = [line["amount_minor"] for line in json.loads(draft["metadata"].get("items") or "[]")]
+        return no_lost_amount(plain(text, MOST_NOTE, "--note"), [draft["amount"], *billed], draft["currency"])
+    if visit in visit_names() and payment in notebook["asked"] and unanswered(paperwork(visit), payment, notebook):
+        message = "Somebody wrote about this bill since the owner was asked. Answer that in --note."
+        raise Problem("answer_missing", message, next=answer_step(payment))
+    return str(draft.get("description") or f"Visit {visit}")
+
+
 def cmd_ask(args: argparse.Namespace) -> dict[str, Any]:
-    home, note = load_home(), plain(args.note, MOST_NOTE, "--note")
+    home = load_home()
     draft = own_payment(home, args.payment)
     payment, visit = draft["id"], str((draft.get("metadata") or {}).get("visit"))
-    billed = [line["amount_minor"] for line in json.loads(draft["metadata"].get("items") or "[]")]
-    no_lost_amount(note, [draft["amount"], *billed], draft["currency"])
+    note = note_with(draft, visit, args.note)
     # OpenShell keeps one request per destination: a second one would push the first off the phone.
     first = still_waiting(home, payment)
     if first:
@@ -566,7 +586,7 @@ def parser() -> argparse.ArgumentParser:
     charge.set_defaults(run=cmd_charge)
     ask = commands.add_parser("ask")
     ask.add_argument("payment")
-    ask.add_argument("--note", required=True)
+    ask.add_argument("--note", default="")
     ask.set_defaults(run=cmd_ask)
     wait = commands.add_parser("wait")
     wait.add_argument("payment")

@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from countersign.scripted_model import (
-    ASKS_YOU,
     MAX_LOADS,
     NO_ANSWER,
     Bill,
@@ -116,7 +115,7 @@ def test_each_open_visit_gets_its_planned_bill_or_none() -> None:
 def test_a_blocked_charge_is_put_before_the_owner_and_charged_after_the_yes() -> None:
     start = (today(opened("v2")), *READ, DRAFTED)
     assert said(*start) == f"charge {PAY}"
-    assert said(*start, BLOCKED) == f"ask {PAY} --note '{ASKS_YOU}'"
+    assert said(*start, BLOCKED) == f"ask {PAY}"
     assert said(*start, BLOCKED, ASKED) == f"wait {PAY}"
     assert said(*start, BLOCKED, ASKED, LOADING) == f"wait {PAY}"
     assert said(*start, BLOCKED, ASKED, LOADING, APPROVED) == f"charge {PAY}"

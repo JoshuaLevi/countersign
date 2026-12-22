@@ -11,8 +11,8 @@ the owner in plain words, and charge the card on file.
   `question` or `refused`, and every `no charge` visit that has a new message. Leave `waiting`, `queued` and `charged` alone.
 - Read the agreement before you bill anything. Homes have different plans.
 - Bill work that was done, at the price list. Leave out what the plan already pays for.
-- Write to the owner the way you would explain it at the door: what broke, what was done, what it
-  costs and what the plan covers. No codes, no jargon.
+- Write to the owner the way you would explain it at the door, in whole sentences: what broke, what
+  was done and what the plan covers. No codes, no jargon.
 
 ## The card is not ours
 You cannot charge a card on your own. The sandbox blocks every charge until the owner of the card

@@ -37,7 +37,6 @@ DESK = "python3 desk.py"
 MAX_LOADS = 10  # how often it looks whether OpenShell has opened an approved route
 LISTEN_HOST = "127.0.0.1"
 PLAN_FILE_NAME = "stand-in.json"
-ASKS_YOU = "This bill needs your yes before your card is charged."
 NO_ANSWER = "I cannot answer that from the notes. The office will call you."
 ONLY_LOOK = re.compile(r"\bonly look\b", re.IGNORECASE)
 USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
@@ -56,7 +55,7 @@ class Bill:
     lines: tuple[str, ...] = ()
     why: str = ""
     no_charge: str = ""
-    note: str = ASKS_YOU  # what the owner reads above the bill
+    note: str = ""  # what the bill does not say yet, for the owner
     answer: str = NO_ANSWER  # when the owner asks something about it
 
 
@@ -86,7 +85,7 @@ def _bill(doc: Any) -> Bill:
         raise PlanError("a visit needs 'no_charge', or 'lines' like ['ORING:1']")
     if not isinstance(why, str) or not why:
         raise PlanError("a bill needs a 'why'")
-    note, answer = str(doc.get("note") or ASKS_YOU), str(doc.get("answer") or NO_ANSWER)
+    note, answer = str(doc.get("note") or ""), str(doc.get("answer") or NO_ANSWER)
     return Bill(lines=tuple(lines), why=why, note=note, answer=answer)
 
 
@@ -214,7 +213,7 @@ def _collect(payment: str, note: str, history: Turn) -> Step | None:
     verb, result = events[-1]
     verbs = [event for event, _ in events]
     if verb == "charge" and result.get("blocked_by") == "openshell" and "ask" not in verbs:
-        return _run("ask", payment, "--note", note)
+        return _run("ask", payment, *(("--note", note) if note else ()))
     if verb == "ask" and result.get("status") == "waiting":
         return _run("wait", payment)
     if verb == "wait" and result.get("status") == "approved":

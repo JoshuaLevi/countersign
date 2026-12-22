@@ -23,7 +23,8 @@ from countersign.openclaw_setup import HOMES_DIR_NAME, PRICES_FILE_NAME, TEMPLAT
 Edits = Sequence[tuple[str, str]]
 
 LEFT_OUT = (
-    "decision", "waiting_bill", "in_line", "cmd_news", "why_blocked", "ask_step", "still_waiting", "cmd_ask", "cmd_wait",
+    "decision", "unanswered", "answer_step", "waiting_bill", "in_line", "cmd_news", "why_blocked", "ask_step",
+    "still_waiting", "note_with", "cmd_ask", "cmd_wait",
 )  # fmt: skip
 
 DOCSTRING = '''"""The billing desk for one home. Runs inside the sandbox.
@@ -102,8 +103,8 @@ DESK_EDITS: Edits = (
     ('ADVISOR_URL = os.environ.get("POLICY_ADVISOR_URL", "http://policy.local")\n', ""),
     ("OpenShell drops open connections while it loads a changed policy, and Stripe turns", "Stripe turns"),
     ("WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_GRACE_SECONDS = 8, 50, 10\n", ""),
-    ("MOST_TEXT, MOST_NOTE, MOST_REMARK, MOST_PAYMENTS = 300, 200, 1000, 99\n",
-     "MOST_TEXT, MOST_REMARK, MOST_PAYMENTS = 300, 1000, 99\n"),
+    ("MOST_WHY, MOST_NOTE, MOST_REMARK, MOST_PAYMENTS = 160, 200, 1000, 99\n",
+     "MOST_WHY, MOST_REMARK, MOST_PAYMENTS = 160, 1000, 99\n"),
     ("MOST_REFUSALS = 2\n", ""),
     ("QUEUE_PATIENCE_SECONDS = 6  # an answer within the owner's own limits comes this fast\n", ""),
     ('WAKES_FOR = ("open", "drafted", "approved", "refused")\n', ""),
@@ -131,7 +132,7 @@ DESK_EDITS: Edits = (
     ("""    commands.add_parser("news").set_defaults(run=cmd_news)\n""", ""),
     ("""    ask = commands.add_parser("ask")
     ask.add_argument("payment")
-    ask.add_argument("--note", required=True)
+    ask.add_argument("--note", default="")
     ask.set_defaults(run=cmd_ask)
     wait = commands.add_parser("wait")
     wait.add_argument("payment")
