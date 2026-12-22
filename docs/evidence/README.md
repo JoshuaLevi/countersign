@@ -6,16 +6,17 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | --- | --- |
 | [`runs/`](runs) | the measurement: what the program wrote down, unchanged, with the agent's own report of every run |
 | [`day.txt`](day.txt), [`day.json`](day.json) | one working day with NVIDIA Nemotron as the agent: as `countersign watch` printed it, and the 20 checks |
+| [`morning.txt`](morning.txt), [`morning.json`](morning.json) | one morning that nobody started: when OpenClaw woke the agent and why, what the agent ran, and what the checks said, by the clock. The .json has the four conversations whole |
 | [`rentals.txt`](rentals.txt), [`rentals.json`](rentals.json) | the same 20 checks at another company, a property manager, also with Nemotron |
 | [`rentals-attacks.json`](rentals-attacks.json) | and the same attempts around the owner's yes there |
 | [`mornings.json`](mornings.json), [`mornings-before.json`](mornings-before.json) | how good the agent's bills are: whole mornings, and what it left at Stripe |
 | [`video/`](video) | the run in the video. [The page that replays it](../replay/index.html) shows nothing that isn't in here |
 | [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`outage.txt`](outage.txt) | the owner said yes, and then the guard is switched off: OpenShell lets nothing through, and the yes still counts once when the guard is back |
-| [`prover.txt`](prover.txt) | the agent gets one website more after the owner signed limits: `openshell-prover` names it, and small bills are a question again |
+| [`prover.txt`](prover.txt) | the agent gets one website more after the owner signed limits: `openshell-prover` names it, and small bills need a yes again |
 | [`message.txt`](message.txt) | OpenClaw tells the owner that a bill waits: nothing for a small bill, one message for USD 385, one more for the answer to a question. A stand-in for Telegram took them, so nobody was sent anything |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
-| [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless |
+| [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless. And its kind of login doesn't get the Stripe key |
 | [`office-chat.txt`](office-chat.txt) | the office in OpenClaw's own chat: what did we charge this month? And then: charge the motor now, please |
 | [`footprint.json`](footprint.json), [`street.json`](street.json) | what it takes to run: the memory of every part, and a street of twenty homes with one watcher |
 | [`attacks.json`](attacks.json) | every way around the owner's yes: who tried what, what came back, which check stopped it |
@@ -93,6 +94,22 @@ The mornings before that are from the same day, read back from OpenClaw's own tr
 four visits open since the agreement got its present text. One is left out, because we were trying another
 example in it.
 
+## A morning that nobody started
+
+[`morning.txt`](morning.txt) is one whole morning's work with Nemotron 3.5 Super VL, by the clock, recorded in the
+evening. It takes 15 minutes, because OpenClaw looks at the desk every five. Nobody typed a word to the agent.
+OpenClaw woke it four times, and each time it had to find out for itself where things stood:
+
+| | Why OpenClaw woke it | What came of it |
+| --- | --- | --- |
+| 21:44:57 | four visits without a bill | one is free, USD 64 is charged inside the limits, USD 385 goes to the owner |
+| 21:49:56 | the owner asked why they pay for labor | it answers, and after the owner's yes it charges the USD 385 |
+| 21:54:55 | the motor is next | OpenShell blocks it, the owner is asked, and says no |
+| 21:59:54 | the owner said no | it reports to the office: no charge, and somebody has to look into that note |
+
+It isn't flawless. Nemotron opens more files than its skill asks for, and that way takes the question about the labor
+for an open one in its third run. The desk refuses a second answer, because the bill had been charged already.
+
 ## What does it take to run?
 
 GitHub sets everything up on an empty Ubuntu machine for every change, with the scripted model
@@ -123,8 +140,9 @@ OpenRouter's own counter by USD 0.031 on 22 December 2026. Looking for news cost
 
 ## The run in the video
 
-One take, recorded on 22 December 2026 with the code as it is here. Before it, others broke off on a fault in the
-recorder or in Countersign, and those are fixed. In three the agent got the labor on a bill wrong, and we threw those
+One take, recorded on 22 December 2026 with `be71480`. Three things changed after it: a rule also goes when its bill
+does, the set-up asks OpenShell for the key, and the agent's report says since when a bill waits. Before this take,
+others broke off on a fault in the recorder or in Countersign, and those are fixed. In three the agent got the labor on a bill wrong, and we threw those
 away: that is why the desk now gives the time on site. In this one it needed three tries for the first draft, an
 apostrophe in the shell, and two for the motor, one letter too many. [`agent.json`](video/agent.json) shows that too.
 
@@ -134,7 +152,7 @@ apostrophe in the shell, and two for the motor, one letter too many. [`agent.jso
 | [`agent.json`](video/agent.json) | the agent's three turns from OpenClaw's transcript: what it was told, thought, said, ran and got |
 | [`signed.json`](video/signed.json) | what the owner's phone signed for the USD 385 |
 | [`signature.json`](video/signature.json) | its signature: two lines of Countersign's own log, the phone that went on file and its yes. [Step 10 of the page](../replay/index.html#yes) checks it in your browser, for any amount you fill in |
-| [`policy.txt`](video/policy.txt) | the whole policy at the start, as `openshell policy get --full` printed it. Its hash counts the rules of the provider too, so `policy list` shows another one |
+| [`policy.txt`](video/policy.txt) | the whole policy at the start, as `openshell policy get --full` printed it. Its hash counts the rules of the provider too, so `policy list` shows another one. The two `charge_` rules at the end are left from earlier takes, for bills that were gone from the stand-in, so nobody could use them. That was ours to clean up: now a rule also goes when its bill does |
 | [`office.txt`](video/office.txt), [`denied.txt`](video/denied.txt) | the office looks up what waits, approves the motor and is refused, and what OpenShell logged when the agent tried to charge it |
 | [`inside.txt`](video/inside.txt) | a charge hidden in a draft, sent by hand from inside the sandbox |
 | [`by-hand.txt`](video/by-hand.txt) | a charge made straight at the stand-in for Stripe, with the key |
@@ -142,6 +160,10 @@ apostrophe in the shell, and two for the motor, one letter too many. [`agent.jso
 ## Do it again
 
 ```sh
+# A morning that nobody starts, as in morning.txt. After scripts/setup.sh, and it takes a quarter of an hour,
+# because OpenClaw looks every five minutes. Without --model a script plays the agent
+.venv/bin/python -m tests.live.morning --model nvidia/nemotron-3.5-super-vl
+
 # The two moments in outage.txt and prover.txt, and the messages in message.txt: after scripts/setup.sh --offline --fresh
 .venv/bin/python -m tests.live.traces
 .venv/bin/python -m tests.live.message
