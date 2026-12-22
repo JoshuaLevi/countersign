@@ -93,6 +93,7 @@ class ProviderRef:
 
 
 NOT_FOUND = "NOT_FOUND"
+REFUSALS = frozenset({"PERMISSION_DENIED", "UNAUTHENTICATED"})
 PAGE_SIZE = 1000
 
 
@@ -181,6 +182,19 @@ class GatewayClient:
                 return None
             raise
         return ProviderRef(found.metadata.name, found.type)
+
+    def hands_out(self, provider: str, credential: str) -> bool:
+        """Does OpenShell give this certificate a stored key? An answer is thrown away unread."""
+        request = protos.openshell.GetProviderCredentialsRequest(
+            name=provider, credential_keys=[credential], workspace_scope=self._scope
+        )
+        try:
+            self._call("GetProviderCredentials", request)
+        except GatewayError as exc:
+            if exc.code in REFUSALS:
+                return False
+            raise
+        return True
 
     def sandboxes(self) -> dict[str, str]:
         """Every sandbox in this workspace: id and name."""

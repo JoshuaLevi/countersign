@@ -1,4 +1,4 @@
-# The office, on a second Mac. It has OpenShell's command line and an operator certificate of its own, and
+# The office, on a second Mac. It has OpenShell's command line and a login certificate of its own, and
 # nothing of Countersign. The USD 1,685 motor waits for the owner of 14 Dock Street.
 
 $ openshell rule approve oc-41wzaypf8zpesbhq --chunk-id fddad50c-ee6c-4958-894b-3326e3ee660e
@@ -28,3 +28,16 @@ Error:   × code: 'The caller does not have permission to execute the specified
 
 $ openshell rule approve oc-41wzaypf8zpesbhq --chunk-id d098b831-d64d-47f7-97d2-5e1a305131bc
 OK Chunk approved. Policy version: 8, hash: d595b7b2c377
+
+# Could the office read the Stripe key instead, and pay without OpenShell? OpenShell's command line shows no key.
+# Its gateway has a call that exports one, for an administrator's certificate, and only when that is switched on.
+# The set-up asks for the key with a login certificate like the office's, and stops when it gets it. This is from
+# the gateway's own Mac. The gateway's answer to that call: PERMISSION_DENIED, "this method requires a sandbox
+# principal".
+
+$ countersign preflight
+  ...
+  ok    14 Dock Street: the key goes to Stripe only
+  ok    14 Dock Street: OpenShell keeps the key to itself
+  ...
+preflight passed

@@ -2,8 +2,8 @@
 
 "A card is only charged after its owner said yes" holds while the gateway asks
 the interceptor, every sandbox has the guard attached, the key can only go to
-Stripe, and nobody switched on a gateway option that goes around them. Each of
-those is a line here that can fail.
+Stripe and nobody can read it, and nobody switched on a gateway option that goes
+around them. Each of those is a line here that can fail.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from countersign.attachment import attachment_problem
 from countersign.boundary import BoundaryError
 from countersign.cards import CardOnFile
 from countersign.config import Settings, Tenant
-from countersign.profiles import profile_problem
+from countersign.gateway import GatewayError
+from countersign.profiles import CREDENTIAL_ENV, profile_problem
 from countersign.provision import PROPOSALS_SETTING, OpenShell, ProvisionError
 from countersign.registration import GuardEndpoint, render_block
 from countersign.scope import ScopeError
@@ -54,6 +55,10 @@ class Policies(Protocol):
 
 class Roster(Protocol):
     def sandboxes_of(self, tenant: Tenant) -> tuple[str, ...]: ...
+
+
+class Vault(Protocol):
+    def hands_out(self, provider: str, credential: str) -> bool: ...
 
 
 def _switched_on(doc: Any, where: str = "") -> list[str]:
@@ -122,6 +127,16 @@ def profile_check(cli: OpenShell, settings: Settings, tenant: Tenant) -> Check:
     except (ProvisionError, ValueError) as exc:
         return Check(name, f"profile {tenant.profile} could not be read: {exc}")
     return Check(name, profile_problem(_plain(profile), settings))
+
+
+def key_check(vault: Vault, tenant: Tenant) -> Check:
+    """OpenShell can export a stored key, to a gateway administrator only. The office's login must not be one."""
+    name = f"{tenant.title}: OpenShell keeps the key to itself"
+    try:
+        given = vault.hands_out(tenant.provider, CREDENTIAL_ENV)
+    except GatewayError as exc:
+        return Check(name, f"it could not be asked: {exc}")
+    return Check(name, "this login can read the customer's Stripe key" if given else "")
 
 
 def sandbox_checks(

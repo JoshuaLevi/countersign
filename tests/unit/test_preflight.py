@@ -11,17 +11,18 @@ import pytest
 
 from countersign import cli_preflight, wiring
 from countersign.boundary import BoundaryError
-from countersign.gateway import GatewayAddress
+from countersign.gateway import GatewayAddress, GatewayError
 from countersign.guard.setup import current, set_up
 from countersign.guard.trust import GatewayTrust
 from countersign.preflight import (
     MUST_STAY_OFF,
     gateway_file_checks,
+    key_check,
     profile_check,
     report,
     sandbox_checks,
 )
-from countersign.profiles import render_profile
+from countersign.profiles import CREDENTIAL_ENV, render_profile
 from countersign.provision import OpenShell, ProvisionError
 from countersign.registration import GuardEndpoint, render_block
 from countersign.scope import ScopeError
@@ -155,6 +156,28 @@ def test_the_report_fails_when_one_line_fails() -> None:
     assert ok is False and "FAIL  interceptor and guard registered" in text
 
 
+class Vault:
+    def __init__(self, answer: bool | Exception) -> None:
+        self.answer, self.asked = answer, []  # type: ignore[var-annotated]
+
+    def hands_out(self, provider: str, credential: str) -> bool:
+        self.asked.append((provider, credential))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [(False, ""), (True, "can read the customer's Stripe key"), (GatewayError("UNAVAILABLE", "no answer"), "no answer")],
+)
+def test_a_certificate_that_can_read_the_key_is_noticed(answer: bool | Exception, problem: str) -> None:
+    vault = Vault(answer)
+    check = key_check(vault, TENANT_A)
+    assert vault.asked == [(TENANT_A.provider, CREDENTIAL_ENV)]
+    assert check.ok is (not problem) and problem in check.problem
+
+
 class Host:
     """A set-up machine, with everything outside this process replaced."""
 
@@ -169,10 +192,11 @@ class Host:
         self.trust, self.calls = TRUST, []
         self.policies = FakePolicies(effective_policy(settings, TENANT_A))
         self.stripe_error: Exception | None = None
+        self.hands_out: Any = lambda provider, credential: False
         here = GatewayAddress("127.0.0.1:17670", folder, folder, folder)
         patch.setattr(GatewayAddress, "from_openshell_cli", staticmethod(lambda: here))
         for name, stand_in in {
-            "gateway_client": lambda: None,
+            "gateway_client": lambda: self,
             "GatewayScope": lambda settings, gateway: self,
             "PolicyReader": lambda: self.policies,
             "OpenShell": lambda: self,
@@ -215,10 +239,11 @@ def test_each_missing_piece_fails_the_preflight(host: Host, capsys: pytest.Captu
     host.trust = GatewayTrust(TRUST.issuer, "kid-2", TRUST.x)
     host.stripe_error = StripeError("unreachable", "Stripe could not be read: timed out")
     host.policies.policy = {}
+    host.hands_out = lambda provider, credential: True
     host.toml.write_text(BASE)
     assert host.preflight() == 1
     failed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("  FAIL")]
-    for words in ("our block is missing", "another key now", "timed out", "must have charge-guard"):
+    for words in ("our block is missing", "another key now", "timed out", "must have charge-guard", "can read the"):
         assert any(words in line for line in failed), words
     host.toml.unlink()
     assert host.preflight() == 1

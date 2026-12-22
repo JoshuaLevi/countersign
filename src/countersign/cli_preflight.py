@@ -22,6 +22,7 @@ from countersign.preflight import (
     call_interceptor,
     card_check,
     gateway_file_checks,
+    key_check,
     profile_check,
     reachable,
     report,
@@ -47,7 +48,8 @@ def cmd_preflight(settings: Settings, args: argparse.Namespace) -> int:
     except OSError as exc:
         raise CliError(f"cannot read the gateway's configuration: {exc}") from exc
     guard, interceptor = guard_endpoint(settings), Path(args.socket).resolve()
-    scope, policies, cli = GatewayScope(settings, gateway_client()), PolicyReader(), OpenShell()
+    gateway, policies, cli = gateway_client(), PolicyReader(), OpenShell()
+    scope = GatewayScope(settings, gateway)
     stripe, cards = wiring.stripe_client(settings), CardStore(settings.state_dir)
     checks = [
         *gateway_file_checks(text, interceptor, guard),
@@ -59,6 +61,7 @@ def cmd_preflight(settings: Settings, args: argparse.Namespace) -> int:
         checks += [
             card_check(tenant, lambda t: cards.card(t.name), stripe.check_customer),
             profile_check(cli, settings, tenant),
+            key_check(gateway, tenant),
             *sandbox_checks(settings, tenant, scope, policies, cli),
         ]
     text, fine = report(checks)
