@@ -5,17 +5,21 @@ from __future__ import annotations
 import json
 import subprocess
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from countersign import cli, cli_openclaw, openclaw_setup
+from countersign.attachment import attachment_section
 from countersign.cards import CardStore
+from countersign.config import Processor
 from countersign.provision import Files, OpenShell
 from countersign.stripe.keys import save_key
 
-from .factories import CARD_A
+from .factories import CARD_A, TENANT_A, make_settings
 
 pytestmark = pytest.mark.unit
 
@@ -51,6 +55,8 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         return Files(tmp_path / "profile.yaml", tmp_path / "policy.yaml")
 
     monkeypatch.setattr(cli_openclaw, "register_customer", register)
+    monkeypatch.setattr(cli_openclaw, "gateway_client", lambda: None)
+    monkeypatch.setattr(cli_openclaw.wiring, "roster", lambda *_: SimpleNamespace(sandboxes_of=lambda _: ()))
     save_key(tmp_path / "state", KEY)
     CardStore(tmp_path / "state").save([CARD_A])
     return tmp_path
@@ -127,6 +133,24 @@ def test_a_message_needs_a_home_a_visit_and_a_text(host: Path, run: Run, capsys:
     assert run("openclaw-note", HOME, "2026-12-19") == 1
     errors = capsys.readouterr().err
     assert "openclaw-setup" in errors and "no visit" in errors and "give a visit and a text" in errors
+
+
+def test_a_sandbox_made_for_other_settings_is_replaced(
+    host: Path, run: Run, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OpenClaw keeps using the sandbox it made, also after a change of what it may reach."""
+    settings = make_settings(host / "state")
+    good = {"network_middlewares": attachment_section(settings, TENANT_A)}
+    elsewhere = attachment_section(replace(settings, processor=Processor("host.docker.internal", 18990)), TENANT_A)
+    policies = {"oc-good": good, "oc-old": {"network_middlewares": elsewhere}, "by-hand": {}}
+    monkeypatch.setattr(cli_openclaw, "gateway_client", lambda: None)
+    monkeypatch.setattr(cli_openclaw.wiring, "roster", lambda *_: SimpleNamespace(sandboxes_of=lambda _: tuple(policies)))
+    monkeypatch.setattr(cli_openclaw, "PolicyReader", lambda: SimpleNamespace(effective_policy=policies.__getitem__))
+    removed: list[tuple[str, ...]] = []
+    monkeypatch.setattr(OpenShell, "run", lambda self, *args, **_: removed.append(args) or "")
+    assert run("openclaw-setup", HOME, *spaces(host)) == 0
+    assert removed == [("sandbox", "delete", "oc-old")]
+    assert "oc-old" in capsys.readouterr().out
 
 
 def test_a_fresh_set_up_empties_the_desk(host: Path, run: Run) -> None:

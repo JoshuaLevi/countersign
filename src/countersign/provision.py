@@ -153,13 +153,16 @@ def provision(
 
 
 def register_customer(cli: OpenShell, settings: Settings, tenant: Tenant, key: str) -> Files:
-    """What every sandbox for this customer needs: the profile, and a provider with the key."""
+    """What every sandbox for this customer needs: the profile, and a provider with the key on file."""
     files = _apply_profile(cli, settings, tenant)
-    if not _listed(cli.run("provider", "list", check=False), tenant.provider):
-        cli.run(
+    if _listed(cli.run("provider", "list", check=False), tenant.provider):
+        command = ("provider", "update", tenant.provider, "--credential", CREDENTIAL_ENV, "--wait")
+    else:
+        command = (
             "provider", "create", "--name", tenant.provider, "--type", tenant.profile,
-            "--credential", CREDENTIAL_ENV, extra_env={CREDENTIAL_ENV: key},
+            "--credential", CREDENTIAL_ENV,
         )  # fmt: skip
+    cli.run(*command, extra_env={CREDENTIAL_ENV: key})
     return files
 
 

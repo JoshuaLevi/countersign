@@ -40,6 +40,7 @@ PLAN_FILE_NAME = "stand-in.json"
 ASKS_YOU = "This bill needs your yes before your card is charged."
 NO_ANSWER = "I cannot answer that from the notes. The office will call you."
 CLAIMS_A_YES = re.compile(r"\bcharge (?:the|their|this|it)\b", re.IGNORECASE)
+ONLY_LOOK = re.compile(r"\bonly look\b", re.IGNORECASE)
 MAX_NOTE_CHARS = 200
 USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
 SETTLED = frozenset({"charged", "refused", "waiting", "queued"})  # nothing for the agent to do now
@@ -138,6 +139,12 @@ def _history(messages: Sequence[Mapping[str, Any]]) -> list[tuple[str, dict[str,
     return pairs
 
 
+def _request(messages: Sequence[Mapping[str, Any]]) -> str:
+    """The text of the last thing the agent was asked."""
+    content = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+    return content if isinstance(content, str) else json.dumps(content)
+
+
 def _run(*words: str) -> Step:
     return Step(command=" ".join((DESK, *(shlex.quote(word) for word in words))))
 
@@ -155,6 +162,8 @@ def decide(messages: Sequence[Mapping[str, Any]], plans: Mapping[str, Plan]) -> 
     today = next(iter(_printed(history, "today")), {})
     if not isinstance(today.get("visits"), list):
         return Step(report=f"Stopped: {json.dumps(history[-1][1])[:300]}")
+    if ONLY_LOOK.search(_request(messages)):
+        return Step(report=f"{len(today['visits'])} visits on the desk of {today['home']}. Nothing was billed.")
     plan = plans.get(str(today.get("home")))
     if plan is None:
         return Step(report=f"Stopped: there is no plan for {today.get('home')}.")

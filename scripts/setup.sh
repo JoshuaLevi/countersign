@@ -38,15 +38,11 @@ step "a card on file for every customer"
 cs stripe-setup "${STRIPE[@]}" ${FRESH[@]+"${FRESH[@]}"}
 
 step "the guard and the interceptor, registered at the OpenShell gateway"
-before="$(shasum <"$GATEWAY_TOML")"
 cs guard-setup ${ADDRESS[@]+"${ADDRESS[@]}"}
 services stop openclaw payer guard interceptor stripe
 services start stripe interceptor guard
 ctl register
-if [ "$before" != "$(shasum <"$GATEWAY_TOML")" ] || ! openshell sandbox list >/dev/null 2>&1 </dev/null; then
-  ctl restart
-  sleep 1
-fi
+ctl reload
 ctl wait-healthy 90
 
 step "one OpenClaw agent per customer"
@@ -56,6 +52,20 @@ for tenant in $(tenants); do
   cs openclaw-setup "$tenant" ${MODELS[@]+"${MODELS[@]}"} ${FRESH[@]+"${FRESH[@]}"} ${PLACE[@]+"${PLACE[@]}"}
 done
 services start payer scripted relay openclaw
+
+step "a sandbox for every home, made by OpenClaw at the agent's first command"
+first_look() { # the gateway may need a second try to find a guard that was just restarted
+  for _ in 1 2 3; do
+    "$ROOT/scripts/agent-turn.sh" run "$1" scripted "Only look at the list of visits. Bill nothing."
+    [ -z "$(cs sandboxes "$1")" ] || return 0
+    sleep 2
+  done
+  log "OpenClaw could not make a sandbox for $1"
+  return 1
+}
+LOOKS=()
+for tenant in $(tenants); do first_look "$tenant" & LOOKS+=($!); done
+for look in "${LOOKS[@]}"; do wait "$look"; done
 
 step "every condition the promise rests on"
 cs preflight --socket "$SOCKET"

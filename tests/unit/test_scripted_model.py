@@ -70,6 +70,17 @@ def opened(name: str, *messages: str) -> dict[str, Any]:
     return {"visit": name, "bill": "open", "notes": "...", **({"messages": list(messages)} if messages else {})}
 
 
+@pytest.mark.parametrize("parts", [False, True])
+def test_asked_to_only_look_it_reads_the_list_and_bills_nothing(parts: bool) -> None:
+    """The set-up starts the agent this way, so that OpenClaw makes its sandbox before the first bill."""
+    ask = "[Tue 2026-12-22 01:00 UTC] Only look at the list of visits. Bill nothing."
+    messages = turn(today(opened("v1"), opened("v2")))
+    content = [{"type": "text", "text": ask}] if parts else ask
+    messages = [{**m, "content": content} if m["role"] == "user" else m for m in messages]
+    assert decide(messages[:4], PLANS) == Step(command="python3 desk.py today")
+    assert decide(messages, PLANS) == Step(report=f"2 visits on the desk of {HOME}. Nothing was billed.")
+
+
 def said(*pairs: tuple[str, dict[str, Any]]) -> str:
     return decide(turn(*pairs), PLANS).command.removeprefix("python3 desk.py ")
 

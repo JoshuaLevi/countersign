@@ -114,7 +114,7 @@ def test_the_key_travels_in_the_environment_never_on_the_command_line(tmp_path: 
     run_provision(runner, tmp_path)
     for args, env in runner.calls:
         assert SECRET not in " ".join(args)
-        if args[:2] == ["provider", "create"]:
+        if args[0] == "provider" and args[1] in ("create", "update"):
             assert env[CREDENTIAL_ENV] == SECRET and CREDENTIAL_ENV in args
         else:
             assert env.get(CREDENTIAL_ENV) != SECRET
@@ -135,6 +135,17 @@ def test_provision_is_safe_to_repeat(tmp_path: Path) -> None:
     # The update names the version it replaces, as the gateway requires.
     assert json.loads(Path(update[update.index("--file") + 1]).read_text())["resource_version"] == 7
     assert "provider create" not in commands and "sandbox create" not in commands
+
+
+def test_a_new_key_on_file_replaces_the_one_the_gateway_holds(tmp_path: Path) -> None:
+    """Test keys expire, and the offline stand-in has a key of its own."""
+    runner = FakeRunner()
+    run_provision(runner, tmp_path)
+    assert "provider update" not in runner.commands()
+    run_provision(runner, tmp_path)
+    update = runner.call("provider", "update")
+    assert update[2:] == [TENANT_A.provider, "--credential", CREDENTIAL_ENV, "--wait"]
+    assert [env[CREDENTIAL_ENV] for args, env in runner.calls if args[:2] == ["provider", "update"]] == [SECRET]
 
 
 def test_update_without_a_readable_version_is_an_error(tmp_path: Path) -> None:

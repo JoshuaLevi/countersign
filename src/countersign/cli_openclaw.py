@@ -13,9 +13,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from countersign import wiring
+from countersign.attachment import attachment_problem
+from countersign.boundary import PolicyReader
 from countersign.cards import CardStore
-from countersign.cli_common import CliError, tenant_named
-from countersign.config import Settings
+from countersign.cli_common import CliError, gateway_client, tenant_named
+from countersign.config import Settings, Tenant
 from countersign.openclaw_setup import (
     DEFAULT_RELAY_PORT,
     DEFAULT_SCRIPTED_PORT,
@@ -48,6 +51,7 @@ AT_SEVEN = "0 7 * * *"
 WATCH_EVERY = "5m"
 RUN_SECONDS = 900
 OPENCLAW_TIMEOUT_SECONDS = 60
+OPENCLAW_SANDBOX = "oc-"  # how OpenClaw's plugin names the sandboxes it makes
 
 
 def _command(name: str) -> str:
@@ -55,6 +59,19 @@ def _command(name: str) -> str:
     if not found:
         raise SetupError(f"the {name} command was not found")
     return found
+
+
+def _drop_outdated(cli: OpenShell, settings: Settings, tenant: Tenant) -> None:
+    """OpenClaw keeps using the sandbox it made, also after a change of what that sandbox must carry.
+
+    Nothing is lost with it: the agent's files are on this computer, and OpenClaw makes a new one.
+    """
+    for name in wiring.roster(settings, gateway_client()).sandboxes_of(tenant):
+        if name.startswith(OPENCLAW_SANDBOX) and attachment_problem(
+            PolicyReader().effective_policy(name), settings, tenant
+        ):
+            cli.run("sandbox", "delete", name)
+            print(f"sandbox:   {name} was made for other settings; OpenClaw makes a new one")
 
 
 def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
@@ -65,15 +82,17 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
         raise SetupError(f"OpenClaw's OpenShell plugin is not installed at {PLUGIN_DIR}")
     card = CardStore(settings.state_dir).card(tenant.name)
     openshell = _command("openshell")
+    shell = OpenShell(openshell)
     chosen = Path(args.workspace_root).resolve() / tenant.name if args.workspace_root else None
     layout = Layout(chosen or default_workspace(settings, tenant.name), profile_dir(tenant.name))
-    files = register_customer(OpenShell(openshell), settings, tenant, load_key(settings.state_dir))
+    files = register_customer(shell, settings, tenant, load_key(settings.state_dir))
     runtime = Runtime(
         Path(openshell), PLUGIN_DIR, files.policy, gateway_port(settings, tenant),
         tuple(args.models), args.image, args.relay_port, args.scripted_port,
     )  # fmt: skip
     home = render_home(tenant, card, settings.company, sandbox_stripe_url(settings.processor))
     install(tenant, home, layout, runtime, OPENCLAW_ASSETS)
+    _drop_outdated(shell, settings, tenant)
     if args.fresh:
         forget_the_day(layout.workspace)
     print(f"workspace: {layout.workspace}")
