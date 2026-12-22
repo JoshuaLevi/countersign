@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import stat
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from countersign.config import Processor
+from countersign.office_login import login_settings
 from countersign.openclaw_setup import (
     IMAGE_AGENT_BINARIES,
     Layout,
@@ -90,7 +92,12 @@ def test_every_tool_runs_in_the_customers_sandbox(tmp_path: Path) -> None:
 
 def test_openclaw_waits_as_long_as_a_charge_can_take(tmp_path: Path) -> None:
     """Asking, a yes within limits and a new route take up to 20 s. OpenClaw leaves a command after 10 s by default."""
-    assert config(tmp_path)["tools"]["exec"] == {"backgroundMs": 30_000}
+    assert config(tmp_path)["tools"]["exec"]["backgroundMs"] == 30_000
+
+
+def test_a_command_never_falls_back_to_the_machine_itself(tmp_path: Path) -> None:
+    """OpenClaw's own setting is "auto": the sandbox when there is one, and otherwise the machine it runs on."""
+    assert config(tmp_path)["tools"]["exec"]["host"] == "sandbox"
 
 
 def test_the_sandbox_gets_the_customers_key_and_the_policy_that_attaches_the_guard(tmp_path: Path) -> None:
@@ -185,6 +192,17 @@ def test_setting_up_again_keeps_the_desks_memory_and_the_token(tmp_path: Path) -
     install(TENANT_A, HOME, place, runtime(tmp_path), TEMPLATE, PAPERS)
     assert json.loads(place.config_file.read_text())["gateway"]["auth"]["token"] == token and len(token) >= 32
     assert (place.workspace / "desk.json").exists()
+
+
+def test_the_office_gets_a_login_of_its_own_and_the_secret_stays(tmp_path: Path) -> None:
+    place = set_up(tmp_path)
+    before = json.loads(place.config_file.read_text())["gateway"]
+    office = replace(TENANT_A, chat="https://dock-street-14.desk.example")
+    install(office, HOME, place, runtime(tmp_path), TEMPLATE, PAPERS)
+    with_office = json.loads(place.config_file.read_text())["gateway"]
+    assert with_office == {"mode": "local", "bind": "loopback", "port": 18801, **login_settings(before["auth"]["token"], office.chat)}
+    install(TENANT_A, HOME, place, runtime(tmp_path), TEMPLATE, PAPERS)
+    assert json.loads(place.config_file.read_text())["gateway"] == before
 
 
 def test_a_new_day_can_start_with_an_empty_desk(tmp_path: Path) -> None:

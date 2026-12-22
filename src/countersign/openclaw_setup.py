@@ -29,6 +29,7 @@ from typing import Any
 from countersign.cards import CardOnFile
 from countersign.config import HTTPS_PORT, Processor, Settings, Tenant
 from countersign.files import exclusive, write_json
+from countersign.office_login import login_settings, secret_in
 from countersign.provision import DEFAULT_IMAGE
 
 # In the folder with a company's papers.
@@ -143,7 +144,7 @@ def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) 
             "mode": "local",
             "bind": "loopback",
             "port": runtime.gateway_port,
-            "auth": {"mode": "token", "token": token},
+            **login_settings(token, tenant.chat),
         },
         "agents": {
             "defaults": {
@@ -161,7 +162,7 @@ def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) 
         },
         "tools": {
             "sandbox": {"tools": {"allow": list(SANDBOX_TOOLS)}},
-            "exec": {"backgroundMs": COMMAND_PATIENCE_MS},
+            "exec": {"host": "sandbox", "backgroundMs": COMMAND_PATIENCE_MS},  # without a sandbox: no command at all
             "elevated": {"enabled": False},
             "deny": list(HOST_TOOLS_DENIED),
         },
@@ -229,10 +230,10 @@ def refuse_links(workspace: Path) -> None:
 def _gateway_token(layout: Layout) -> str:
     """Keep the token of an earlier set-up: a running OpenClaw gateway still uses it."""
     try:
-        token = json.loads(layout.config_file.read_text(encoding="utf-8"))["gateway"]["auth"]["token"]
+        token = secret_in(json.loads(layout.config_file.read_text(encoding="utf-8"))["gateway"])
     except (OSError, ValueError, KeyError, TypeError):
-        token = None
-    return token if isinstance(token, str) and token else secrets.token_urlsafe(TOKEN_BYTES)
+        token = ""
+    return token or secrets.token_urlsafe(TOKEN_BYTES)
 
 
 def install(

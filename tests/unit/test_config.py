@@ -48,6 +48,18 @@ def test_a_contact_that_openclaw_could_not_use(tmp_path: Path, value: Any) -> No
         Settings.from_dict({**VALID, "tenants": [{**HOME, "tell": value}]}, tmp_path)
 
 
+def test_where_the_office_opens_the_chat(tmp_path: Path) -> None:
+    address = "https://dock-street-14.desk.example"
+    settings = Settings.from_dict({**VALID, "tenants": [{**HOME, "chat": address}, VALID["tenants"][1]]}, tmp_path)
+    assert [tenant.chat for tenant in settings.tenants] == [address, ""]
+
+
+@pytest.mark.parametrize("value", ["", "desk.example", "http://desk.example", "https://desk.example/chat", "https://*.desk.example", 7])
+def test_an_address_that_the_chat_can_not_have(tmp_path: Path, value: Any) -> None:
+    with pytest.raises(ConfigError, match="tenant.chat"):
+        Settings.from_dict({**VALID, "tenants": [{**HOME, "chat": value}]}, tmp_path)
+
+
 def test_the_papers_of_the_company_are_where_the_settings_say(tmp_path: Path) -> None:
     assert Settings.from_dict({**VALID, "papers": "examples/pools"}, tmp_path).papers == tmp_path / "examples" / "pools"
     assert Settings.from_dict({**VALID, "papers": "/abs/papers"}, tmp_path).papers == Path("/abs/papers")

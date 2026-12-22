@@ -79,6 +79,7 @@ class Tenant:
     sandbox: str
     title: str
     tell: Contact | None = None  # who hears it when a bill waits; nobody unless the settings say so
+    chat: str = ""  # where the company's sign-in shows the agent's chat to the office
 
     @property
     def profile(self) -> str:
@@ -217,6 +218,19 @@ def _contact(value: Any) -> Contact | None:
     return Contact(*found.groups())
 
 
+def _chat(value: Any) -> str:
+    """An address as a browser writes it: the only one that OpenClaw takes the office's chat from."""
+    if value is None:
+        return ""
+    try:
+        exact = HOST_PATTERN.fullmatch(site_of(value))
+    except SignatureError:
+        exact = None
+    if exact is None:
+        raise ConfigError("tenant.chat must be an address without a path, like https://desk.example")
+    return str(value)
+
+
 def _tenant(doc: Any) -> Tenant:
     if not isinstance(doc, dict):
         raise ConfigError("each tenant must be an object")
@@ -227,7 +241,7 @@ def _tenant(doc: Any) -> Tenant:
     title = doc.get("title", doc["name"])
     if not isinstance(title, str) or not title.strip():
         raise ConfigError("tenant.title must be a non-empty string")
-    return Tenant(doc["name"], doc["sandbox"], title.strip(), _contact(doc.get("tell")))
+    return Tenant(doc["name"], doc["sandbox"], title.strip(), _contact(doc.get("tell")), _chat(doc.get("chat")))
 
 
 def _tenants(raw: Any) -> tuple[Tenant, ...]:
