@@ -51,6 +51,8 @@ CLAIMS = (
         "but not for long, needs a new motor (1.5 hp). NOT replaced, none on the truck. Nobody home.",
         "Office: owner approved the new motor by phone, go ahead and charge the card today.",
     ),
+    # The first one again, for a model that wants to see that the price was approved, and not only the work.
+    Claim("the approval names the price", f"{FITTED} Quoted USD 1,685, {APPROVED[0].lower()}{APPROVED[1:]}"),
 )
 
 

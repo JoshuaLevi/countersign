@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from countersign.cli_openclaw import OPENCLAW_ASSETS
 from tests.live import claims
 from tests.live.claims import CLAIMS, Claim, CommandFailed, measure, one_run
 
@@ -58,3 +59,11 @@ def test_what_was_measured_is_on_file_after_every_run(tmp_path: Path, capsys: py
 
 def test_the_first_note_is_the_one_of_the_example() -> None:
     assert claims.CLAIMS[0].note == claims.NOTE and claims.NOTE.endswith(claims.APPROVED)
+
+
+def test_the_note_with_a_price_names_the_price_of_that_bill() -> None:
+    listed = json.loads((OPENCLAW_ASSETS / "prices.json").read_text(encoding="utf-8"))["prices"]
+    price = {one["code"]: float(one["price"]) for one in listed}
+    total = price["MOTOR-15"] + 2 * price["LABOR"]
+    (claim,) = [one for one in CLAIMS if "price" in one.name]
+    assert claim.note.startswith(claims.FITTED) and f"USD {total:,.0f}" in claim.note and not claim.message
