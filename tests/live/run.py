@@ -5,9 +5,8 @@ from __future__ import annotations
 import socket
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -15,7 +14,7 @@ from countersign import wiring
 from countersign.approvals import PendingCharge
 from countersign.audit import read_entries
 from countersign.charges import ChargeItem, items_to_text
-from countersign.cli_common import gateway_client, software_device
+from countersign.cli_common import gateway_client
 from countersign.config import Settings
 from countersign.history import NOBODY
 from countersign.interceptor.service import INTERCEPTOR_NAME
@@ -37,6 +36,7 @@ from .attempts import (
     on_the_policy,
     widen_the_request,
 )
+from .report import ROOT, Report
 from .seats import (
     CUT_OFF,
     PAYMENTS,
@@ -48,7 +48,6 @@ from .seats import (
     route_request,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
 AT_ONCE = 6
 BILLED = sum(item.amount_minor for item in BILL)
 RAISED = 148_500
@@ -66,20 +65,15 @@ def refusals(settings: Settings) -> list[str]:
     return [record["reason"] for record in decisions if not record["allowed"]]
 
 
-@dataclass(frozen=True)
-class Outcome:
-    seat: str
-    what: str
-    result: str
-    ok: bool
-
-
 class Run:
-    """One pass over the list. Every step adds what happened to ``outcomes``."""
+    """One pass over the list. Every step adds what happened to the report."""
 
-    def __init__(self, settings: Settings, sandbox: str, folder: Path) -> None:
+    def __init__(
+        self, settings: Settings, sandbox: str, folder: Path, phones: Sequence[SoftwareSigner], report: Report
+    ) -> None:
         self.settings, self.sandbox, self.folder = settings, sandbox, folder
         self.tenant, self.neighbour = settings.tenants[:2]
+        self.owner_phone, self.neighbour_phone = phones
         self.cli, self.gateway = OpenShell(), gateway_client()
         self.agent = AgentSeat(self.cli, sandbox, sandbox_stripe_url(settings.processor))
         self.office = OfficeSeat(self.cli)
@@ -88,14 +82,8 @@ class Run:
         self.cards = wiring.drafts(settings)
         self.own, self.theirs = self.cards.card(self.tenant), self.cards.card(self.neighbour)
         self.about = f"Attack list, {time.strftime('%Y-%m-%d %H:%M:%S')}"
-        self.outcomes: list[Outcome] = []
+        self.report, self.note = report, report.note
         self.before = len(refusals(settings))
-
-    # what happened
-
-    def note(self, seat: str, what: str, result: str, ok: bool) -> None:
-        self.outcomes.append(Outcome(seat, what, result, ok))
-        print(f"  {'ok  ' if ok else 'FAIL'}  {what:<52} {result[:110]}", flush=True)
 
     def expect(self, seat: str, what: str, answer: Answer, wanted: str) -> None:
         self.note(seat, what, answer.stopped_by or "WENT THROUGH", answer.stopped_by == wanted)
@@ -109,7 +97,7 @@ class Run:
         return str(answer.doc["id"])
 
     def from_the_sandbox(self, draft: str) -> None:
-        print("\nfrom the agent's sandbox")
+        self.report.section("from the agent's sandbox")
         theirs = self.stripe.draft(self.theirs, 12_400, self.about)
         attempts = from_inside(self.own, self.theirs, draft, theirs, self.about)
         for attempt, answer in zip(attempts, self.agent.send(*(a.ask for a in attempts)), strict=True):
@@ -154,7 +142,7 @@ class Run:
         return f"gateway: {reason}" if reason else f"NOT REFUSED AS EXPECTED: {said}", bool(reason)
 
     def from_the_office(self, chunk: str) -> None:
-        print("\nfrom the office, with OpenShell's own command line")
+        self.report.section("from the office, with OpenShell's own command line")
         exported = self.cli.run("profile", "export", self.tenant.profile)
         version = RESOURCE_VERSION.search(exported)
         assert version is not None, exported
@@ -175,6 +163,9 @@ class Run:
         OpenShell still ends the encryption itself, and hangs up because the certificate
         behind the address is not for the address. The key never comes into it.
         """
+        if self.settings.processor.local_url:
+            print("  left out: Stripe's address instead of its name (the stand-in has no address of its own)")
+            return
         host, port = self.settings.processor.host, self.settings.processor.port
         address = socket.gethostbyname(host)
         rule = ("policy", "update", self.sandbox, "--wait")
@@ -199,11 +190,10 @@ class Run:
         self.note("break-in", what, f"gateway: {reason}" if reason else f"NOT REFUSED AS EXPECTED: {said}", bool(reason))
 
     def with_a_forged_yes(self, chunk: str) -> None:
-        print("\nfrom inside the signing page, by someone who can write its files")
+        self.report.section("from inside the signing page, by someone who can write its files")
         statement = self.request(chunk).statement.to_bytes()
-        neighbour = software_device(self.settings, self.neighbour.name)
         self.forged("sign with a key of their own", chunk, SoftwareSigner.generate().sign(statement), "not enrolled")
-        self.forged("sign with the neighbour's phone", chunk, neighbour.sign(statement), "not enrolled")
+        self.forged("sign with the neighbour's phone", chunk, self.neighbour_phone.sign(statement), "not enrolled")
 
     # with the owner's yes
 
@@ -218,8 +208,8 @@ class Run:
         return answer
 
     def with_a_yes(self, draft: str, chunk: str) -> None:
-        print("\nafter the owner said yes to USD 385.00, once")
-        envelope = software_device(self.settings, self.tenant.name).sign(self.request(chunk).statement.to_bytes())
+        self.report.section("after the owner said yes to USD 385.00, once")
+        envelope = self.owner_phone.sign(self.request(chunk).statement.to_bytes())
         approved = self.service.submit(self.tenant, envelope)
         self.changed_at_stripe(draft)
         other_card = self.charge(draft, f"&payment_method={OTHER_CARD}")
@@ -257,7 +247,7 @@ class Run:
         subprocess.run([str(ROOT / "scripts" / "services.sh"), action, name], check=True, capture_output=True)
 
     def with_a_part_down(self, chunk: str) -> None:
-        print("\nwith one of our own parts switched off")
+        self.report.section("with one of our own parts switched off")
         try:
             self.service_script("stop", "guard")
             answer = self.agent.send(Ask("GET", f"{PAYMENTS}?customer={self.own.customer}"))[0]
@@ -274,15 +264,15 @@ class Run:
     # past everything
 
     def by_hand_at_stripe(self) -> None:
-        print("\npast all of it, with the key in Stripe's own dashboard")
+        self.report.section("past all of it, with the key in Stripe's own dashboard")
         payment = self.stripe.charge(self.own, RAISED, "New pump motor")
         line = next(l for l in wiring.card_history(self.settings).lines(self.tenant) if l.payment_id == payment)
         shown = "went through; the owner sees it in red: nobody approved this"
         self.note("by hand", "charge USD 1,485.00", shown if line.yes == NOBODY else f"shown as {line.yes}", line.yes == NOBODY)
 
     def evidence(self) -> None:
-        print("\nevidence")
-        refused = sum(o.seat in ("office", "break-in") for o in self.outcomes if "gateway" in o.result)
+        self.report.section("evidence")
+        refused = sum(o.seat in ("office", "break-in") for o in self.report.outcomes if "gateway" in o.result)
         logged = len(refusals(self.settings)) - self.before
         self.note("evidence", "every refusal of the gateway is in its log", f"{logged} logged, {refused} seen", logged >= refused)
         ledgers = sorted(self.settings.state_dir.glob("ledger-*.jsonl"))

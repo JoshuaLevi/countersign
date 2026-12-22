@@ -28,6 +28,10 @@ for tenant in $(tenants); do cs openclaw-jobs "$tenant" --off >/dev/null & done
 wait
 old_requests
 cs stripe-setup ${KIND[@]+"${KIND[@]}"} --fresh
+if offline; then # the stand-in learns its customers when it starts, and forgets the old charges
+  "$ROOT/scripts/services.sh" stop stripe
+  "$ROOT/scripts/services.sh" start stripe
+fi
 for tenant in $(tenants); do
   cs openclaw-setup "$tenant" --fresh ${MODELS[@]+"${MODELS[@]}"} ${PLACE[@]+"${PLACE[@]}"} >/dev/null
 done
