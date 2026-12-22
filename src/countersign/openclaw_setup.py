@@ -215,6 +215,14 @@ def _write_json(path: Path, doc: Any) -> None:
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
 
 
+def refuse_links(workspace: Path) -> None:
+    """The sandbox writes in this folder too. A link there would aim our own reading and writing elsewhere."""
+    for path in (workspace, *workspace.rglob("*")):
+        if path.is_symlink():
+            name = path.relative_to(workspace.parent)
+            raise SetupError(f"{name} is a link; look at where it points and remove it")
+
+
 def _gateway_token(layout: Layout) -> str:
     """Keep the token of an earlier set-up: a running OpenClaw gateway still uses it."""
     try:
@@ -233,6 +241,7 @@ def install(
         raise SetupError(f"{template} is not the workspace template")
     if not (paperwork / "agreement.md").is_file():
         raise SetupError(f"no paperwork for {tenant.name} under {paperwork.parent}")
+    refuse_links(layout.workspace)
     config = render_config(tenant, layout, runtime, _gateway_token(layout))
     for directory in (layout.workspace, layout.profile_dir):
         directory.mkdir(parents=True, exist_ok=True)
@@ -278,6 +287,7 @@ def add_message(workspace: Path, visit: str, text: str) -> int:
     """
     if not (workspace / HOME_FILE_NAME).is_file():
         raise SetupError(f"{workspace} is not set up; run 'countersign openclaw-setup' first")
+    refuse_links(workspace)
     if visit not in {path.stem for path in (workspace / "visits").glob("*.md")}:
         raise SetupError(f"there is no visit {visit!r}")
     if not text.strip() or len(text) > MAX_MESSAGE_CHARS or "\n" in text:

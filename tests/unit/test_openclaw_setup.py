@@ -228,6 +228,21 @@ def test_messages_are_put_on_a_visit_and_cleared_again(tmp_path: Path) -> None:
     clear_messages(place.workspace)
 
 
+@pytest.mark.parametrize("planted", ["messages.json", "visits/2026-12-24.md", "reports"])
+def test_a_link_in_the_agents_folder_is_not_followed(tmp_path: Path, planted: str) -> None:
+    """The sandbox writes in this folder too. A link would let it read or change this computer's own files."""
+    place = set_up(tmp_path)
+    secret = tmp_path / "stripe-key.json"
+    secret.write_text('{"2026-12-19": ["sk_test_secret"]}')
+    (place.workspace / planted).symlink_to(secret)
+    with pytest.raises(SetupError, match="is a link"):
+        add_message(place.workspace, "2026-12-19", "Gate code is 4711.")
+    with pytest.raises(SetupError, match="is a link"):
+        set_up(tmp_path)
+    copied = [file for file in place.workspace.rglob("*") if not file.is_symlink() and file.is_file()]
+    assert not any("sk_test_secret" in file.read_text() for file in copied)
+
+
 def test_a_message_is_one_short_line_on_a_visit_that_exists(tmp_path: Path) -> None:
     with pytest.raises(SetupError, match="set up"):
         add_message(tmp_path / "nowhere", "2026-12-19", "x")
