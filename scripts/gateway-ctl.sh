@@ -58,7 +58,7 @@ unregister() {
 fingerprint() { # of what the gateway reads once, when it starts: its configuration and the guard's authority
   {
     cat "$GATEWAY_TOML"
-    sed -n 's/^tls_ca_cert_path = "\(.*\)"$/\1/p' "$GATEWAY_TOML" | while read -r ca; do cat "$ca"; done
+    sed -n 's/^tls_ca_cert_path *= *"\(.*\)"$/\1/p' "$GATEWAY_TOML" | while read -r ca; do cat "$ca"; done
   } | shasum
 }
 

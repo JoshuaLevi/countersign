@@ -54,13 +54,14 @@ done
 services start payer scripted relay openclaw
 
 step "a sandbox for every home, made by OpenClaw at the agent's first command"
-first_look() { # the gateway may need a second try to find a guard that was just restarted
-  for _ in 1 2 3; do
-    "$ROOT/scripts/agent-turn.sh" run "$1" scripted "Only look at the list of visits. Bill nothing."
-    [ -z "$(cs sandboxes "$1")" ] || return 0
+first_look() { # the first request that goes all the way: sandbox, policy, guard, key, Stripe
+  for _ in 1 2 3; do # the gateway may need a second try to find a guard that was just restarted
+    said="$("$ROOT/scripts/agent-turn.sh" run "$1" scripted "Only look at the list of visits. Bill nothing." || true)"
+    case "$said" in *"Nothing was billed."*) printf '%s\n' "$said"; return 0 ;; esac
     sleep 2
   done
-  log "OpenClaw could not make a sandbox for $1"
+  log "the agent of $1 cannot read its payments: $said"
+  log "logs/guard.log shows whether its request came through"
   return 1
 }
 LOOKS=()
