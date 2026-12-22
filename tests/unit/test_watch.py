@@ -172,6 +172,16 @@ def test_looking_back_ends_by_itself() -> None:
     assert [event.what for event in seen] == ["earlier", "later"]
 
 
+def test_an_approval_that_openshell_reports_each_time_the_agent_looks_is_shown_once() -> None:
+    line = "[{at}] [sandbox] [OCSF ] [ocsf] CONFIG:APPROVED [INFO] chunk:{id} approved on x:443 [POST {to}] [chunk_id:{id}]"
+    raw = [line.format(at=at, id=chunk, to=CONFIRM) for at, chunk in (("10.0", "e96d"), ("20.0", "e96d"), ("30.0", "77aa"))]
+    events = [event for one in raw if (event := from_openshell(one))]
+    looks = iter([events[:1], events[1:], []])
+    for source, once in ((lambda: events, True), (lambda: next(looks), False)):
+        seen = in_order([source], 0.0, lambda: 99.0, lambda _: None, once=once)
+        assert [next(seen).at, next(seen).at] == [10.0, 30.0]
+
+
 def test_a_small_window_gets_the_words_under_the_line_and_no_word_cut_in_two() -> None:
     asks = Event(AT, "agent", f"asks for one route: POST {SHORT}", None)
     head, *words = printed(asks, colour=False, width=50).splitlines()

@@ -12,7 +12,7 @@ import json
 import re
 import textwrap
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -29,6 +29,7 @@ BY_THE_GUARD, NO_ANSWER = "engine:middleware]", "[failed:true "
 CONNECTION = re.compile(r"^DENIED \S+ -> (\S+)")
 ROUTE = re.compile(r"\[([A-Z]+) (/\S+)\]")
 PAYMENT = re.compile(r"\bpi_\w*(\w{6})\b")
+CHUNK = re.compile(r"\bchunk:(\S+)")
 SMALL_WINDOW = 80  # columns
 GREEN, RED, PLAIN = "\x1b[32m", "\x1b[31m", "\x1b[0m"
 
@@ -39,6 +40,7 @@ class Event:
     who: str
     what: str
     allowed: bool | None = None  # None: nothing was decided here
+    once: str = field(default="", compare=False)  # events with the same mark are one event, reported again
 
 
 def _short(path: str) -> str:
@@ -72,7 +74,10 @@ def from_openshell(line: str) -> Event | None:
     """One line of ``openshell logs``; ``None`` when it is not about this."""
     match = LINE.match(line)
     said = _said_by_openshell(match[2], match[3]) if match else None
-    return Event(float(match[1]), *said) if match and said else None
+    if match is None or said is None:
+        return None
+    chunk = CHUNK.search(match[3])  # OpenShell logs an approval each time the agent looks
+    return Event(float(match[1]), *said, once=f"{match[2]} {chunk[1]}" if chunk else "")
 
 
 def _decided(record: Mapping[str, Any], sandboxes: Sequence[str]) -> tuple[str, str, bool | None] | None:
@@ -145,8 +150,17 @@ def in_order(
 ) -> Iterator[Event]:
     """What the sources report from ``start`` on, by the time it happened."""
     waiting: list[Event] = []
+    seen: set[str] = set()
+
+    def is_new(event: Event) -> bool:
+        if event.once in seen:
+            return False
+        if event.once:
+            seen.add(event.once)
+        return event.at >= start
+
     while True:
-        found = [event for source in sources for event in source() if event.at >= start]
+        found = [event for source in sources for event in source() if is_new(event)]
         waiting = sorted([*waiting, *found], key=lambda event: event.at)
         if once:
             yield from waiting
