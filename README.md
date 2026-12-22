@@ -22,6 +22,8 @@ install: what the agent did, what OpenShell answered, which rule was open at tha
 At [the owner's yes](https://joshualevi.github.io/countersign/replay/#yes) you can change the amount: your browser
 checks the signature of the phone itself, and one cent more doesn't fit. In a clone it is `docs/replay/index.html`.
 
+[![Step 10 of that page. The owner approves with Face ID, one rule opens at OpenShell, and the check in the browser says: it doesn't fit, this phone never signed USD 385.01](docs/img/replay.png)](https://joshualevi.github.io/countersign/replay/#yes)
+
 | The bill on the owner's phone | The yes | A charge that somebody made by hand at Stripe |
 | --- | --- | --- |
 | ![The bill for USD 385.00 on an iPhone: what broke, the two lines, the total, and buttons to approve, say no or ask a question](docs/img/phone-bill.png) | ![Apple's own sheet on the iPhone: sign in with your passkey for 14 Dock Street, with Face ID](docs/img/phone-yes.png) | ![The list of charges on the card: two in green with who approved them, one in red that nobody approved](docs/img/phone-red.png) |
