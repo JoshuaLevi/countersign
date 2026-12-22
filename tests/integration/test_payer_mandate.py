@@ -45,7 +45,7 @@ def test_a_draft_reaches_the_owner_as_the_exact_bytes_to_sign(page: Page) -> Non
     shown = page.state_doc()["mandate"]["draft"]
     assert b64url_decode(shown["statement"]) == draft.to_bytes()
     terms = json.loads(b64url_decode(shown["statement"]))
-    assert (terms["max_charge_minor"], terms["monthly_minor"], terms["card"]) == (10_000, 25_000, "Visa ending 4242")
+    assert (terms["daily_minor"], terms["monthly_minor"], terms["card"]) == (10_000, 25_000, "Visa ending 4242")
     assert shown["boundary"]["fingerprint"] == terms["boundary_sha256"][:12]
     assert page.state_doc()["mandate"]["active"] is None
 
@@ -100,8 +100,8 @@ def test_each_waiting_charge_says_whether_the_permission_covers_it(page: Page) -
     verdicts = {entry["chunk_id"]: entry["mandate"] for entry in page.state_doc()["waiting"]}
     assert verdicts["chunk-in"] == {"inside": True, "reasons": [], "by_itself": True}
     assert not verdicts["chunk-out"]["inside"]
-    assert any("allowed for one visit" in reason for reason in verdicts["chunk-out"]["reasons"])
-    assert any("left this month" in reason for reason in verdicts["chunk-out"]["reasons"])
+    assert any("allowed in one day" in reason for reason in verdicts["chunk-out"]["reasons"])
+    assert any("allowed in one month" in reason for reason in verdicts["chunk-out"]["reasons"])
 
 
 def test_another_customers_link_cannot_touch_this_permission(page: Page) -> None:

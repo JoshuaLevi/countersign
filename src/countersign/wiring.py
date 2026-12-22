@@ -35,6 +35,7 @@ from countersign.storage import (
     MandateStore,
     PayerKeyStore,
     QuestionStore,
+    RefusalStore,
     SignatureStore,
     StorageError,
 )
@@ -66,6 +67,10 @@ def signatures(settings: Settings) -> SignatureStore:
     return SignatureStore(settings.state_dir / "signatures")
 
 
+def refusals(settings: Settings) -> RefusalStore:
+    return RefusalStore(settings.state_dir / "refusals")
+
+
 def drafts(settings: Settings, stripe: Stripe | None = None) -> Drafts:
     return Drafts(stripe or stripe_client(settings), CardStore(settings.state_dir))
 
@@ -79,6 +84,7 @@ def standing(settings: Settings) -> Standing:
         payer_keys(settings),
         MandateStore(settings.state_dir / "mandates"),
         SpendBook(settings.state_dir / SPEND_LEDGER_NAME),
+        refusals(settings),
         now_utc,
     )
 
@@ -123,6 +129,7 @@ def approvals(settings: Settings, gateway: GatewayClient, stripe: Stripe | None 
         drafts=drafts(settings, stripe),
         keys=payer_keys(settings),
         signatures=signatures(settings),
+        refusals=refusals(settings),
         ledger=payer_ledger(settings),
         sandboxes_of=roster(settings, gateway).sandboxes_of,
         clock=now_utc,

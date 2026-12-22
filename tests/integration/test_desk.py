@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -294,7 +295,7 @@ def test_another_homes_card_is_refused_by_the_guard_not_by_the_helper(street: St
 
 
 def test_a_charge_inside_the_owners_standing_limits_needs_no_question(street: Street) -> None:
-    street.allow_in_advance(most=10_000, monthly=25_000)
+    street.allow_in_advance(daily=10_000, monthly=25_000)
     payment = asked(street, FILTER)
     street.approve_what_fits()
     assert street.run("wait", payment)["status"] == "approved"
@@ -302,6 +303,25 @@ def test_a_charge_inside_the_owners_standing_limits_needs_no_question(street: St
     heater = asked(street, HEATER)
     street.approve_what_fits()
     assert street.run("wait", heater, "--timeout", "1")["status"] == "waiting"
+    assert street.charged() == [6400]
+
+
+def test_a_yes_of_yesterday_means_asking_again_and_not_a_final_no(street: Street) -> None:
+    """Inside the owner's limits a yes holds for one day; the route closes a moment after midnight."""
+    street.allow_in_advance(daily=10_000, monthly=25_000)
+    payment = asked(street, FILTER)
+    street.approve_what_fits()
+    street.now += timedelta(days=1)
+    answer = street.run("charge", payment)
+    assert (answer["error"], answer["blocked_by"], street.charged()) == ("old_approval", "charge-guard", [])
+    assert answer["next"].startswith(f"python3 desk.py ask {payment} ") and "Report it" not in answer["message"]
+    street.gateway.removed.append((SANDBOX, street.gateway.items[-1].rule_name))
+    answer = street.run("charge", payment)
+    assert "ran out" in answer["message"] and answer["next"].startswith(f"python3 desk.py ask {payment} ")
+    street.gateway.removed.clear()
+    street.run("ask", payment, "--note", "The same filter as yesterday.")
+    street.approve_what_fits()
+    assert street.run("charge", payment)["total"] == "USD 64.00"
     assert street.charged() == [6400]
 
 

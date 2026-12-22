@@ -26,7 +26,7 @@ from countersign.signing import SoftwareSigner, payer_key_from_jwk
 from countersign.spend import SPEND_LEDGER_NAME, SpendBook
 from countersign.standing import Standing
 from countersign.statements import build_statement
-from countersign.storage import MandateStore, PayerKeyStore, SignatureStore
+from countersign.storage import MandateStore, PayerKeyStore, RefusalStore, SignatureStore
 from countersign.stripe.client import StripeError
 from countersign.stripe.payments import CANCELED, PAID, Payment
 from countersign.verdicts import Decision
@@ -228,12 +228,13 @@ class World:
         self.keys = PayerKeyStore(state / "payers")
         self.signatures = SignatureStore(state / "signatures")
         self.store = MandateStore(state / "mandates")
+        self.refusals = RefusalStore(state / "refusals")
         self.book = SpendBook(state / SPEND_LEDGER_NAME, clock=self.clock)
         cards = CardStore(state)
         cards.save((CARD_A, CARD_B))
         self.drafts = Drafts(self.payments, cards)
         self.evidence = Evidence(self.keys, self.signatures, self.clock)
-        self.standing = Standing(self.keys, self.store, self.book, self.clock)
+        self.standing = Standing(self.keys, self.store, self.book, self.refusals, self.clock)
         self.gate = MandateGate(self.settings, self.standing, self.policies, self.prover)
         self.phone_a, self.phone_b = SoftwareSigner.generate(), SoftwareSigner.generate()
         for tenant, phone in ((TENANT_A, self.phone_a), (TENANT_B, self.phone_b)):
@@ -294,14 +295,14 @@ class World:
         return decide_approval(self.authority, sandbox, chunk_id, review_token)
 
     def allow_in_advance(
-        self, *, most: int = 10_000, monthly: int = 25_000, days: int = 30, card: CardOnFile = CARD_A,
-        phone: SoftwareSigner | None = None, tenant: Tenant = TENANT_A,
+        self, *, daily: int = 10_000, monthly: int = 25_000, days: int = 30, card: CardOnFile = CARD_A,
+        phone: SoftwareSigner | None = None, tenant: Tenant = TENANT_A, mandate_id: str = "m-1",
     ) -> Mandate:  # fmt: skip
-        """The customer signs a standing permission: up to USD 100 a visit, USD 250 a month."""
+        """The customer signs a standing permission: up to USD 100 a day, USD 250 a month."""
         boundary = boundary_for(self.policies.policy, self.settings)
         save_boundary(self.state, boundary)
         mandate = new_mandate(
-            card=card, mandate_id="m-1", boundary_sha256=boundary_hash(boundary), max_charge_minor=most,
+            card=card, mandate_id=mandate_id, boundary_sha256=boundary_hash(boundary), daily_minor=daily,
             monthly_minor=monthly, now=self.now, days=days,
         )  # fmt: skip
         self.store.put_signed(tenant.name, (phone or self.phone_a).sign(mandate.to_bytes()))

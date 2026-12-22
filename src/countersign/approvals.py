@@ -11,20 +11,22 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from countersign.charges import format_money
+from countersign.charges import Charge, format_money
 from countersign.config import Settings, Tenant
 from countersign.drafts import STRIPE_UNREACHABLE, Drafts
 from countersign.gateway import NOT_FOUND, GatewayError, Proposal
 from countersign.ledger import Ledger
+from countersign.moments import format_time
 from countersign.reach import rule_reaches
 from countersign.routes import NotSignable, charge_route
 from countersign.scope import ScopeError
 from countersign.signing import Envelope, SignatureError, b64url_encode, verify_envelope
 from countersign.statements import ChargeStatement, StatementError, build_statement
-from countersign.storage import PayerKeyStore, SignatureStore, StorageError
+from countersign.storage import PayerKeyStore, Refusal, RefusalStore, SignatureStore, StorageError
+from countersign.stripe.payments import VISIT_KEY
 from countersign.verdicts import Refused
 
 PENDING = "pending"
@@ -101,6 +103,14 @@ class Approved:
     policy_version: int
     policy_hash: str
     payment_id: str
+    today_only: bool = False  # it counts in a daily limit, so it closes with the day
+
+    def closes_at(self, opened: datetime, ttl_seconds: int) -> datetime:
+        latest = opened + timedelta(seconds=ttl_seconds)
+        if not self.today_only:
+            return latest
+        midnight = datetime.combine(opened.astimezone(UTC).date() + timedelta(days=1), datetime.min.time(), UTC)
+        return min(latest, midnight)
 
 
 class ApprovalService:
@@ -112,6 +122,7 @@ class ApprovalService:
         drafts: Drafts,
         keys: PayerKeyStore,
         signatures: SignatureStore,
+        refusals: RefusalStore,
         ledger: Ledger,
         sandboxes_of: Callable[[Tenant], Sequence[str]],
         clock: Callable[[], datetime],
@@ -123,6 +134,7 @@ class ApprovalService:
         self._drafts = drafts
         self._keys = keys
         self._signatures = signatures
+        self._refusals = refusals
         self._ledger = ledger
         self._sandboxes_of = sandboxes_of
         self._clock = clock
@@ -208,6 +220,15 @@ class ApprovalService:
             raise ApprovalError("this statement has expired; reload the page and sign again")
         return statement
 
+    def _check_payment(self, proposal: Proposal, charge: Charge) -> None:
+        """A signature is filed under its payment, so that has to be the one that was asked about."""
+        try:
+            asked = self._payment_of(proposal)
+        except NotSignable as exc:
+            raise ApprovalError(f"no signature can approve this: {exc}") from exc
+        if asked != charge.payment_id:
+            raise ApprovalError("this signature is about another payment")
+
     def submit(self, tenant: Tenant, envelope: Envelope) -> Approved:
         """File a signature and ask the gateway to approve the proposal it covers."""
         statement = self._checked(tenant, envelope)
@@ -215,6 +236,7 @@ class ApprovalService:
         if proposal.sandbox != statement.sandbox:
             raise ApprovalError("this request is no longer waiting")
         charge = statement.charge
+        self._check_payment(proposal, charge)
         try:
             self._signatures.put(charge.payment_id, envelope)
         except StorageError as exc:
@@ -242,13 +264,18 @@ class ApprovalService:
         )  # fmt: skip
 
     def reject(self, tenant: Tenant, chunk_id: str, reason: str) -> None:
-        """Turn a request down. The agent gets the reason, and the draft is withdrawn at Stripe."""
+        """Turn a request down. The agent gets the reason, and the draft is withdrawn at Stripe.
+
+        The no is written down first. Whatever fails after that, no standing permission will let this
+        bill, or a smaller one for the same visit, through without a question.
+        """
         proposal = self._waiting(tenant, chunk_id)
+        payment_id = self._remember_no(tenant, proposal)
         try:
             self._gateway.reject(proposal.sandbox, chunk_id, reason)
         except GatewayError as exc:
             raise ApprovalError(f"the gateway could not record the refusal: {exc.message}") from exc
-        payment_id, draft = self._withdraw(tenant, proposal)
+        draft = self._withdraw(tenant, payment_id) if payment_id else NO_DRAFT
         self._ledger.append(
             "rejection",
             {
@@ -257,17 +284,30 @@ class ApprovalService:
             },
         )  # fmt: skip
 
-    def _withdraw(self, tenant: Tenant, proposal: Proposal) -> tuple[str, str]:
-        """The refusal already stands; withdrawing the draft makes sure it can never be charged."""
+    def _remember_no(self, tenant: Tenant, proposal: Proposal) -> str:
+        """Keep the refused payment and its visit; empty when the request was not about one payment."""
         try:
             payment_id = self._payment_of(proposal)
         except NotSignable:
-            return "", NO_DRAFT
+            return ""
+        try:
+            draft = self._drafts.own(tenant, payment_id)
+            customer, visit = draft.customer, draft.metadata.get(VISIT_KEY, "")
+        except Refused:
+            customer = visit = ""  # Stripe is away, or it is not their payment; the no still counts for this one
+        try:
+            self._refusals.add(tenant.name, Refusal(payment_id, customer, visit, format_time(self._clock())))
+        except StorageError as exc:
+            raise ApprovalError(f"the refusal could not be stored: {exc}") from exc
+        return payment_id
+
+    def _withdraw(self, tenant: Tenant, payment_id: str) -> str:
+        """The refusal already stands; withdrawing the draft makes sure it can never be charged."""
         try:
             self._drafts.withdraw(tenant, payment_id)
         except Refused as refused:
-            return payment_id, refused.reason
-        return payment_id, DRAFT_WITHDRAWN
+            return refused.reason
+        return DRAFT_WITHDRAWN
 
     def _charged(self, tenant: Tenant, payment_id: str) -> bool:
         try:
@@ -284,9 +324,9 @@ class ApprovalService:
 
     def close_route(self, tenant: Tenant, approved: Approved) -> str:
         """Remove the route once the card was charged, or when its time is up."""
-        opened, asked = self._clock().timestamp(), float("-inf")
-        outcome = CLOSED_AFTER_TIMEOUT
-        while (now := self._clock().timestamp()) - opened < self._settings.route_ttl_seconds:
+        closes = approved.closes_at(self._clock(), self._settings.route_ttl_seconds).timestamp()
+        asked, outcome = float("-inf"), CLOSED_AFTER_TIMEOUT
+        while (now := self._clock().timestamp()) < closes:
             if self._worth_asking(approved.payment_id, now, asked):
                 asked = now
                 if self._charged(tenant, approved.payment_id):

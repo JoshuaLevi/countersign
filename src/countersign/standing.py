@@ -6,7 +6,7 @@ own signature. The guard asks again at the moment the card would be charged.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -16,7 +16,7 @@ from countersign.evidence import NOT_SIGNED, UNSIGNED
 from countersign.mandates import Mandate, breaches
 from countersign.signing import SignatureError, verify_envelope
 from countersign.spend import SpendBook, SpendError, Ticket
-from countersign.storage import MandateStore, PayerKeyStore, StorageError
+from countersign.storage import MandateStore, PayerKeyStore, Refusal, RefusalStore, StorageError
 from countersign.verdicts import Refused
 
 
@@ -25,6 +25,7 @@ class Standing:
     keys: PayerKeyStore
     store: MandateStore
     book: SpendBook
+    refusals: RefusalStore
     clock: Callable[[], datetime]
 
     def in_force(self, tenant: Tenant) -> Mandate | None:
@@ -49,10 +50,13 @@ class Standing:
     def outside(self, mandate: Mandate, charge: Charge) -> tuple[str, ...]:
         """Every reason this charge does not fit; empty means it fits."""
         try:
-            passed = self.book.passed(mandate.mandate_id, excluding=charge.payment_id)
+            passed = self.book.passed(mandate, excluding=charge.payment_id)
+            refusals = self.refusals.of(mandate.tenant)
         except SpendError as exc:
             raise Refused("spend_record", str(exc)) from exc
-        return breaches(mandate, charge, passed, self.clock())
+        except StorageError as exc:
+            raise Refused("storage_error", f"the record of refused bills is unreadable: {exc}") from exc
+        return (*_said_no(refusals, charge), *breaches(mandate, charge, passed, self.clock()))
 
     def ticket(self, payment_id: str) -> Ticket | None:
         try:
@@ -69,10 +73,25 @@ class Standing:
             raise Refused("wrong_ticket", "this charge passed under another permission or in another sandbox")
         if ticket.charge != charge:
             raise Refused("charge_changed", "the charge changed after it passed the gateway")
+        if not ticket.given_on(self.clock()):
+            # Otherwise approvals could be saved up and spent together, past the limits of that day.
+            raise Refused("old_approval", "this charge passed on an earlier day and has to be asked for again")
         problems = self.outside(mandate, charge)
         if problems:
             raise Refused("outside_mandate", "; ".join(problems))
         return mandate
+
+
+def _said_no(refusals: Sequence[Refusal], charge: Charge) -> tuple[str, ...]:
+    """A no is about the work, so a smaller bill for the same visit is a question again.
+
+    Only as long as the same card is on file: another card needs a new permission anyway.
+    """
+    if any(no.payment_id == charge.payment_id for no in refusals):
+        return ("this bill was refused before",)
+    if any((no.customer, no.visit) == (charge.customer, charge.visit) for no in refusals):
+        return (f"an earlier bill for visit {charge.visit} was refused",)
+    return ()
 
 
 def _invalid(what: str) -> Refused:

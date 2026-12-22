@@ -8,7 +8,7 @@ file that cannot be read or parsed fails closed.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -117,6 +117,45 @@ class QuestionStore:
 
 
 @dataclass(frozen=True)
+class Refusal:
+    """A bill the owner said no to.
+
+    ``customer`` (at Stripe) and ``visit`` are empty when Stripe could not be read at that moment.
+    """
+
+    payment_id: str
+    customer: str
+    visit: str
+    at: str
+
+
+class RefusalStore:
+    """What owners said no to, one file per customer, oldest first."""
+
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
+
+    def of(self, tenant: str) -> tuple[Refusal, ...]:
+        doc = read_json(_file_for(self._directory, tenant))
+        if doc is None:
+            return ()
+        try:
+            return tuple(Refusal(**item) for item in doc["refusals"])
+        except (KeyError, TypeError) as exc:
+            raise StorageError(f"corrupt refusals of {tenant}") from exc
+
+    def add(self, tenant: str, refusal: Refusal) -> None:
+        """Remember a no. Saying it again never loses what was known the first time."""
+        file = _file_for(self._directory, tenant)
+        with exclusive(file):
+            before = self.of(tenant)
+            known = next((no for no in before if no.payment_id == refusal.payment_id), refusal)
+            others = [no for no in before if no.payment_id != refusal.payment_id]
+            latest = replace(refusal, customer=refusal.customer or known.customer, visit=refusal.visit or known.visit)
+            write_json(file, {"refusals": [asdict(no) for no in (*others, latest)]})
+
+
+@dataclass(frozen=True)
 class SignedMandate:
     mandate: Mandate
     envelope: Envelope
@@ -137,7 +176,10 @@ class MandateStore:
         return doc
 
     def _save(self, tenant: str, **changes: Any) -> None:
-        write_json(_file_for(self._directory, tenant), {**self._doc(tenant), **changes})
+        """One change at a time: the page and the command line both write this file."""
+        file = _file_for(self._directory, tenant)
+        with exclusive(file):
+            write_json(file, {**self._doc(tenant), **changes})
 
     def draft(self, tenant: str) -> Mandate | None:
         raw = self._doc(tenant).get("draft")
@@ -170,10 +212,12 @@ class MandateStore:
 
     def withdraw(self, tenant: str) -> str | None:
         """Take the signed mandate out of force; returns its id."""
-        current = self.signed(tenant)
-        if current is None:
-            return None
-        doc = self._doc(tenant)
-        withdrawn = [*doc.get("withdrawn", []), current.mandate.mandate_id]
-        self._save(tenant, signed=None, withdrawn=withdrawn)
+        file = _file_for(self._directory, tenant)
+        with exclusive(file):
+            current = self.signed(tenant)
+            if current is None:
+                return None
+            doc = self._doc(tenant)
+            withdrawn = [*doc.get("withdrawn", []), current.mandate.mandate_id]
+            write_json(file, {**doc, "signed": None, "withdrawn": withdrawn})
         return current.mandate.mandate_id

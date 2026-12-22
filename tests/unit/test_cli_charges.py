@@ -139,7 +139,7 @@ def test_a_standing_permission_is_drafted_signed_used_and_withdrawn(
 ) -> None:
     terminal.run("enroll-test-device", A)
     assert terminal.run("mandate", "sign", A) == 1  # nothing drafted
-    assert terminal.run("mandate", "draft", A, "--most", "100", "--monthly", "250.00") == 0
+    assert terminal.run("mandate", "draft", A, "--daily", "100", "--monthly", "250.00") == 0
     assert terminal.run("mandate", "sign", A) == 0
     assert "in force until" in capsys.readouterr().out
     terminal.propose(make_charge(FILTER))
@@ -147,7 +147,7 @@ def test_a_standing_permission_is_drafted_signed_used_and_withdrawn(
     assert "approved inside the standing permission: 1 charge(s)" in capsys.readouterr().out
     assert terminal.run("mandate", "show", A) == 0
     shown = json.loads(capsys.readouterr().out)
-    assert shown["draft"] is None and shown["active"]["most"] == "USD 100.00"
+    assert shown["draft"] is None and shown["active"]["daily"] == "USD 100.00"
     assert terminal.run("mandate", "withdraw", A) == 0
     assert terminal.run("mandate", "withdraw", A) == 0
     assert "no standing permission was in force" in capsys.readouterr().out
@@ -157,7 +157,7 @@ def test_a_standing_permission_is_drafted_signed_used_and_withdrawn(
 def test_amounts_that_are_not_amounts_are_refused(
     terminal: Terminal, amount: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert terminal.run("mandate", "draft", A, f"--most={amount}", "--monthly", "250") == 1
+    assert terminal.run("mandate", "draft", A, f"--daily={amount}", "--monthly", "250") == 1
     assert "error:" in capsys.readouterr().err
 
 

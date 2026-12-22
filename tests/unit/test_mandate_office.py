@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import threading
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from countersign import storage
 from countersign.boundary import BoundaryError, Proof, boundary_for, load_boundary
 from countersign.ledger import Ledger, verify
 from countersign.mandate_office import MandateOffice, MandateOfficeError, describe_boundary
@@ -22,7 +24,7 @@ from .worlds import CHUNK, TOKEN
 
 pytestmark = pytest.mark.unit
 
-TERMS = {"max_charge_minor": 10_000, "monthly_minor": 25_000, "days": 30}
+TERMS = {"daily_minor": 10_000, "monthly_minor": 25_000, "days": 30}
 
 
 class Office(Desk):
@@ -54,7 +56,7 @@ def desk(tmp_path: Path) -> Office:
 def test_a_draft_names_the_card_the_limits_and_a_boundary_stored_under_its_hash(desk: Office) -> None:
     draft = desk.office.draft(TENANT_A, **TERMS)
     assert (draft.mandate_id, draft.card, draft.customer) == ("m-test", CARD_A.label, CARD_A.customer)
-    assert (draft.max_charge_minor, draft.monthly_minor, draft.currency) == (10_000, 25_000, "usd")
+    assert (draft.daily_minor, draft.monthly_minor, draft.currency) == (10_000, 25_000, "usd")
     stored = load_boundary(desk.state, draft.boundary_sha256)
     assert stored == boundary_for(desk.policies.policy, desk.settings)
     assert desk.store.draft(TENANT_A.name) == draft and desk.standing.in_force(TENANT_A) is None
@@ -72,7 +74,7 @@ def test_no_draft_without_a_sandbox_or_when_a_sandbox_is_already_outside(desk: O
     assert desk.store.draft(TENANT_A.name) is None
 
 
-@pytest.mark.parametrize("terms", [{"days": 0}, {"max_charge_minor": 30_000}, {"monthly_minor": 0}])
+@pytest.mark.parametrize("terms", [{"days": 0}, {"daily_minor": 30_000}, {"monthly_minor": 0}])
 def test_terms_that_make_no_sense_are_refused(desk: Office, terms: dict[str, int]) -> None:
     with pytest.raises(MandateOfficeError, match="could not be drafted"):
         desk.office.draft(TENANT_A, **{**TERMS, **terms})
@@ -130,7 +132,7 @@ def test_the_page_sees_the_draft_and_then_what_is_left_this_month(desk: Office) 
     active = desk.office.view(TENANT_A)["active"]
     assert approved.payment_id == PAYMENT_ID
     assert (active["used"], active["left"], active["monthly"]) == ("USD 64.00", "USD 186.00", "USD 250.00")
-    assert (active["most"], active["expired"]) == ("USD 100.00", False)
+    assert (active["daily"], active["expired"]) == ("USD 100.00", False)
     assert [item["total"] for item in active["charges"]] == ["USD 64.00"]
     assert desk.office.view(TENANT_A)["draft"] is None
 
@@ -141,6 +143,56 @@ def test_the_owner_is_told_why_a_charge_is_not_covered(desk: Office) -> None:
     assert desk.office.assess(TENANT_A, make_charge(FILTER)) == {"inside": True, "reasons": []}
     outside = desk.office.assess(TENANT_A, make_charge(IGNITER))
     assert outside is not None and not outside["inside"] and "more than the USD 100.00" in outside["reasons"][0]
+
+
+def test_a_bill_that_does_not_fit_today_goes_through_tomorrow_unless_the_owner_said_no(desk: Office) -> None:
+    desk.in_force()
+    desk.propose(make_charge(FILTER))
+    assert len(desk.office.approve_inside(TENANT_A)) == 1
+    desk.propose(make_charge(FILTER, payment_id=OTHER_PAYMENT_ID, visit="2026-12-19"), chunk_id="chunk-2")
+    assert desk.office.approve_inside(TENANT_A) == ()
+    verdict = desk.office.about(TENANT_A, desk.waiting())
+    assert verdict is not None and verdict["reasons"] == [
+        "USD 64.00 is more than what is left today (USD 36.00 of USD 100.00)"
+    ]
+    desk.now += timedelta(days=1)
+    (approved,) = desk.office.approve_inside(TENANT_A)
+    assert approved.payment_id == OTHER_PAYMENT_ID and approved.today_only
+
+
+def test_a_permission_that_ran_out_before_it_was_signed_is_not_put_in_force(desk: Office) -> None:
+    draft = desk.office.draft(TENANT_A, **{**TERMS, "days": 1})
+    desk.now += timedelta(days=1, seconds=1)
+    with pytest.raises(MandateOfficeError, match="already run out"):
+        desk.office.sign(TENANT_A, desk.phone_a.sign(draft.to_bytes()))
+    assert desk.standing.in_force(TENANT_A) is None and desk.kinds() == ["mandate_drafted"]
+
+
+def test_a_permission_withdrawn_while_the_office_drafts_a_new_one_stays_withdrawn(
+    desk: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page and the command line are two processes that change the same small file."""
+    desk.in_force()
+    read, turns = storage.read_json, [threading.Event(), threading.Event()]
+
+    def slow(path: Path) -> Any:
+        doc = read(path)
+        if threading.current_thread().name == "office" and path.name == f"{TENANT_A.name}.json":
+            turns[0].set()  # the office has read the old permission; now the owner takes it back
+            turns[1].wait(1.0)
+        return doc
+
+    monkeypatch.setattr(storage, "read_json", slow)
+    office = threading.Thread(target=lambda: desk.office.draft(TENANT_A, **TERMS), name="office")
+    office.start()
+    assert turns[0].wait(5)
+    owner = threading.Thread(target=lambda: desk.office.withdraw(TENANT_A))
+    owner.start()
+    owner.join(0.2)
+    turns[1].set()
+    office.join(5)
+    owner.join(5)
+    assert desk.standing.in_force(TENANT_A) is None and desk.store.draft(TENANT_A.name) is not None
 
 
 def test_the_clerk_asks_the_gateway_only_for_charges_that_fit(desk: Office) -> None:
@@ -161,11 +213,12 @@ def test_the_clerk_reads_a_charge_outside_the_limits_once_until_something_can_ha
     for _ in range(50):
         assert desk.office.approve_inside(TENANT_A) == ()
     assert desk.payments.asked == 1
-    desk.now += timedelta(days=11)  # a new month: the monthly room is back
-    desk.office.approve_inside(TENANT_A)
+    desk.now += timedelta(days=1)  # a new day: there is room again
+    for _ in range(50):
+        desk.office.approve_inside(TENANT_A)
     assert desk.payments.asked == 2
     desk.office.withdraw(TENANT_A)
-    desk.in_force(max_charge_minor=50_000, monthly_minor=50_000)
+    desk.in_force(daily_minor=50_000, monthly_minor=50_000)
     assert [approved.payment_id for approved in desk.office.approve_inside(TENANT_A)] == [PAYMENT_ID]
 
 

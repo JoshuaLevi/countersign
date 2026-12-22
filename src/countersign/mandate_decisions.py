@@ -18,7 +18,7 @@ from countersign.boundary import BoundaryError, Policy, Proof, candidate_for, lo
 from countersign.charges import Charge, format_money
 from countersign.config import Settings
 from countersign.evidence import NOT_SIGNED, ChargeRequest
-from countersign.mandates import Mandate, spent_in_month
+from countersign.mandates import Mandate, month_of, spent_in
 from countersign.spend import SpendError, Ticket
 from countersign.standing import Standing
 from countersign.verdicts import Decision, Refused, allow, deny
@@ -84,10 +84,10 @@ class MandateGate:
         ticket = Ticket(mandate.mandate_id, request.tenant.name, request.sandbox, request.chunk_id, charge)
         try:
             self.standing.book.record(ticket)
-            passed = self.standing.book.passed(mandate.mandate_id)
+            passed = self.standing.book.passed(mandate)
         except SpendError as exc:
             raise Refused("spend_record", str(exc)) from exc
-        used = format_money(spent_in_month(passed, self.standing.clock()), mandate.currency)
+        used = format_money(spent_in(month_of(self.standing.clock()), passed), mandate.currency)
         monthly = format_money(mandate.monthly_minor, mandate.currency)
         return allow(
             "within_mandate",

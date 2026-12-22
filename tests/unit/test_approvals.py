@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,10 +15,12 @@ from countersign.gateway import GatewayError
 from countersign.ledger import Ledger, verify
 from countersign.signing import SoftwareSigner, b64url_decode, payer_key_from_jwk
 from countersign.statements import ChargeStatement
+from countersign.storage import Refusal, StorageError
 from countersign.stripe.payments import CANCELED, WAITING
 from countersign.verdicts import Refused
 
 from .factories import (
+    CARD_A,
     CARD_B,
     FILTER,
     OTHER_PAYMENT_ID,
@@ -48,7 +50,7 @@ class Desk(World):
         self.service = ApprovalService(
             settings=self.settings, gateway=self.gateway, drafts=self.drafts, keys=self.keys,
             signatures=self.signatures, ledger=Ledger(self.ledger_path), sandboxes_of=self.sandboxes_of,
-            clock=self.clock, sleep=self.pause, let_through=lambda _: self.let_through,
+            clock=self.clock, sleep=self.pause, let_through=lambda _: self.let_through, refusals=self.refusals,
         )  # fmt: skip
 
     def pause(self, seconds: float) -> None:
@@ -162,6 +164,41 @@ def test_a_yes_that_comes_too_late_opens_nothing(desk: Desk) -> None:
         desk.service.submit(TENANT_A, signed)
 
 
+def test_a_signature_is_only_filed_under_the_payment_that_was_asked_about(desk: Desk) -> None:
+    """Otherwise one customer could overwrite the yes of another, whose charge would then be refused."""
+    ours = make_charge()
+    desk.propose(ours)
+    desk.yes()
+    filed = desk.signatures.get(PAYMENT_ID)
+    desk.propose(make_charge(card=CARD_B, payment_id=OTHER_PAYMENT_ID), sandbox=TENANT_B.sandbox, chunk_id="chunk-b")
+    about_ours = desk.statement(ours, tenant=TENANT_B, sandbox=TENANT_B.sandbox, chunk_id="chunk-b")
+    with pytest.raises(ApprovalError, match="another payment"):
+        desk.service.submit(TENANT_B, desk.phone_b.sign(about_ours))
+    assert desk.signatures.get(PAYMENT_ID) == filed and desk.signatures.get(OTHER_PAYMENT_ID) is None
+
+
+def test_a_signature_for_another_sandbox_or_a_wide_route_is_not_filed(desk: Desk) -> None:
+    desk.propose(make_charge())
+    elsewhere = desk.phone_a.sign(desk.statement(make_charge(), sandbox=OPENCLAW_SANDBOX))
+    with pytest.raises(ApprovalError, match="no longer waiting"):
+        desk.service.submit(TENANT_A, elsewhere)
+    desk.ask(charge_rule(rules=[{"allow": {"method": "POST", "path": "/v1/**"}}]), chunk_id="wide")
+    with pytest.raises(ApprovalError, match="no signature can approve this"):
+        desk.service.submit(TENANT_A, desk.phone_a.sign(desk.statement(make_charge(), chunk_id="wide")))
+    assert desk.signatures.get(PAYMENT_ID) is None and desk.gateway.approved == []
+
+
+def test_a_signature_that_cannot_be_stored_opens_nothing(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(*_: Any) -> None:
+        raise StorageError("no space left")
+
+    desk.propose(make_charge())
+    monkeypatch.setattr(desk.signatures, "put", full)
+    with pytest.raises(ApprovalError, match="could not be stored: no space left"):
+        desk.yes()
+    assert desk.gateway.approved == []
+
+
 def test_garbage_is_refused(desk: Desk) -> None:
     with pytest.raises(ApprovalError, match="not accepted"):
         desk.service.submit(TENANT_A, desk.phone_a.sign(b"not a statement"))
@@ -186,6 +223,20 @@ def test_a_refusal_reaches_the_agent_and_withdraws_the_draft(desk: Desk) -> None
         desk.service.reject(TENANT_A, CHUNK, "again")
 
 
+def test_a_no_is_kept_with_its_visit_before_anything_else_can_go_wrong(desk: Desk) -> None:
+    desk.propose(make_charge())
+    desk.gateway.down = True
+    monkey = desk.gateway.proposals
+    desk.gateway.proposals = lambda sandbox, status="pending": tuple(  # type: ignore[method-assign]
+        item for item in desk.gateway.items if item.sandbox == sandbox
+    )
+    with pytest.raises(ApprovalError, match="could not record the refusal"):
+        desk.service.reject(TENANT_A, CHUNK, "no")
+    desk.gateway.proposals = monkey  # type: ignore[method-assign]
+    assert desk.refusals.of(TENANT_A.name) == (Refusal(PAYMENT_ID, CARD_A.customer, "2026-12-18", "2026-12-21T10:05:00Z"),)
+    assert desk.refusals.of(TENANT_B.name) == ()
+
+
 def test_a_refusal_never_touches_another_customers_draft(desk: Desk) -> None:
     desk.draft(make_charge(card=CARD_B, payment_id=OTHER_PAYMENT_ID))
     desk.ask(charge_rule(OTHER_PAYMENT_ID))
@@ -198,6 +249,7 @@ def test_a_refusal_stands_when_stripe_cannot_be_reached_or_there_is_no_single_ch
     desk.payments.down = True
     desk.service.reject(TENANT_A, CHUNK, "no")
     assert "could not be read" in desk.records()[0][1]["draft"]
+    assert [(no.payment_id, no.visit) for no in desk.refusals.of(TENANT_A.name)] == [(PAYMENT_ID, "")]
     desk.payments.down = False
     desk.ask(charge_rule(rules=[{"allow": {"method": "POST", "path": "/v1/**"}}]), chunk_id="wide")
     desk.service.reject(TENANT_A, "wide", "no")
@@ -234,6 +286,15 @@ def test_a_route_can_stay_open_for_a_day_and_hardly_ask_stripe_anything(tmp_path
     assert desk.service.close_route(TENANT_A, approved) == "expired"
     assert sum(desk.waits) >= 86_400 and max(desk.waits) <= 1
     assert desk.payments.asked - before <= 290  # once in five minutes, in case the guard's log is lost
+
+
+def test_a_route_opened_within_a_days_limit_closes_with_that_day(tmp_path: Path) -> None:
+    desk = Desk(tmp_path, route_ttl_seconds=86_400)
+    desk.propose(make_charge())
+    approved = replace(desk.yes(), today_only=True)
+    assert desk.service.close_route(TENANT_A, approved) == "expired"
+    midnight = datetime(2026, 12, 22, tzinfo=UTC)
+    assert midnight <= desk.now <= midnight + timedelta(seconds=1)
 
 
 def test_a_charge_that_left_is_followed_until_stripe_has_it(desk: Desk) -> None:

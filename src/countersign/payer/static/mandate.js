@@ -47,7 +47,7 @@ function renderDraft(draft, canSign, company) {
     el("p", "permit__kicker", "Standing permission requested"),
     el("p", "permit__lead", `${company} asks: may small charges go through without asking you each time?`),
     termList([
-      `Up to ${money(terms.max_charge_minor, terms.currency)} per visit`,
+      `Up to ${money(terms.daily_minor, terms.currency)} a day`,
       `Up to ${money(terms.monthly_minor, terms.currency)} a month`,
       `Only on ${terms.card}`,
       `Until ${longDate(terms.expires_at)}`,
@@ -73,7 +73,7 @@ function renderActive(active) {
   card.append(el("p", "permit__kicker", active.expired ? "Standing permission ended" : "Standing permission in force"));
   const left = el("p", "permit__left");
   left.append(el("strong", "", active.left), ` left of ${active.monthly} this month`);
-  card.append(left, termList([`Up to ${active.most} per visit, on ${active.card}`, `Until ${longDate(active.expires_at)}`]));
+  card.append(left, termList([`Up to ${active.daily} a day, on ${active.card}`, `Until ${longDate(active.expires_at)}`]));
   const withdraw = el("button", "button--quiet", "Withdraw permission");
   withdraw.type = "button";
   withdraw.addEventListener("click", () => mandateAction("/mandate/withdraw", "Withdrawn. Every charge needs your yes again."));

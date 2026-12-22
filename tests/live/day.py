@@ -135,7 +135,7 @@ class Day:
                 strict=True,
             ):  # fmt: skip
                 self.check(f"{tenant.title}: set up with a passkey", said["setup-passkey"], True)
-        self.countersign("mandate", "draft", self.home.name, "--most", "100", "--monthly", "250")
+        self.countersign("mandate", "draft", self.home.name, "--daily", "100", "--monthly", "250")
         said = self.phone(self.home, "allow-mandate")
         self.check(f"{self.home.title}: allows small repairs in advance", said["allow-mandate"], True)
 

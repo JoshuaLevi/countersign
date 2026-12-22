@@ -397,6 +397,9 @@ def cmd_charge(args: argparse.Namespace) -> dict[str, Any]:
     except Problem as problem:
         if problem.answer["error"] == "policy_denied":
             return why_blocked(home, args.payment)
+        if problem.answer["error"] == "old_approval":  # given yesterday, within the owner's limits for that day
+            message = "This approval was only good on the day it was given. Nothing was charged. Ask once more."
+            return {**problem.answer, "message": message, "next": ask_step(args.payment)}
         if problem.answer["error"] != "no_connection":
             raise
         # Never send a charge twice: Stripe knows whether it went through.
@@ -423,11 +426,13 @@ def why_blocked(home: dict[str, str], payment: str) -> dict[str, Any]:
         return {**blocked, "message": "The owner said yes; the route is not open yet.", "next": f"{RUN} wait {payment}"}
     if state == "waiting":
         return {**blocked, "message": f"The owner was asked and has not answered yet. {GO_ON}"}
-    return {
-        **blocked,
-        "message": "Not allowed: the owner of the card has not said yes to this charge.",
-        "next": f"{RUN} ask {payment} --note '<one plain sentence for the owner>'",
-    }
+    ran_out = "The approval for this charge ran out before it was used."
+    unasked = "Not allowed: the owner of the card has not said yes to this charge."
+    return {**blocked, "message": ran_out if state == "approved" else unasked, "next": ask_step(payment)}
+
+
+def ask_step(payment: str) -> str:
+    return f"{RUN} ask {payment} --note '<one plain sentence for the owner>'"
 
 
 def still_waiting(home: dict[str, str], payment: str) -> str:

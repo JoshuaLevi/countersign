@@ -65,7 +65,7 @@ class Morning:
 @pytest.fixture
 def morning(tmp_path: Path) -> Iterator[Morning]:
     with open_street(tmp_path) as street, serving(build(0, load_plans(ASSETS / "homes"))) as model:
-        street.allow_in_advance(most=10_000, monthly=25_000)
+        street.allow_in_advance(daily=10_000, monthly=25_000)
         yield Morning(street, model)
 
 

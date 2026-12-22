@@ -51,4 +51,4 @@ owner reads it above the same bill.
 
 - One yes covers one bill. A changed bill is a new draft and needs a new yes.
 - Never ask for more than one exact charge. Anything broader is refused automatically.
-- An answer with `"blocked_by": "charge-guard"` is final. Report it.
+- An answer with `"blocked_by": "charge-guard"` and no `next` is final. Report it.

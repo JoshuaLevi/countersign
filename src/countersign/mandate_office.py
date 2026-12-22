@@ -1,6 +1,6 @@
 """The owner's side of a standing permission: draft, show, sign, withdraw, use.
 
-The company drafts a mandate (the most per visit, the most per month, an end
+The company drafts a mandate (the most per day, the most per month, an end
 date); the owner of the card reads it on their own device and signs it with
 their enrolled key, or declines. While it is in force, a clerk asks the gateway
 to approve waiting charges that fit it. The clerk's opinion is only a filter:
@@ -35,9 +35,10 @@ from countersign.mandates import (
     Mandate,
     MandateError,
     Passed,
+    day_of,
     month_of,
     new_mandate,
-    spent_in_month,
+    spent_in,
 )
 from countersign.routes import CONFIRM_METHOD, PAYMENTS_PATH
 from countersign.scope import ScopeError
@@ -93,7 +94,7 @@ class MandateOffice:
     new_id: Callable[[], str] = lambda: "m-" + secrets.token_hex(ID_BYTES)
     # chunk id -> fingerprint of the sandbox policy the gateway refused it under
     _refused: dict[str, str] = field(default_factory=dict)
-    # chunk id -> the permission and the month it does not fit
+    # chunk id -> the permission and the day it does not fit
     _outside: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def _boundary(self, tenant: Tenant) -> str:
@@ -113,12 +114,12 @@ class MandateOffice:
                 raise MandateOfficeError(f"sandbox {sandbox} is already outside the boundary: {proof.detail}")
         return save_boundary(gate.settings.state_dir, boundary)
 
-    def draft(self, tenant: Tenant, *, max_charge_minor: int, monthly_minor: int, days: int) -> Mandate:
+    def draft(self, tenant: Tenant, *, daily_minor: int, monthly_minor: int, days: int) -> Mandate:
         """Prepare a mandate, and the boundary it names, for the owner to read."""
         try:
             mandate = new_mandate(
                 card=self.drafts.card(tenant), mandate_id=self.new_id(),
-                boundary_sha256=self._boundary(tenant), max_charge_minor=max_charge_minor,
+                boundary_sha256=self._boundary(tenant), daily_minor=daily_minor,
                 monthly_minor=monthly_minor, now=self.gate.standing.clock(), days=days,
             )  # fmt: skip
             self.gate.standing.store.save_draft(mandate)
@@ -206,7 +207,7 @@ class MandateOffice:
         return {
             "mandate_id": mandate.mandate_id,
             "card": mandate.card,
-            "most": format_money(mandate.max_charge_minor, mandate.currency),
+            "daily": format_money(mandate.daily_minor, mandate.currency),
             "monthly": format_money(mandate.monthly_minor, mandate.currency),
             "expires_at": mandate.expires_at,
             "boundary": {
@@ -237,8 +238,8 @@ class MandateOffice:
             view["draft"] = {**self._terms(draft), "statement": b64url_encode(draft.to_bytes())}
         if mandate is not None:
             try:
-                passed = standing.book.passed(mandate.mandate_id)
-                used = spent_in_month(passed, standing.clock())
+                passed = standing.book.passed(mandate)
+                used = spent_in(month_of(standing.clock()), passed)
             except SpendError as exc:
                 passed, used, view["problem"] = (), mandate.monthly_minor, str(exc)
             view["active"] = self._active(mandate, passed, used)
@@ -261,12 +262,12 @@ class MandateOffice:
         """Ask the gateway to approve every waiting charge that fits the mandate.
 
         Returns what the gateway accepted, so the caller can close each route after use. A charge that
-        does not fit is read once; it only gets another look with a new mandate or in a new month.
+        does not fit is read once; it only gets another look with a new mandate or on a new day.
         """
         mandate, _ = self._in_force(tenant)
         if mandate is None:
             return ()
-        terms = (mandate.mandate_id, month_of(self.gate.standing.clock()))
+        terms = (mandate.mandate_id, day_of(self.gate.standing.clock()))
         settled = {chunk for chunk, seen in self._outside.items() if seen == terms}
         fitting = []
         for item in self.pending(tenant, skip=settled)[0]:
@@ -297,5 +298,6 @@ class MandateOffice:
         total = format_money(charge.amount_minor, charge.currency)
         self.ledger.append("mandate_charge", {**record, "total": total})
         return Approved(
-            proposal.sandbox, proposal.chunk_id, proposal.rule_name, version, policy_hash, charge.payment_id
-        )
+            proposal.sandbox, proposal.chunk_id, proposal.rule_name, version, policy_hash,
+            charge.payment_id, today_only=True,
+        )  # fmt: skip

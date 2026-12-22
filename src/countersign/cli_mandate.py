@@ -1,6 +1,6 @@
 """`countersign mandate ...`: the standing permission a customer can sign once.
 
-    countersign mandate draft TENANT --most 100 --monthly 250 [--days 30]
+    countersign mandate draft TENANT --daily 100 --monthly 250 [--days 30]
     countersign mandate show TENANT
     countersign mandate sign TENANT          sign the draft with the software test device
     countersign mandate withdraw TENANT
@@ -41,7 +41,7 @@ def _office(settings: Settings) -> MandateOffice:
 def cmd_draft(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
     mandate = _office(settings).draft(
-        tenant, max_charge_minor=to_minor(args.most), monthly_minor=to_minor(args.monthly), days=args.days
+        tenant, daily_minor=to_minor(args.daily), monthly_minor=to_minor(args.monthly), days=args.days
     )
     print(f"drafted {mandate.mandate_id} for {tenant.title}; it waits for the customer's signature")
     print(f"boundary fingerprint: {mandate.boundary_sha256[:12]}")
@@ -88,8 +88,8 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     actions = mandate.add_subparsers(dest="mandate_action", required=True)
     draft = actions.add_parser("draft")
     draft.add_argument("tenant")
-    draft.add_argument("--most", required=True, help="most per visit, for example 100 or 99.50")
-    draft.add_argument("--monthly", required=True, help="most per calendar month, for example 250")
+    draft.add_argument("--daily", required=True, help="most per calendar day (UTC), for example 100 or 99.50")
+    draft.add_argument("--monthly", required=True, help="most per calendar month (UTC), for example 250")
     draft.add_argument("--days", type=int, default=DEFAULT_DAYS)
     draft.set_defaults(handler=cmd_draft)
     for name, handler in (("show", cmd_show), ("withdraw", cmd_withdraw)):
