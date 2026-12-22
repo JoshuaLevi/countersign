@@ -102,8 +102,9 @@ over every charge on that card. An approval inside the limits is good for that d
 count per visit: the agent names the visits, and could cut one bill into five.
 
 **Three parties, three keys.** The company that sells the billing software runs the gateway and holds
-the Stripe key. The pool company runs the agent and has an ordinary OpenShell certificate. The owner
-holds the only key that says yes.
+the Stripe key. Until one does, a bookkeeper or an IT provider can host it: one Linux machine with
+Docker and the set-up script. The pool company runs the agent and has an ordinary OpenShell
+certificate. The owner holds the only key that says yes. To try it, one machine plays all three.
 
 ### What OpenClaw does
 
