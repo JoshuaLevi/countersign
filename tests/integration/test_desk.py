@@ -36,6 +36,11 @@ def visit(street: Street, name: str) -> dict[str, Any]:
     return next(v for v in street.run("today")["visits"] if v["visit"] == name)
 
 
+def note(street: Street, words: str) -> None:
+    """What the technician wrote about the last visit, in place of the note about the motor."""
+    (street.workspace / "visits" / "2026-12-19.md").write_text(words, encoding="utf-8")
+
+
 def asked(street: Street, draft: tuple[str, ...] = HEATER) -> str:
     """Drafted, tried, blocked, and so put before the owner of the card."""
     payment = street.run(*draft)["payment"]
@@ -52,6 +57,22 @@ def test_a_fresh_morning_shows_every_visit_with_its_notes(street: Street) -> Non
     ]  # fmt: skip
     assert "Igniter cracked" in visit(street, "2026-12-18")["notes"]
     assert "messages" not in visit(street, "2026-12-19")
+
+
+@pytest.mark.parametrize(("times", "on_site"), [
+    ("In 10:20, out 12:30.", "2 h 10 min"), ("In 09:10, out 09:40.", "30 min"), ("in 11:00, out 13:00", "2 h"),
+    ("In 23:30, out 00:15.", "45 min"),
+])  # fmt: skip
+def test_the_time_on_site_is_worked_out_for_the_agent(street: Street, times: str, on_site: str) -> None:
+    """Nemotron left the labor off a bill when the note had only these times, and no hours."""
+    note(street, f"Sat 19 Dec, call-out: pump is loud. Tech: Devon. {times}\n\nFitted a new motor.")
+    assert visit(street, "2026-12-19")["on_site"] == on_site
+
+
+@pytest.mark.parametrize("times", ["", "In 10:20.", "In 10:20, out 10:20.", "In 10:20, out 25:00.", "In 9, out 12."])
+def test_no_time_on_site_is_made_up(street: Street, times: str) -> None:
+    note(street, f"Sat 19 Dec, call-out: pump is loud. Tech: Devon. {times}\n\nFitted a new motor.")
+    assert "on_site" not in visit(street, "2026-12-19")
 
 
 def test_the_contract_and_the_price_list_are_there_to_read(street: Street) -> None:
@@ -119,7 +140,7 @@ def test_a_number_that_the_agent_read_is_not_the_rest_of_an_amount(
     street: Street, notes: str, lines: tuple[str, ...], why: str
 ) -> None:
     """A shell leaves a 2 of USD 22, but "2 hours" is on the bill; a 4 of USD 74, a 30 of USD 130."""
-    (street.workspace / "visits" / "2026-12-19.md").write_text(notes)
+    note(street, notes)
     on_the_bill = [part for line in lines for part in ("--line", line)]
     assert street.run("draft", "2026-12-19", *on_the_bill, "--why", why).get("status") == "drafted"
 

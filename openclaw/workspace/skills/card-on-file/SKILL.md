@@ -16,6 +16,8 @@ object. Read `ok` and follow `next`.
      A draft charges nothing. The answer has a `payment` id. The owner reads your words above the
      bill on a phone: write two whole sentences, 240 characters at most, and leave the amounts out,
      because the bill shows them. One bill holds every line of the visit, so give them all at once.
+     Labor is the time the notes give for the repair. Do they give none? Then it is the time `on_site`.
+     Take off what the plan includes.
      Is a draft wrong? Draft it again, whole, with `--replace`.
 4. `python3 desk.py charge pi_...` charges the card. Wait for its answer before you charge the next
    bill, and take the smallest first: the owner gets one bill at a time.

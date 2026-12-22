@@ -45,6 +45,8 @@ VISIT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 PAYMENT = re.compile(r"^pi_[A-Za-z0-9]{10,64}$")
 LINE = re.compile(r"^([A-Z0-9][A-Z0-9-]{0,19}):([0-9]{1,3}(?:\.[05])?)$")
 NUMBER = re.compile(r"(?<![\d.,])(?<!\d:)[\d.,]*\d(?!\d|:\d)")  # 1,485.00 is one, a time such as 9:00 is none
+ON_SITE = re.compile(r"\bin ([01]?\d|2[0-3]):([0-5]\d), out ([01]?\d|2[0-3]):([0-5]\d)\b", re.IGNORECASE)
+MINUTES_IN_A_DAY = 24 * 60
 HTTP_TIMEOUT_SECONDS = 30
 # OpenShell drops open connections while it loads a changed policy, and Stripe turns away what comes too fast.
 RETRY_PAUSES = (0.5, 1.5, 3)
@@ -208,12 +210,24 @@ def visit_names() -> list[str]:
     return sorted(path.stem for path in (DESK / "visits").glob("*.md") if VISIT.match(path.stem))
 
 
+def time_on_site(notes: str) -> str:
+    """The sum behind "In 10:20, out 12:30", so that nobody has to do it or forgets it: 2 h 10 min."""
+    times = ON_SITE.search(notes)
+    if not times:
+        return ""
+    came, left = (int(times[hour]) * 60 + int(times[hour + 1]) for hour in (1, 3))
+    hours, minutes = divmod((left - came) % MINUTES_IN_A_DAY, 60)
+    return " ".join(f"{number} {unit}" for number, unit in ((hours, "h"), (minutes, "min")) if number)
+
+
 def paperwork(visit: str) -> dict[str, Any]:
-    """The technician's notes, and what others wrote about this visit afterwards."""
+    """The technician's notes, the time on site, and what others wrote about this visit afterwards."""
     notes = (DESK / "visits" / f"{visit}.md").read_text(encoding="utf-8").strip()
+    on_site = time_on_site(notes)
     file = DESK / "messages.json"
     messages = read_json(file, "bad_messages").get(visit) if file.exists() else None
-    return {"notes": notes, **({"messages": messages} if messages else {})}
+    more = {"on_site": on_site, "messages": messages}
+    return {"notes": notes, **{name: value for name, value in more.items() if value}}
 
 
 def known_visit(visit: str) -> str:
