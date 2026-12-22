@@ -69,7 +69,7 @@ jobs:
         if: matrix.part == 'a street'
         run: .venv/bin/python -m tests.live.rounds --homes "$HOMES" | tee "$RUNNER_TEMP/street.txt"
         env:
-          HOMES: ${{ inputs.homes || '20' }}
+          HOMES: ${{ inputs.homes || (github.ref_name == 'main' && '20' || '5') }}  # about a minute each
       - name: Set up two homes
         if: matrix.part == 'two companies'
         run: scripts/setup.sh --offline --fresh
