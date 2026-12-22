@@ -92,7 +92,8 @@ class Day:
         done = subprocess.run(command, capture_output=True, text=True, check=False)
         said = dict(line[6:].split(": ", 1) for line in done.stdout.splitlines() if line.startswith("ok    "))
         if done.returncode:
-            raise SystemExit(f"the phone of {tenant.title} got stuck: {done.stdout[-600:].replace(link, 'its page')}")
+            said_last = (done.stdout + done.stderr)[-600:].replace(link, "its page").replace(page, "its page")
+            raise SystemExit(f"the phone of {tenant.title} got stuck: {said_last}")
         return {action: said.get(action, "") for action in actions}
 
     def agent(self, tenant: Tenant) -> None:

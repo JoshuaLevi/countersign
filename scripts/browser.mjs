@@ -90,6 +90,8 @@ class Connection {
     this.waiting = new Map();
     this.problems = [];
     socket.addEventListener("message", (event) => this.receive(JSON.parse(event.data)));
+    // Without this a call that Chrome never answers would end the whole script, with exit code 13.
+    socket.addEventListener("close", () => this.waiting.forEach(({ reject }) => reject(new Error("Chrome is gone"))));
   }
 
   static open(url) {
@@ -320,7 +322,7 @@ async function run(options) {
     await saveAuthenticator(cdp, authenticatorId, storeFile);
     for (const problem of cdp.problems) console.log(`page error: ${problem}`);
     failed = failed || cdp.problems.length > 0;
-    await cdp.send("Browser.close").catch(() => {});
+    await cdp.send("Browser.close").catch(() => {}); // it may be gone before it answers
   } finally {
     chrome.child.kill();
   }
