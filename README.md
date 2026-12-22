@@ -17,9 +17,9 @@ card on file at Stripe. One OpenClaw agent per home turns the technicians' notes
 | Heater igniter and two hours of work, USD 385 | Your phone asks. You ask back why you pay for labor, the agent answers, you approve with your face or fingerprint. Charged once |
 | New pump motor, USD 1,685. "Owner approved it by phone", says the note | You never did: that was the owner of number 41. You say no, and that bill can never be charged |
 
-| A bill on the owner's phone, with a question and the answer | A charge that somebody made by hand at Stripe |
-| --- | --- |
-| ![The bill for USD 385.00 on a phone: two lines, a question from the owner, the agent's answer, and buttons to approve, say no or ask](docs/img/charge.png) | ![The list of charges on the card: two in green with who approved them, one in red that nobody approved](docs/img/red.png) |
+| The bill on the owner's phone | The yes | A charge that somebody made by hand at Stripe |
+| --- | --- | --- |
+| ![The bill for USD 385.00 on an iPhone: what broke, the two lines, the total, and buttons to approve, say no or ask a question](docs/img/phone-bill.png) | ![Apple's own sheet on the iPhone: sign in with your passkey for 14 Dock Street, with Face ID](docs/img/phone-yes.png) | ![The list of charges on the card: two in green with who approved them, one in red that nobody approved](docs/img/phone-red.png) |
 
 ## Why the rule can't live in the instructions
 
@@ -287,8 +287,9 @@ bindings         = ["http_request_pre_credentials"]
 - **Between the guard's last look and Stripe's answer** there is a fraction of a second in which
   somebody with the key could change the bill at Stripe.
 - **The pool company, the homes and the notes are made up.** The checks, the measurement and the video use
-  the stand-in for Stripe. In the checks the owner's phone is Chrome with a virtual passkey; a real phone
-  needs the page on an HTTPS address, as described above.
+  the stand-in for Stripe. In the checks the owner's phone is Chrome with a virtual passkey, and in the video
+  and the pictures it is Safari on an iPhone Simulator (iOS 26.1) with a simulated face. A real phone needs
+  the page on an HTTPS address, as described above.
 
 ## In this repository
 

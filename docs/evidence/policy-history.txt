@@ -2,20 +2,20 @@
 # The list is what the command printed; the times on the right are ours, written out from CREATED.
 #
 # Two charges, two routes: one of USD 64 inside the signed limits, one of USD 385 that the owner signed.
-# Each time the policy goes back to the same hash. The USD 1,685 motor came after version 52. The office
+# Each time the policy goes back to the same hash. The USD 1,685 motor came after version 78. The office
 # tried to approve it, the owner said no, and it left no trace here: for that one the policy never changed.
 
 $ openshell policy list oc-41wzaypf8zpesbhq
 VERSION  HASH           STATUS       CREATED
-52       d595b7b2c377   Superseded   1797929852654   09:57:32
-51       0a272a49e18c   Superseded   1797929823435   09:57:03
-50       d595b7b2c377   Superseded   1797929765504   09:56:05
-49       3250e48caf52   Superseded   1797929758403   09:55:58
-48       d595b7b2c377   Superseded   1797929622013   09:53:42
+78       d595b7b2c377   Loaded       1797936543421   11:49:03
+77       ac1e4bebac5a   Superseded   1797936510188   11:48:30
+76       d595b7b2c377   Superseded   1797936436612   11:47:16
+75       67cf7a1cb20b   Superseded   1797936431541   11:47:11
+74       d595b7b2c377   Superseded   1797936240234   11:44:00
 
-# Version 49 is version 48 with this added, and nothing else:
-  charge_ef1ab48d9887:
-    name: charge_ef1ab48d9887
+# Version 75 is version 74 with this added, and nothing else:
+  charge_0ac4e06fa9ac:
+    name: charge_0ac4e06fa9ac
     endpoints:
       - host: host.openshell.internal
         port: 18990
@@ -24,15 +24,15 @@ VERSION  HASH           STATUS       CREATED
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_d748744d5adfef1ab48d9887/confirm
+              path: /v1/payment_intents/pi_64ddc89ec6dd0ac4e06fa9ac/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 50 is version 48 again, line for line.
+# Version 76 is version 74 again, line for line.
 
-# Version 51 is version 48 with this added, and nothing else:
-  charge_f640e4615bab:
-    name: charge_f640e4615bab
+# Version 77 is version 74 with this added, and nothing else:
+  charge_45767952045a:
+    name: charge_45767952045a
     endpoints:
       - host: host.openshell.internal
         port: 18990
@@ -41,8 +41,8 @@ VERSION  HASH           STATUS       CREATED
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_4d98f7150bf9f640e4615bab/confirm
+              path: /v1/payment_intents/pi_5a4b0dd7ac4f45767952045a/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 52 is version 48 again, line for line.
+# Version 78 is version 74 again, line for line.
