@@ -26,11 +26,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: This machine
@@ -68,6 +68,14 @@ jobs:
             [ -s "$RUNNER_TEMP/$part.txt" ] || continue
             printf '%s\n' '```text' "$(cat "$RUNNER_TEMP/$part.txt")" '```' '' >>"$GITHUB_STEP_SUMMARY"
           done
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: results
+          path: |
+            runs/day.json
+            runs/attacks.json
       - name: What went wrong
         if: failure()
         run: |
