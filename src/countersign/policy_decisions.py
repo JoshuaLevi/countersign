@@ -33,9 +33,9 @@ def _needs_payer(what: str) -> Refused:
     )
 
 
-def _added_rules(merges: Sequence[Any]) -> list[Mapping[str, Any]]:
-    """The rules a list of merge operations adds. An operation nobody knows is refused."""
-    rules: list[Mapping[str, Any]] = []
+def _added_rules(merges: Sequence[Any]) -> list[Any]:
+    """The rules a list of merge operations adds, as they were sent. An operation nobody knows is refused."""
+    rules: list[Any] = []
     for merge in merges:
         for kind, body in own_fields(merge).items():
             if kind in NARROWING_OPERATIONS:

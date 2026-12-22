@@ -58,7 +58,7 @@ SECURITY_HEADERS = (
 )
 
 # Called after a successful signature to close the route once it has been used.
-RouteCloser = Callable[[Tenant, Approved], None]
+CloseRoute = Callable[[Tenant, Approved], object]
 Handler = Callable[[Request, Tenant], Response]
 
 
@@ -134,7 +134,7 @@ class CustomerPage:
     office: MandateOffice
     history: CardHistory
     questions: QuestionDesk
-    close_route: RouteCloser
+    close_route: CloseRoute
 
     def _tenant_of(self, request: Request) -> Tenant:
         try:
