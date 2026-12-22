@@ -29,7 +29,9 @@ class FakeGateway:
         self.down = False
 
     def providers_of(self, sandbox: str) -> tuple[ProviderRef, ...]:
-        if self.down or sandbox not in self.attached:
+        if self.down:
+            raise GatewayError("UNAVAILABLE", "gateway down")
+        if sandbox not in self.attached:
             raise GatewayError("NOT_FOUND", "no such sandbox")
         return self.attached[sandbox]
 
@@ -78,6 +80,19 @@ def test_a_provider_with_another_name_but_a_customer_profile_still_counts(
 def test_all_sandboxes_of_a_customer_are_found(scope: GatewayScope) -> None:
     assert scope.sandboxes_of(TENANT_A) == ("home-a", "oc-18fuzgm65eke4gml", "mixed")
     assert scope.sandboxes_of(TENANT_B) == ("home-b", "mixed")
+
+
+def test_a_sandbox_removed_since_the_list_was_made_does_not_hide_the_others(
+    scope: GatewayScope, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = {"id-of-gone": "gone", **gateway.sandboxes()}
+    monkeypatch.setattr(gateway, "sandboxes", lambda: listed)
+    assert scope.sandboxes_of(TENANT_A) == ("home-a", "oc-18fuzgm65eke4gml", "mixed")
+    with pytest.raises(ScopeError):
+        scope.customers_of_sandbox("gone")  # a decision depends on this answer, so no guessing
+    gateway.down = True
+    with pytest.raises(ScopeError):
+        scope.sandboxes_of(TENANT_A)
 
 
 def test_a_sandbox_id_leads_to_its_name_and_customer(scope: GatewayScope) -> None:

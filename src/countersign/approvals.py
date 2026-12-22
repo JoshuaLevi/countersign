@@ -17,7 +17,7 @@ from typing import Any, Protocol
 from countersign.charges import format_money
 from countersign.config import Settings, Tenant
 from countersign.drafts import Drafts
-from countersign.gateway import GatewayError, Proposal
+from countersign.gateway import NOT_FOUND, GatewayError, Proposal
 from countersign.ledger import Ledger
 from countersign.reach import rule_reaches
 from countersign.routes import NotSignable, charge_route
@@ -155,14 +155,18 @@ class ApprovalService:
             return Unpayable(proposal, f"the charge behind this request cannot be shown: {exc}")
         return PendingCharge(proposal, statement)
 
+    def _waiting_in(self, sandbox: str) -> Sequence[Proposal]:
+        try:
+            return self._gateway.proposals(sandbox, PENDING)
+        except GatewayError as exc:
+            if exc.code == NOT_FOUND:
+                return ()  # removed since the list of sandboxes was made
+            raise
+
     def _proposals(self, tenant: Tenant) -> list[Proposal]:
         """What waits in the sandboxes that hold this customer's key."""
         try:
-            return [
-                proposal
-                for sandbox in self._sandboxes_of(tenant)
-                for proposal in self._gateway.proposals(sandbox, PENDING)
-            ]
+            return [p for sandbox in self._sandboxes_of(tenant) for p in self._waiting_in(sandbox)]
         except (GatewayError, ScopeError) as exc:
             raise ApprovalError(f"the gateway could not list what is waiting: {exc}") from exc
 

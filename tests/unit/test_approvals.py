@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from countersign.approvals import ApprovalError, ApprovalService, Approved, PendingCharge
+from countersign.gateway import GatewayError
 from countersign.ledger import Ledger, verify
 from countersign.signing import SoftwareSigner, b64url_decode, payer_key_from_jwk
 from countersign.statements import ChargeStatement
@@ -241,5 +242,25 @@ def test_an_unreachable_gateway_is_reported_not_hidden(desk: Desk) -> None:
     with pytest.raises(ApprovalError, match="could not be closed"):
         desk.service.close_route(TENANT_A, approved)
     desk.gateway.down, desk.scope.broken = False, True
+    with pytest.raises(ApprovalError, match="could not list"):
+        desk.service.pending(TENANT_A)
+
+
+def test_a_sandbox_that_disappears_does_not_hide_what_waits_in_another(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk.propose(make_charge())
+    ask = desk.gateway.proposals
+    trouble = "NOT_FOUND"
+
+    def proposals(sandbox: str, status: str = "pending") -> Any:
+        if sandbox == "gone":
+            raise GatewayError(trouble, "sandbox not found")
+        return ask(sandbox, status)
+
+    monkeypatch.setattr(desk.gateway, "proposals", proposals)
+    monkeypatch.setattr(desk.service, "_sandboxes_of", lambda tenant: ("gone", *desk.sandboxes_of(tenant)))
+    assert desk.waiting().proposal.chunk_id == CHUNK
+    trouble = "UNAVAILABLE"
     with pytest.raises(ApprovalError, match="could not list"):
         desk.service.pending(TENANT_A)

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from countersign.config import Settings, Tenant
-from countersign.gateway import GatewayClient, GatewayError
+from countersign.gateway import NOT_FOUND, GatewayClient, GatewayError
 
 
 class ScopeError(Exception):
@@ -53,12 +53,17 @@ class GatewayScope:
         self._settings = settings
         self._gateway = gateway
 
-    def customers_of_sandbox(self, sandbox: str) -> tuple[Tenant, ...]:
+    def _holders(self, sandbox: str, *, may_be_gone: bool) -> tuple[Tenant, ...]:
         try:
             attached = self._gateway.providers_of(sandbox)
         except GatewayError as exc:
+            if may_be_gone and exc.code == NOT_FOUND:
+                return ()
             raise ScopeError(f"cannot list the providers of {sandbox}: {exc.message}") from exc
         return _distinct([self._settings.tenant_for_profile(ref.profile) for ref in attached])
+
+    def customers_of_sandbox(self, sandbox: str) -> tuple[Tenant, ...]:
+        return self._holders(sandbox, may_be_gone=False)
 
     def customers_of_providers(self, providers: Sequence[str]) -> tuple[Tenant, ...]:
         try:
@@ -83,6 +88,6 @@ class GatewayScope:
         return Seat(name, self.customers_of_sandbox(name))
 
     def sandboxes_of(self, tenant: Tenant) -> tuple[str, ...]:
-        """Names of the sandboxes that hold this customer's key."""
+        """Names of the sandboxes that hold this customer's key. One removed meanwhile holds none."""
         names = self._names_by_id().values()
-        return tuple(name for name in names if tenant in self.customers_of_sandbox(name))
+        return tuple(name for name in names if tenant in self._holders(name, may_be_gone=True))
