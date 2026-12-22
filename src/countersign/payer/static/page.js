@@ -391,7 +391,7 @@ async function sendWords(paymentId, kind, words, form) {
   try {
     await api(kind.path, { chunk_id: chunkFor(paymentId), [kind.field]: words });
     form.remove();
-    notify(kind.done, "good");
+    notify(kind.done, "sent");
   } catch (error) {
     // Keep the form, with what was typed, so it can be sent again.
     notify(`${kind.failed}: ${error.message}`, "bad");

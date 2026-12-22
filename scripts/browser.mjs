@@ -168,7 +168,7 @@ const quote = (text) => JSON.stringify(text);
 const click = (cdp, selector) => evaluate(cdp, `document.querySelector(${quote(selector)}).click()`, true);
 const present = (selector) => `Boolean(document.querySelector(${quote(selector)}))`;
 
-// Press a button, then wait for the page's verdict: a green or a red notice.
+// Press a button, then wait for the page's verdict. Only a red notice means that it did not work.
 async function pressAndRead(cdp, selector, what) {
   await waitFor(cdp, present(`${selector}:not([disabled])`), what);
   await evaluate(cdp, `document.getElementById("notice").hidden = true`);
@@ -176,7 +176,7 @@ async function pressAndRead(cdp, selector, what) {
   const verdict = `(() => {
     const notice = document.getElementById("notice");
     if (notice.hidden || !notice.textContent) return null;
-    return { good: notice.classList.contains("notice--good"), text: notice.textContent };
+    return { good: !notice.classList.contains("notice--bad"), text: notice.textContent };
   })()`;
   return waitFor(cdp, verdict, `an answer after ${what}`);
 }

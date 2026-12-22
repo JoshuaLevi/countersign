@@ -132,6 +132,6 @@ async function signMandate(encoded, button) {
 async function mandateAction(path, done) {
   await whileBusy(null, "That did not work", async () => {
     await api(path, {});
-    notify(done, "good");
+    notify(done, "sent");
   });
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -37,6 +38,15 @@ def test_page_and_assets_are_served_with_a_strict_content_policy(page: Page) -> 
     for name in ("page.js", "page.css", "passkey.js", "mandate.js", "history.js"):
         assert page.call(f"/static/{name}")[0] == 200
     assert page.call("/static/../app.py")[0] == 404
+
+
+def test_only_a_yes_is_green(page: Page) -> None:
+    """A no, a question or a withdrawn permission must not look like an approval."""
+    script = "\n".join(page.call(f"/static/{name}")[1] for name in ("page.js", "mandate.js"))
+    green = re.findall(r'notify\((.+), "good"\)', script)
+    assert [words.strip('`"').split()[0] for words in green] == ["Approvals", "Approved.", "Approved."]
+    assert set(re.findall(r'notify\((.+), "sent"\)', script)) == {"kind.done", "done"}
+    assert ".notice--sent" in page.call("/static/page.css")[1]
 
 
 def test_a_wrong_link_reveals_nothing(page: Page) -> None:
