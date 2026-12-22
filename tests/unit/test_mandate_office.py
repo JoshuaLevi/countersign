@@ -270,6 +270,33 @@ def test_after_a_refusal_the_clerk_asks_again_only_once_the_sandbox_has_changed(
     assert [approved.chunk_id for approved in desk.office.approve_inside(TENANT_A)] == [CHUNK]
 
 
+def test_a_refusal_because_the_machine_was_busy_is_tried_again_a_little_later(desk: Office) -> None:
+    """Otherwise one slow moment turns a small bill into a question for the owner."""
+    desk.in_force()
+    desk.propose(make_charge(FILTER))
+    desk.prover.answer = Proof(False, "the prover could not decide: timeout", decided=False)
+    tried = []
+    for _ in range(120):  # two minutes, a round every second
+        assert desk.office.approve_inside(TENANT_A) == ()
+        tried.append(desk.kinds().count("mandate_charge_refused"))
+        desk.now += timedelta(seconds=1)
+    assert [tried.index(times) for times in (1, 2, 3, 4)] == [0, 10, 30, 70]  # it waits longer every time
+    assert desk.office.about(TENANT_A, desk.waiting()) == {"inside": True, "reasons": [], "by_itself": False}
+    desk.prover.answer = Proof(True, "")
+    desk.now += timedelta(minutes=2)
+    assert [approved.chunk_id for approved in desk.office.approve_inside(TENANT_A)] == [CHUNK]
+
+
+def test_waiting_between_two_tries_never_takes_longer_than_ten_minutes(desk: Office) -> None:
+    desk.in_force()
+    desk.propose(make_charge(FILTER))
+    desk.prover.answer = Proof(False, "the prover could not run", decided=False)
+    for _ in range(100):  # most of a day
+        desk.office.approve_inside(TENANT_A)
+        desk.now += timedelta(minutes=10)
+    assert desk.kinds().count("mandate_charge_refused") == 100
+
+
 def test_a_refusal_stands_while_the_sandbox_policy_cannot_be_read(desk: Office) -> None:
     desk.in_force()
     desk.propose(make_charge(FILTER))

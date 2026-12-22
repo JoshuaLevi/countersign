@@ -111,7 +111,7 @@ def test_the_prover_gets_both_policies_without_the_guard_section() -> None:
 def test_exceeds_comes_with_the_counterexample() -> None:
     example = {"domain": "network", "method": "GET", "host": "pypi.org", "port": 443, "path": "/x", "binary": None}
     proof = Prover("prover", FakeRun(answer("exceeds_boundary", counterexample=example), 1)).check({}, {})
-    assert not proof.within
+    assert not proof.within and proof.decided
     assert proof.detail == "it would also allow (network) method=GET host=pypi.org port=443 path=/x"
 
 
@@ -127,8 +127,9 @@ def test_exceeds_comes_with_the_counterexample() -> None:
         FakeRun(answer("something_new"), 0),
     ],
 )
-def test_anything_else_is_not_a_proof(run: FakeRun) -> None:
-    assert not Prover("prover", run).check({}, {}).within
+def test_anything_else_is_not_a_proof_and_says_nothing_about_the_agent(run: FakeRun) -> None:
+    proof = Prover("prover", run).check({}, {})
+    assert (proof.within, proof.decided) == (False, False)
 
 
 def report(**overrides: Any) -> str:

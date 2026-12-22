@@ -23,6 +23,9 @@ from countersign.spend import SpendError, Ticket
 from countersign.standing import Standing
 from countersign.verdicts import Decision, Refused, allow, deny
 
+# Only another policy changes this. The clerk looks for these words before it tries a charge again.
+MORE_THAN_AGREED = "can do more than they agreed to"
+
 
 class Policies(Protocol):
     def effective_policy(self, sandbox: str) -> Mapping[str, Any]: ...
@@ -49,7 +52,7 @@ class MandateGate:
             effective = self.policies.effective_policy(request.sandbox)
             candidate = candidate_for(effective, name, request.route, self.settings)
         except BoundaryError as exc:
-            return Proof(False, str(exc))
+            return Proof(False, str(exc), decided=False)
         for policy in (boundary, candidate):
             problem = attachment_problem(policy, self.settings, request.tenant)
             if problem:
@@ -77,10 +80,7 @@ class MandateGate:
             )
         proof = self.proof(mandate, request)
         if not proof.within:
-            raise Refused(
-                "outside_boundary",
-                f"the agent of {title} can do more than they agreed to, so they are asked again: {proof.detail}",
-            )
+            raise _unproven(title, proof)
         ticket = Ticket(mandate.mandate_id, request.tenant.name, request.sandbox, request.chunk_id, charge)
         try:
             self.standing.book.record(ticket)
@@ -94,3 +94,12 @@ class MandateGate:
             f"inside the signed standing permission {mandate.mandate_id} of {title}: {charge.summary()}; "
             f"{used} of {monthly} used this month; proven inside the signed boundary",
         )
+
+
+def _unproven(title: str, proof: Proof) -> Refused:
+    """The agent got more access, or nobody can tell right now. The owner is asked, and reads which it is."""
+    if proof.decided:
+        said = f"the agent of {title} {MORE_THAN_AGREED}, so they are asked again: {proof.detail}"
+        return Refused("outside_boundary", said)
+    said = f"it is not proven that the agent of {title} stays inside what they signed, so they are asked: {proof.detail}"
+    return Refused("not_proven", said)

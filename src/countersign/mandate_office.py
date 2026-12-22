@@ -12,6 +12,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from countersign.approvals import Approved, PendingCharge
@@ -30,7 +31,7 @@ from countersign.config import Tenant
 from countersign.drafts import Drafts
 from countersign.gateway import GatewayError
 from countersign.ledger import Ledger
-from countersign.mandate_decisions import MandateGate
+from countersign.mandate_decisions import MORE_THAN_AGREED, MandateGate
 from countersign.mandates import (
     Mandate,
     MandateError,
@@ -48,6 +49,8 @@ from countersign.storage import StorageError
 from countersign.verdicts import Refused
 
 ID_BYTES = 6
+FIRST_RETRY, LONGEST_RETRY = timedelta(seconds=10), timedelta(minutes=10)
+MOST_DOUBLINGS = 6  # past ten minutes; more would not fit in a timedelta one day
 FINGERPRINT_SHOWN = 12
 PLAIN_WORDS = {
     f"POST {PAYMENTS_PATH}": "draft a charge; a draft charges nothing",
@@ -83,6 +86,23 @@ def describe_boundary(boundary: Mapping[str, Any]) -> list[dict[str, str]]:
     return [{"rule": rule, "plain": PLAIN_WORDS.get(rule, "")} for rule in rules]
 
 
+@dataclass(frozen=True)
+class Setback:
+    """The gateway refused a charge that fits the limits. When is it worth asking again?"""
+
+    policy: str  # fingerprint of the sandbox's policy at that moment
+    firm: bool  # the agent has more access than was signed, and time does not change that
+    times: int
+    at: datetime
+
+    def stands(self, policy: str, now: datetime) -> bool:
+        if policy != self.policy:
+            return False
+        # A busy machine or a check that was away: try again, and wait twice as long every time.
+        wait = min(FIRST_RETRY * 2 ** min(self.times - 1, MOST_DOUBLINGS), LONGEST_RETRY)
+        return self.firm or now - self.at < wait
+
+
 @dataclass
 class MandateOffice:
     gate: MandateGate
@@ -92,8 +112,8 @@ class MandateOffice:
     sandboxes_of: Callable[[Tenant], Sequence[str]]
     ledger: Ledger
     new_id: Callable[[], str] = lambda: "m-" + secrets.token_hex(ID_BYTES)
-    # chunk id -> fingerprint of the sandbox policy the gateway refused it under
-    _refused: dict[str, str] = field(default_factory=dict)
+    # chunk id -> how the gateway refused it
+    _refused: dict[str, Setback] = field(default_factory=dict)
     # chunk id -> the permission and the day it does not fit
     _outside: dict[str, tuple[str, str]] = field(default_factory=dict)
 
@@ -262,10 +282,15 @@ class MandateOffice:
             return ""
 
     def _still_refused(self, sandbox: str, chunk_id: str) -> bool:
-        """A refused request is only worth repeating once the sandbox's policy has changed."""
-        if chunk_id not in self._refused:
-            return False
-        return self._refused[chunk_id] == self._policy_fingerprint(sandbox)
+        setback, now = self._refused.get(chunk_id), self.gate.standing.clock()
+        return setback is not None and setback.stands(self._policy_fingerprint(sandbox), now)
+
+    def _set_back(self, sandbox: str, chunk_id: str, message: str) -> None:
+        """Remember a refusal. Until it is over, the owner can sign this charge themselves."""
+        before, policy = self._refused.get(chunk_id), self._policy_fingerprint(sandbox)
+        times = before.times + 1 if before and before.policy == policy else 1
+        firm = MORE_THAN_AGREED in message
+        self._refused[chunk_id] = Setback(policy, firm, times, self.gate.standing.clock())
 
     def approve_inside(self, tenant: Tenant) -> tuple[Approved, ...]:
         """Ask the gateway to approve every waiting charge that fits the mandate.
@@ -300,8 +325,7 @@ class MandateOffice:
                 proposal.sandbox, proposal.chunk_id, proposal.review_token
             )
         except GatewayError as exc:
-            # The owner can still sign this charge themselves.
-            self._refused[proposal.chunk_id] = self._policy_fingerprint(proposal.sandbox)
+            self._set_back(proposal.sandbox, proposal.chunk_id, exc.message)
             self.ledger.append("mandate_charge_refused", {**record, "reason": exc.message})
             return None
         total = format_money(charge.amount_minor, charge.currency)

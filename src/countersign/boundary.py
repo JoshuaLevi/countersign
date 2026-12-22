@@ -57,6 +57,7 @@ class Proof:
 
     within: bool
     detail: str
+    decided: bool = True  # False: no answer, so this says nothing about the agent
 
 
 def _with_rule(policy: Policy, name: str, route: RouteGrant, settings: Settings) -> dict[str, Any]:
@@ -166,7 +167,7 @@ class Prover:
                     command, capture_output=True, text=True, timeout=PROCESS_TIMEOUT_SECONDS, check=False
                 )
             except (OSError, subprocess.TimeoutExpired) as exc:
-                return Proof(False, f"the prover could not run: {exc}")
+                return Proof(False, f"the prover could not run: {exc}", decided=False)
         return _read_answer(done)
 
 
@@ -174,14 +175,14 @@ def _read_answer(done: subprocess.CompletedProcess[str]) -> Proof:
     try:
         doc = json.loads(done.stdout or "")
     except ValueError:
-        return Proof(False, f"the prover gave no readable answer (exit {done.returncode})")
+        return Proof(False, f"the prover gave no readable answer (exit {done.returncode})", decided=False)
     result = doc.get("result") if isinstance(doc, dict) else None
     if result == WITHIN and done.returncode == 0:
         return Proof(True, "proven inside the boundary")
     if result == EXCEEDS:
         return Proof(False, _counterexample(doc.get("counterexample")))
     reason = doc.get("reason") if isinstance(doc, dict) else None
-    return Proof(False, f"the prover could not decide: {str(reason or result)[:200]}")
+    return Proof(False, f"the prover could not decide: {str(reason or result)[:200]}", decided=False)
 
 
 class PolicyReader:

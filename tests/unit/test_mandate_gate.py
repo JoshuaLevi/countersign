@@ -211,7 +211,19 @@ def test_a_policy_that_cannot_be_read_is_refused(world: World) -> None:
     world.allow_in_advance()
     world.propose(SMALL)
     world.policies.error = BoundaryError("could not read the effective policy of home-a")
-    assert world.approve().code == "outside_boundary"
+    assert world.approve().code == "not_proven"
+
+
+def test_no_answer_from_the_prover_is_a_question_and_not_an_accusation(world: World) -> None:
+    """A busy machine says nothing about the agent, so the owner is not told that it can do more."""
+    world.allow_in_advance()
+    world.propose(SMALL)
+    world.prover.answer = Proof(False, "the prover could not decide: timeout", decided=False)
+    decision = world.approve()
+    assert (decision.allowed, decision.code) == (False, "not_proven")
+    assert "it is not proven that the agent of 14 Dock Street stays inside" in decision.reason
+    assert "timeout" in decision.reason and "can do more" not in decision.reason
+    assert world.book.ticket(PAYMENT_ID) is None
 
 
 def test_a_permission_signed_by_someone_else_does_not_count(world: World) -> None:
