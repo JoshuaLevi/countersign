@@ -261,10 +261,20 @@ def written(minor: int) -> set[str]:
     return {f"{one}.{cents:02d}" for one in whole} | (whole if not cents else set())
 
 
-def no_lost_amount(text: str, amounts: list[int], currency: str) -> str:
-    """The text, unless a shell ate the start of an amount: in double quotes, "$385" becomes "85"."""
+def was_read(visit: str, lines: list[dict[str, Any]]) -> str:
+    """What the agent read about a bill: the agreement, everything about the visit, and its lines."""
+    papers = paperwork(visit) if visit in visit_names() else {}
+    agreement = (DESK / "agreement.md").read_text(encoding="utf-8")
+    return "\n".join([agreement, json.dumps(papers, ensure_ascii=False), *(line["text"] for line in lines)])
+
+
+def no_lost_amount(text: str, amounts: list[int], currency: str, read: str) -> str:
+    """The text, unless a shell ate the start of an amount: in double quotes, "$385" becomes "85".
+
+    A number that the agent read somewhere, such as the 2 of "2 hours", is one of its own.
+    """
     whole = {form for minor in amounts for form in written(minor)}
-    clipped = {form[1:] for form in whole} - whole
+    clipped = {form[1:] for form in whole} - whole - set(NUMBER.findall(read))
     lost = clipped.intersection(NUMBER.findall(text))
     if "$" in text or currency.upper() in text:  # then a loose 85 can be a number of its own; ",485" and "00" can't
         lost = {amount for amount in lost if amount.startswith((",", "00"))}
@@ -413,7 +423,8 @@ def cmd_draft(args: argparse.Namespace) -> dict[str, Any]:
     if any((p["metadata"].get("items"), p.get("description")) == (items, why) for p in mine):
         raise Problem("refused_before", "the owner refused exactly this bill; correct it or report it")
     total = sum(line["amount_minor"] for line in lines)
-    no_lost_amount(why, [total, *(line["amount_minor"] for line in lines)], home["currency"])
+    amounts = [total, *(line["amount_minor"] for line in lines)]
+    no_lost_amount(why, amounts, home["currency"], was_read(visit, lines))
     form = {
         "amount": str(total), "currency": home["currency"], "customer": home["customer"],
         "payment_method": home["payment_method"], "description": why,
@@ -605,8 +616,9 @@ def cmd_answer(args: argparse.Namespace) -> dict[str, Any]:
         return {"ok": True, "status": "approved", "message": message, "next": f"{RUN} charge {args.payment}"}
     if not chunk or not open_question(draft):
         raise Problem("no_question", "Nobody asked anything about this bill, so there is nothing to answer.")
-    billed = [line["amount_minor"] for line in json.loads(draft["metadata"].get("items") or "[]")]
-    words = no_lost_amount(plain(args.text, MOST_ANSWER, "the answer"), [draft["amount"], *billed], draft["currency"])
+    lines = json.loads(draft["metadata"].get("items") or "[]")
+    amounts, read = [draft["amount"], *(line["amount_minor"] for line in lines)], was_read(visit_of(draft), lines)
+    words = no_lost_amount(plain(args.text, MOST_ANSWER, "the answer"), amounts, draft["currency"], read)
     put_before_owner(home, draft, words)
     message = f"The owner reads your answer above the same bill. {GO_ON}"
     return {"ok": True, "status": "waiting", "payment": args.payment, "message": message}

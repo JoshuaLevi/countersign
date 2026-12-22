@@ -110,6 +110,20 @@ def test_an_amount_with_cents_or_thousands_that_the_shell_ate_is_noticed_too(str
     assert street.run(*motor, "New motor. The motor is 1,485.00 and labor 200.00.")["status"] == "drafted"
 
 
+@pytest.mark.parametrize(("notes", "lines", "why"), [
+    ("Basket broken. In 10:00, out 12:00.", ("BASKET:1", "LABOR:2"), "New basket, fitted in 2 hours."),
+    ("Valve leaked, 4 bolts were rusty.", ("VALVE-2W:1",), "The valve leaked and its 4 bolts were rusty."),
+    ("New o-rings and tablets.", ("ORING:1", "TABS:1", "LABOR:1"), "The first 30 minutes of labor are free."),
+])  # fmt: skip
+def test_a_number_that_the_agent_read_is_not_the_rest_of_an_amount(
+    street: Street, notes: str, lines: tuple[str, ...], why: str
+) -> None:
+    """A shell leaves a 2 of USD 22, but "2 hours" is on the bill; a 4 of USD 74, a 30 of USD 130."""
+    (street.workspace / "visits" / "2026-12-19.md").write_text(notes)
+    on_the_bill = [part for line in lines for part in ("--line", line)]
+    assert street.run("draft", "2026-12-19", *on_the_bill, "--why", why).get("status") == "drafted"
+
+
 def test_the_owner_says_yes_and_the_card_is_charged_once(street: Street) -> None:
     payment = asked(street)
     assert street.says_yes() == payment
