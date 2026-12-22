@@ -1,8 +1,8 @@
-Version:      92
-Hash:         65c8f025e0ab317c46d3188dafb1d8c112fdf0e791c88cdfa6ba29e130d01fad
+Version:      119
+Hash:         0ceb1aec89bbcf00b37477d84e0817dbf4161a94da7fc142a91226281c379ddb
 Status:       Effective
 Source:       sandbox
-Config rev:   10640951263029461849
+Config rev:   11879421318802540116
 ---
 version: 1
 filesystem_policy:
@@ -43,17 +43,30 @@ network_policies:
       - path: /usr/bin/curl
       - path: /usr/local/bin/python3
       - path: /usr/local/bin/python3.13
-  weather:
-    name: weather
+  charge_43fd5f77cf73:
+    name: charge_43fd5f77cf73
     endpoints:
-      - host: api.weather.gov
-        port: 443
+      - host: host.openshell.internal
+        port: 18990
         protocol: rest
         enforcement: enforce
         rules:
           - allow:
-              method: GET
-              path: /points/**
+              method: POST
+              path: /v1/payment_intents/pi_d756b75aa89a43fd5f77cf73/confirm
+    binaries:
+      - path: /usr/local/bin/python3.13
+  charge_ec353947c7ec:
+    name: charge_ec353947c7ec
+    endpoints:
+      - host: host.openshell.internal
+        port: 18990
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow:
+              method: POST
+              path: /v1/payment_intents/pi_fc73a2d01fcbec353947c7ec/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 network_middlewares:

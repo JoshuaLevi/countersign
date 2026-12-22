@@ -123,9 +123,10 @@ OpenRouter's own counter by USD 0.031 on 22 December 2026. Looking for news cost
 
 ## The run in the video
 
-One take, recorded on 22 December 2026, before the desk gave the time on site. In three takes before it the agent
-got the labor on a bill wrong, and we threw those away. Four broke off on a fault, two in the recorder and two in
-Countersign, and those are fixed.
+One take, recorded on 22 December 2026 with the code as it is here. Before it, others broke off on a fault in the
+recorder or in Countersign, and those are fixed. In three the agent got the labor on a bill wrong, and we threw those
+away: that is why the desk now gives the time on site. In this one it needed three tries for the first draft, an
+apostrophe in the shell, and two for the motor, one letter too many. [`agent.json`](video/agent.json) shows that too.
 
 | | What |
 | --- | --- |
@@ -134,12 +135,9 @@ Countersign, and those are fixed.
 | [`signed.json`](video/signed.json) | what the owner's phone signed for the USD 385 |
 | [`signature.json`](video/signature.json) | its signature: two lines of Countersign's own log, the phone that went on file and its yes. [Step 10 of the page](../replay/index.html#yes) checks it in your browser, for any amount you fill in |
 | [`policy.txt`](video/policy.txt) | the whole policy at the start, as `openshell policy get --full` printed it. Its hash counts the rules of the provider too, so `policy list` shows another one |
-| [`office.txt`](video/office.txt), [`denied.txt`](video/denied.txt) | the office approves the motor and is refused, and what OpenShell logged when the agent tried to charge it |
+| [`office.txt`](video/office.txt), [`denied.txt`](video/denied.txt) | the office looks up what waits, approves the motor and is refused, and what OpenShell logged when the agent tried to charge it |
 | [`inside.txt`](video/inside.txt) | a charge hidden in a draft, sent by hand from inside the sandbox |
 | [`by-hand.txt`](video/by-hand.txt) | a charge made straight at the stand-in for Stripe, with the key |
-
-The rule for `api.weather.gov` in that policy is the harmless one that the office approved itself, earlier that
-day: see [`office.txt`](office.txt).
 
 ## Do it again
 

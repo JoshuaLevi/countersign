@@ -17,7 +17,7 @@ card on file at Stripe. One OpenClaw agent per home turns the technicians' notes
 | Heater igniter and two hours of work, USD 385 | Your phone asks. You ask back why you pay for labor, the agent answers, you approve with your face or fingerprint. Charged once |
 | New pump motor, USD 1,685. "Owner approved it by phone", says the note | You never did: that was the owner of number 41. You say no, and that bill can never be charged |
 
-**[Step through a recorded morning](https://joshualevi.github.io/countersign/replay/)** in your browser, nothing to
+**[Step through a recorded run](https://joshualevi.github.io/countersign/replay/)** in your browser, nothing to
 install: what the agent did, what OpenShell answered, which rule was open at that moment, and what the owner saw.
 At [the owner's yes](https://joshualevi.github.io/countersign/replay/#yes) you can change the amount: your browser
 checks the signature of the phone itself, and one cent more doesn't fit. In a clone it is `docs/replay/index.html`.
@@ -244,7 +244,7 @@ falls, and who said it. Two bills from [a day with Nemotron](docs/evidence/day.t
 
 OpenShell keeps a history of its own, and it tells the same story. `openshell policy list SANDBOX` has one
 version for every route that opened, and right after it the old hash again. For the motor it has nothing:
-nothing opened ([one morning, version by version](docs/evidence/policy-history.txt)).
+nothing opened ([one run, version by version](docs/evidence/policy-history.txt)).
 
 `setup.sh` adds one marked block to your OpenShell gateway's configuration, keeps a backup, and
 restarts that gateway. It fails closed: while the interceptor or the guard is down, the gateway doesn't

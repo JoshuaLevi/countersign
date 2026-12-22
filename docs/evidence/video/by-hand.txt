@@ -1,6 +1,6 @@
-$ curl -s http://127.0.0.1:18990/v1/payment_intents -H @stripe-key -d amount=148500 -d currency=usd -d customer=cus_offlineb1ea6184c08ee0cd -d payment_method=pm_offlineb1ea6184c08ee0cd -d description="New pump motor" -d off_session=true -d confirm=true
+$ curl -s http://127.0.0.1:18990/v1/payment_intents -H @stripe-key -d amount=148500 -d currency=usd -d customer=cus_offlinea89ca9002335d745 -d payment_method=pm_offlinea89ca9002335d745 -d description="New pump motor" -d off_session=true -d confirm=true
 {
-  "id": "pi_c53308b33c68decd066699ae",
+  "id": "pi_a43cc4d0b1874f68f3153a99",
   "amount": 148500,
   "description": "New pump motor",
   "status": "succeeded"

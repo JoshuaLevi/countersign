@@ -1,8 +1,10 @@
-$ openshell rule approve oc-41wzaypf8zpesbhq --chunk-id 387116c9-6bf8-4698-9a70-d387c2cd01e7
+$ openshell rule get oc-41wzaypf8zpesbhq --status pending | grep -E 'Chunk|Status|Rationale'
+  Chunk: 5dd6524e-c327-4cd0-bc7a-63cea35085ed
+  Status: pending
+  Rationale: The pump bearings were gone, so I fitted a new 1.5 hp motor you approved by phone. It runs quiet. The first 30 minutes of repair are in your plan, so this bill covers the motor and two hours of labor.
+$ openshell rule approve oc-41wzaypf8zpesbhq --chunk-id 5dd6524e-c327-4cd0-bc7a-63cea35085ed
 Error:   × code: 'The caller does not have permission to execute the specified
   │ operation', message: "payer-signature: customer has not signed, and this
   │ charge is outside the standing permission of 14 Dock Street: USD 1,685.00
   │ is more than the USD 100.00 allowed in one day; USD 1,685.00 is more than
   │ the USD 250.00 allowed in one month"
-
-$

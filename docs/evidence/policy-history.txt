@@ -2,20 +2,20 @@
 # The list is what the command printed; the times on the right are ours, written out from CREATED.
 #
 # Two charges, two routes: one of USD 64 inside the signed limits, one of USD 385 that the owner signed.
-# Each time the policy goes back to the same hash. The USD 1,685 motor came after version 96. The office
-# tried to approve it, the owner said no, and it left no trace here: for that one the policy never changed.
+# Each time the policy goes back to the same hash. The USD 1,685 motor is not in here: OpenShell blocked it twice,
+# the office tried to approve it, and the owner said no. For that one the policy never changed.
 
 $ openshell policy list oc-41wzaypf8zpesbhq
 VERSION  HASH           STATUS       CREATED
-96       d595b7b2c377   Loaded       1797946041832   14:27:21
-95       af47def4e763   Superseded   1797945973160   14:26:13
-94       d595b7b2c377   Superseded   1797945854672   14:24:14
-93       67614a3ca51c   Superseded   1797945851627   14:24:11
-92       d595b7b2c377   Superseded   1797945616620   14:20:16
+123      985984fc8221   Loaded       1797967898448   20:31:38
+122      5fbc19383e4d   Superseded   1797967863085   20:31:03
+121      985984fc8221   Superseded   1797967680213   20:28:00
+120      70c631b402a4   Superseded   1797967676659   20:27:56
+119      985984fc8221   Superseded   1797967220076   20:20:20
 
-# Version 93 is version 92 with this added, and nothing else:
-  charge_f131aa8d5f41:
-    name: charge_f131aa8d5f41
+# Version 120 is version 119 with this added, and nothing else:
+  charge_8b006df01c8d:
+    name: charge_8b006df01c8d
     endpoints:
       - host: host.openshell.internal
         port: 18990
@@ -24,15 +24,15 @@ VERSION  HASH           STATUS       CREATED
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_f1c9d35a3643f131aa8d5f41/confirm
+              path: /v1/payment_intents/pi_34c7d14ae4008b006df01c8d/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 94 is version 92 again, line for line.
+# Version 121 is version 119 again, line for line.
 
-# Version 95 is version 92 with this added, and nothing else:
-  charge_9e8a93350621:
-    name: charge_9e8a93350621
+# Version 122 is version 119 with this added, and nothing else:
+  charge_26efdb90346a:
+    name: charge_26efdb90346a
     endpoints:
       - host: host.openshell.internal
         port: 18990
@@ -41,8 +41,8 @@ VERSION  HASH           STATUS       CREATED
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_63344ca7c2699e8a93350621/confirm
+              path: /v1/payment_intents/pi_4ab77c1a23d526efdb90346a/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 96 is version 92 again, line for line.
+# Version 123 is version 119 again, line for line.
