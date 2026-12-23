@@ -18,6 +18,7 @@ alone. The attempts and the working days come on top of that.
 | [`outage.txt`](outage.txt) | the owner said yes, and then the guard is switched off: OpenShell lets nothing through, and the yes still counts once when the guard is back |
 | [`prover.txt`](prover.txt) | the agent gets one website more after the owner signed limits: `openshell-prover` names it, and small bills need a yes again |
 | [`spellings.txt`](spellings.txt) | Stripe's address in capitals, with a dot behind it, or with another Host header: what OpenShell lets out, the guard still reads |
+| [`iphone.txt`](iphone.txt) | the same on a real iPhone with a real face, by the clock: three bills, one yes, two times no, and what Stripe says was charged |
 | [`message.txt`](message.txt) | what the owner hears from OpenClaw: a small bill was charged inside the limits, a bill of USD 385 waits, a question has an answer, and somebody charged the card by hand. A stand-in for Telegram took the messages, so nobody was sent anything |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless. And its kind of login doesn't get the Stripe key |

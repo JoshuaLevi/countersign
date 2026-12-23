@@ -428,8 +428,9 @@ bindings         = ["http_request_pre_credentials"]
 - **The companies, their customers and the notes are made up.** The video, the working days, the attempts and the runs
   with the rule at the gateway used Stripe's own test mode. The runs with the rule in the instructions, the mornings and
   the checks on GitHub used the stand-in. In the checks the owner's phone is Chrome with a virtual passkey, and in the
-  video and the pictures it is Safari on an iPhone Simulator (iOS 26.1) with a simulated face. A real phone needs the
-  page on an HTTPS address, as described above.
+  video and the pictures it is Safari on an iPhone Simulator (iOS 26.1) with a simulated face. Once it was my own iPhone
+  with my own face: that is in the video after the numbers, and [this is the log](docs/evidence/iphone.txt). A real phone
+  needs the page on an HTTPS address, as described above.
 
 ## In this repository
 
