@@ -23,7 +23,7 @@ under the request itself, marked as your note.
 The sandbox blocks a request that needs a yes and has none. `request.py` then asks for one route, for
 this one request, and they see it on their phone in words that you can't change.
 
-- `done`: they said yes and it happened, once.
+- `done`: it happened. With `their_yes` they said yes to exactly that, and it is used up now.
 - `waiting`: go on with the rest. They may answer hours later.
 - `queued`: another question is with them, and they get one at a time. Go on, and try this one again at the end.
 - `refused`: leave it. Read `they_say`.

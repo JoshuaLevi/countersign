@@ -29,10 +29,12 @@ from pathlib import Path
 from typing import Any
 
 from countersign import wiring
+from countersign.boundary import PolicyReader
 from countersign.cli_common import gateway_client, key_for_openshell
 from countersign.config import Settings
 from countersign.interceptor.service import INTERCEPTOR_NAME
 from countersign.openclaw_setup import ASKED_FILE_NAME, sandbox_url, workspace_in_use
+from countersign.payer.background import leftover_routes
 from countersign.profiles import credential_env
 from countersign.provision import RESOURCE_VERSION, OpenShell
 from countersign.request_approvals import PendingRequest
@@ -245,10 +247,12 @@ class Chores(Crew):
 
 
 def start_over(chores: Chores) -> None:
-    """The stand-in forgets what was deleted, and the agent what it asked."""
+    """The stand-in forgets what was deleted, the agent what it asked, and the gateway an unused yes."""
     for action in ("stop", "start"):
         chores.script("services.sh", action, "github")
     chores.office.run("rule", "clear", chores.sandbox)
+    for left in leftover_routes(chores.settings, PolicyReader(), (chores.sandbox,), chores.tenant):
+        chores.gateway.remove_rule(chores.sandbox, left.rule_name)
     (workspace_in_use(chores.settings, chores.tenant.name) / ASKED_FILE_NAME).unlink(missing_ok=True)
 
 

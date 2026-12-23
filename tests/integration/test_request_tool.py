@@ -140,12 +140,14 @@ def test_after_the_yes_it_happens_once(lane: Lane) -> None:
     lane.yes()
     done = lane.run("DELETE", OLD, "--why", WHY)
     assert (done["ok"], done["status"], done["http"]) == (True, "done", 204) and "old-prices" not in lane.branches()
+    assert done["their_yes"] == "Delete the branch old-prices of ada/shop"  # or the agent reports that it needed none
     assert lane.sent.count(("DELETE", OLD)) == 1
 
 
 def test_a_yes_that_comes_while_the_agent_waits_is_used_at_once(lane: Lane) -> None:
     lane.meanwhile, lane.loading = lane.yes, 2  # OpenShell needs a moment to open the route
-    assert lane.run("DELETE", OLD, "--why", WHY)["status"] == "done"
+    done = lane.run("DELETE", OLD, "--why", WHY)
+    assert (done["status"], done["their_yes"]) == ("done", "Delete the branch old-prices of ada/shop")
     assert lane.refused == ["policy_denied"]
 
 
