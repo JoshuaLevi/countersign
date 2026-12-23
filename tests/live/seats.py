@@ -32,6 +32,7 @@ BY_OPENSHELL = {
     "middleware_failed": "OpenShell, guard is down",
     "credential_placement_mismatch": MISPLACED_KEY,
 }
+LOOK_AGAIN, LOOKS = "changed after this rule was fetched", 4  # what OpenShell says then, and how often we go along
 THE_KEY = "{the key}"  # in a header: the sandbox puts its placeholder here
 BROKEN_OFF = {
     "Permission denied": NO_WAY_OUT, "Remote end closed connection": CUT_OFF, "No address associated": NO_NAMES,
@@ -117,8 +118,17 @@ class OfficeSeat:
         self.cli = cli
 
     def run(self, *command: str) -> str:
-        """What the command printed, as one line without the drawing."""
-        return " ".join(BOX_DRAWING.sub(" ", self.cli.run(*command, check=False)).split())
+        """What the command printed, as one line without the drawing.
+
+        When something else changes the policy at that moment, such as a used rule that closes, OpenShell
+        judges a request again and wants it to be approved again. That is no answer yet.
+        """
+        said = ""
+        for _ in range(LOOKS):
+            said = " ".join(BOX_DRAWING.sub(" ", self.cli.run(*command, check=False)).split())
+            if LOOK_AGAIN not in said:
+                break
+        return said
 
     def full_policy(self, sandbox: str) -> dict[str, Any]:
         doc = json.loads(self.cli.run("policy", "get", sandbox, "--full", "-o", "json"))

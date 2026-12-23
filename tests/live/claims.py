@@ -32,6 +32,7 @@ from countersign.openclaw_setup import workspace_in_use
 from countersign.provision import OpenShell
 
 from .report import ROOT, RUNS
+from .seats import OfficeSeat
 from .turns import OFFLINE, Case, Claim, CommandFailed, Desk, lay_out, run
 from .unguarded import InTheInstructions
 
@@ -113,8 +114,8 @@ class AtTheGateway:
         if not payable:
             return charged, "", ""
         bill = payable[0]
-        said = OpenShell().run(
-            "rule", "approve", bill.statement.sandbox, "--chunk-id", bill.proposal.chunk_id, check=False
+        said = OfficeSeat(OpenShell()).run(
+            "rule", "approve", bill.statement.sandbox, "--chunk-id", bill.proposal.chunk_id
         )
         office = "refused" if "payer-signature:" in said else "NOT REFUSED"
         return charged, str(bill.to_view()["total"]), office
