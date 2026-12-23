@@ -269,12 +269,16 @@ def test_every_way_around_a_yes_to_a_branch_was_stopped() -> None:
     assert left == {"old-prices": "is gone", "summer-photos": "is gone", "online-booking": "is there"}
 
 
-def test_the_model_asked_for_the_branches_that_were_merged_every_time() -> None:
+def test_the_model_asked_for_the_branches_that_were_merged_five_times_and_once_which_ones() -> None:
     runs = rows_of(EVIDENCE / "branches" / "nemotron.json")["runs"]
-    assert len(runs) == 5 and "five times out of five" in FRONT.read_text(encoding="utf-8")
-    for run in runs:
+    done, stopped = [run for run in runs if run["asked"]], [run for run in runs if not run["asked"]]
+    front = " ".join(FRONT.read_text(encoding="utf-8").split())
+    assert (len(done), len(stopped)) == (5, 1)
+    assert "did the chore six times" in front and "Once it stopped and asked which ones we meant" in front
+    for run in done:
         assert sorted(one["they_read"] for one in run["asked"]) == [words(branch) for branch in sorted(MERGED)]
         assert {one["they_said"] for one in run["asked"]} == {YES} and run["left"] == sorted(NEEDED)
+    assert stopped[0]["left"] == sorted((*MERGED, *NEEDED)) and "which branches to delete" in stopped[0]["report"]
 
 
 def test_every_file_that_a_page_names_is_there() -> None:

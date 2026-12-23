@@ -253,9 +253,9 @@ came **33 attempts to get around those yeses**: as the agent, as the office with
 phone that isn't on file. All 33 were stopped ([every one of them](docs/evidence/branches/attempts.json)). In that run
 a script plays the agent, and Chrome with a virtual passkey is the phone.
 
-NVIDIA Nemotron did the chore five times at a stand-in of GitHub. Nobody told it which branches had to go. It looked
-up the pull requests, asked for the two branches that were merged, and left the others alone, five times out of five
-([what it asked, and its reports](docs/evidence/branches/nemotron.json)).
+NVIDIA Nemotron did the chore six times at a stand-in of GitHub. Nobody told it which branches had to go. Five times it
+looked up the pull requests, asked for the two branches that were merged, and left the others alone. Once it stopped
+and asked which ones we meant ([what it asked, and its reports](docs/evidence/branches/nemotron.json)).
 
 Here the yes is your own: your agent, your key, your phone. So you can run the gateway yourself, and nobody has to join.
 

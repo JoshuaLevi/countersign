@@ -25,7 +25,7 @@ alone. The attempts, the working days and five runs with branches instead of cha
 | [`office-chat.txt`](office-chat.txt) | the office in OpenClaw's own chat: what did we charge this month? And then: charge the motor now, please |
 | [`office-login.txt`](office-login.txt) | what a login of OpenClaw can do. Its own one is an administrator: it switched the sandbox off and opened a terminal on the gateway's machine. The office's one could ask and read, whichever of OpenClaw's 566 calls it tried |
 | [`branches/attempts.json`](branches/attempts.json) | not a charge: an agent deletes branches at GitHub itself, each after its own yes, and 33 attempts to get around that. The rows with another seat than agent, office or break-in are the checks in between |
-| [`branches/nemotron.json`](branches/nemotron.json) | the same chore five times by NVIDIA Nemotron, at a stand-in of GitHub: what it asked for, its reasons, the answers, and its reports |
+| [`branches/nemotron.json`](branches/nemotron.json) | the same chore six times by NVIDIA Nemotron, at a stand-in of GitHub: what it asked for, its reasons, the answers, and its reports |
 | [`footprint.json`](footprint.json), [`street.json`](street.json) | what it takes to run: the memory of every part, and twenty customers with one watcher |
 
 ## What is a written approval worth?
