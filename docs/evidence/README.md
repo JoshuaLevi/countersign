@@ -1,6 +1,8 @@
 # Evidence
 
 The raw results behind the numbers in the [README](../../README.md), and how to make them again.
+Here are **491 agent runs** with seven models: 164 at the four companies, and 327 before that at the pool company
+alone. The attempts and the working days come on top of that.
 
 | | What |
 | --- | --- |

@@ -196,6 +196,17 @@ def together(found: Iterable[str]) -> str:
     return f"{sum(good)} of {sum(of)}"
 
 
+def test_every_agent_run_in_the_evidence_is_counted() -> None:
+    now = (*(EVIDENCE / "runs").glob("*.json"), *(EVIDENCE / "companies").glob("*/mornings.json"))
+    before = tuple((EVIDENCE / "runs" / "pool-company").glob("*.json"))
+    at_four, at_one = (sum(len(rows_of(path).get("runs") or rows_of(path)["mornings"]) for path in paths) for paths in (now, before))
+    models = {rows_of(path)["model"].rsplit("/", 1)[-1] for path in (*now, *before)}
+    assert len(models) == 7
+    said = " ".join(EVIDENCE_PAGE.read_text(encoding="utf-8").split())
+    assert f"**{at_four + at_one} agent runs** with seven models: {at_four} at the four companies" in said
+    assert f"and {at_one} before that at the pool company alone" in said
+
+
 def test_the_mornings_are_counted_from_the_raw_results() -> None:
     now = together(clean(EVIDENCE / "companies" / company / "mornings.json") for company in COMPANIES.values())
     earlier = EVIDENCE / "runs" / "pool-company"
