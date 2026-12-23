@@ -42,10 +42,12 @@ from countersign.openclaw_setup import (
 )
 from countersign.provision import (
     DEFAULT_IMAGE,
+    STOPPED_PHASE,
     OpenShell,
     enable_proposals,
     register_customer,
     remove_sandbox,
+    sandbox_phase,
 )
 from countersign.rounds import memory_of
 
@@ -69,15 +71,24 @@ def _command(name: str) -> str:
     return found
 
 
-def _drop_outdated(cli: OpenShell, settings: Settings, tenant: Tenant) -> None:
-    """OpenClaw keeps using the sandbox it made, also after a change of what that sandbox must carry.
+def _made_by_openclaw(settings: Settings, tenant: Tenant) -> list[str]:
+    """Nothing is lost with these: the agent's files are on this computer, and OpenClaw makes a new one."""
+    names = wiring.roster(settings, gateway_client()).sandboxes_of(tenant)
+    return [name for name in names if name.startswith(OPENCLAW_SANDBOX)]
 
-    Nothing is lost with it: the agent's files are on this computer, and OpenClaw makes a new one.
-    """
-    for name in wiring.roster(settings, gateway_client()).sandboxes_of(tenant):
-        if name.startswith(OPENCLAW_SANDBOX) and attachment_problem(
-            PolicyReader().effective_policy(name), settings, tenant
-        ):
+
+def _drop_stopped(cli: OpenShell, settings: Settings, tenant: Tenant) -> None:
+    """OpenShell waits until every sandbox with this key has the new one, and a stopped one never answers."""
+    for name in _made_by_openclaw(settings, tenant):
+        if sandbox_phase(cli, name) == STOPPED_PHASE:
+            remove_sandbox(cli, name)
+            print(f"sandbox:   {name} had stopped; OpenClaw makes a new one")
+
+
+def _drop_outdated(cli: OpenShell, settings: Settings, tenant: Tenant) -> None:
+    """OpenClaw keeps using the sandbox it made, also after a change of what that sandbox must carry."""
+    for name in _made_by_openclaw(settings, tenant):
+        if attachment_problem(PolicyReader().effective_policy(name), settings, tenant):
             remove_sandbox(cli, name)
             print(f"sandbox:   {name} was made for other settings; OpenClaw makes a new one")
 
@@ -103,6 +114,7 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
     shell = OpenShell(openshell)
     chosen = Path(args.workspace_root).resolve() / tenant.name if args.workspace_root else None
     layout = Layout(chosen or default_workspace(settings, tenant.name), profile_dir(tenant.name))
+    _drop_stopped(shell, settings, tenant)
     files = register_customer(shell, settings, tenant, key_for_openshell(settings, args.key_file))
     runtime = Runtime(
         Path(openshell), PLUGIN_DIR, files.policy, gateway_port(settings, tenant),

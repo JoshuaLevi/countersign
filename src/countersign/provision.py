@@ -25,7 +25,7 @@ from countersign.profiles import credential_env, render_profile
 # Has the python3 that the agent's helper needs; OpenShell matches the resolved path.
 DEFAULT_IMAGE = "docker.io/library/python:3.13-slim-bookworm"
 PROPOSALS_SETTING = "agent_policy_proposals_enabled"
-READY_PHASE, STARTING_PHASE = "Ready", "Provisioning"
+READY_PHASE, STARTING_PHASE, STOPPED_PHASE = "Ready", "Provisioning", "Error"
 READY_TIMEOUT_SECONDS = 180
 SETTLE_TIMEOUT_SECONDS = 60
 READY_POLL_SECONDS = 2.0

@@ -163,6 +163,35 @@ def test_a_sandbox_made_for_other_settings_is_replaced(
     assert "oc-old" in capsys.readouterr().out
 
 
+def test_a_sandbox_that_has_stopped_goes_before_the_key_is_renewed(
+    host: Path, run: Run, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OpenShell waits until every sandbox with this key has the new one, and a stopped one never answers."""
+    policy = {"network_middlewares": attachment_section(make_settings(host / "state"), TENANT_A)}
+    phases = {"oc-up": "Ready", "oc-down": "Error", "by-hand": "Error"}
+    did: list[str] = []
+
+    def answer(_: OpenShell, *args: str, **__: Any) -> str:
+        if args[1] == "delete":
+            did.append(f"delete {args[2]}")
+            del phases[args[2]]
+        elif args[2] not in phases:
+            raise ProvisionError("Some requested entity was not found")
+        return f"  Phase: {phases.get(args[2])}\n"
+
+    def register(*_: object) -> Files:
+        did.append("renew the key")
+        return Files(host / "profile.yaml", host / "policy.yaml")
+
+    monkeypatch.setattr(cli_openclaw.wiring, "roster", lambda *_: SimpleNamespace(sandboxes_of=lambda _: tuple(phases)))
+    monkeypatch.setattr(cli_openclaw, "PolicyReader", lambda: SimpleNamespace(effective_policy=lambda _: policy))
+    monkeypatch.setattr(cli_openclaw, "register_customer", register)
+    monkeypatch.setattr(OpenShell, "run", answer)
+    assert run("openclaw-setup", HOME, *spaces(host)) == 0
+    assert did == ["delete oc-down", "renew the key"]
+    assert "oc-down had stopped" in capsys.readouterr().out
+
+
 def test_the_agent_is_let_ask_in_every_sandbox_of_the_customer(
     run: Run, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
