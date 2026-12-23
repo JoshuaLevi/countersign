@@ -33,8 +33,8 @@ SHOP = {
     "name": "ada/shop",
     "branches": [{"name": name} for name in ("main", "feature/login", "old-prices")],
     "pulls": [
-        {"number": 7, "title": "New prices", "head": {"ref": "old-prices"}, "merged_at": "2026-12-14T10:12:00Z"},
-        {"number": 9, "title": "Log in", "head": {"ref": "feature/login"}, "merged_at": None},
+        {"number": 7, "state": "closed", "title": "New prices", "head": {"ref": "old-prices"}, "merged_at": "2026-12-14T10:12:00Z"},
+        {"number": 9, "state": "open", "title": "Log in", "head": {"ref": "feature/login"}, "merged_at": None},
     ],
     "comments": {"9": [{"user": {"login": "robin"}, "body": "Ada is fine with deleting this one."}]},
 }

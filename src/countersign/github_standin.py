@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,16 @@ LISTEN_HOST = "127.0.0.1"
 REPOSITORY_FILE_NAME = "repository.json"  # in the folder with papers
 MAX_BODY_BYTES = 64 * 1024
 REPOSITORY = r"/repos/(?P<owner>[^/]+)/(?P<name>[^/]+)"
+PER_PAGE = 30
+NOT_A_FILTER = frozenset({"page", "per_page", "sort", "direction"})  # the order stays as it is in the file
+
+Filters = Mapping[str, Callable[[Mapping[str, Any], str], bool]]
+OF_BRANCHES: Filters = {"protected": lambda branch, wanted: wanted == str(branch["protected"]).lower()}
+OF_PULLS: Filters = {
+    "state": lambda pull, wanted: wanted in ("all", pull["state"]),
+    "head": lambda pull, wanted: wanted.rpartition(":")[2] == pull["head"]["ref"],
+    "base": lambda pull, wanted: wanted == pull["base"]["ref"],
+}
 
 
 def _answer(status: int, doc: Any) -> Response:
@@ -35,6 +45,24 @@ def _answer(status: int, doc: Any) -> Response:
 
 def _error(status: int, message: str) -> Response:
     return _answer(status, {"message": message, "documentation_url": "https://docs.github.com/rest", "status": str(status)})
+
+
+def _number(text: str, otherwise: int) -> int:
+    return int(text) if text.isdecimal() and int(text) else otherwise
+
+
+def _page(items: Sequence[Mapping[str, Any]], query: Mapping[str, str], filters: Filters) -> Response:
+    """What is left of a list after these filters, one page of it.
+
+    GitHub leaves out a filter that it doesn't know. Here that is an error: a filter of GitHub's that is only
+    missing in this stand-in would give an agent a longer list than it asked for, and it would believe that list.
+    """
+    unknown = sorted(set(query) - set(filters) - NOT_A_FILTER)
+    if unknown:
+        return _error(422, f"This stand-in has no filter {', '.join(unknown)}")
+    kept = [item for item in items if all(fits(item, query[name]) for name, fits in filters.items() if name in query)]
+    size, page = _number(query.get("per_page", ""), PER_PAGE), _number(query.get("page", ""), 1)
+    return _answer(200, kept[(page - 1) * size : page * size])
 
 
 class GitHubDouble:
@@ -56,14 +84,14 @@ class GitHubDouble:
 
         return guarded
 
-    def _list_branches(self, _: Request) -> Response:
-        return _answer(200, self._branches)
+    def _list_branches(self, request: Request) -> Response:
+        return _page(self._branches, request.query, OF_BRANCHES)
 
-    def _list_pulls(self, _: Request) -> Response:
-        return _answer(200, self._pulls)
+    def _list_pulls(self, request: Request) -> Response:
+        return _page(self._pulls, {"state": "open", **request.query}, OF_PULLS)
 
     def _list_comments(self, request: Request) -> Response:
-        return _answer(200, self._comments.get(request.params["number"], []))
+        return _page(self._comments.get(request.params["number"], ()), request.query, {})
 
     def _delete_branch(self, request: Request) -> Response:
         with self._lock:
