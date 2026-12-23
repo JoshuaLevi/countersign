@@ -23,18 +23,21 @@ def project(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def clean() -> dict[str, str]:
+    """This shell's variables, without the ones that steer our scripts: a developer may have them set."""
+    return {name: value for name, value in os.environ.items() if not name.startswith("COUNTERSIGN_")}
+
+
 def look(project: Path, **env: str) -> str:
-    clean = {name: value for name, value in os.environ.items() if name != "COUNTERSIGN_CONFIG"}
     command = ["bash", str(project / "scripts" / "look.sh")]
-    done = subprocess.run(command, env={**clean, **env}, capture_output=True, text=True, check=True, timeout=30)
+    done = subprocess.run(command, env={**clean(), **env}, capture_output=True, text=True, check=True, timeout=30)
     return done.stdout.strip()
 
 
 def set_up(project: Path, *args: str) -> None:
     """The set-up stops at its first step here, because this copy has no Python environment."""
-    clean = {name: value for name, value in os.environ.items() if name != "COUNTERSIGN_CONFIG"}
     command = ["bash", str(project / "scripts" / "setup.sh"), *args]
-    done = subprocess.run(command, env=clean, capture_output=True, text=True, check=False, timeout=30)
+    done = subprocess.run(command, env=clean(), capture_output=True, text=True, check=False, timeout=30)
     assert done.returncode and "a card on file for every customer" in done.stdout
 
 
@@ -114,9 +117,8 @@ def test_the_first_look_waits_for_a_sandbox_that_is_still_starting(
         stub.write_text(words)
         stub.chmod(0o755)
     path = f"{project / 'fast'}:{os.environ['PATH']}"
-    clean = {name: value for name, value in os.environ.items() if name != "COUNTERSIGN_CONFIG"}
     command = ["bash", str(project / "scripts" / "setup.sh"), "--offline"]
-    done = subprocess.run(command, env={**clean, "PATH": path}, capture_output=True, text=True, check=False, timeout=30)
+    done = subprocess.run(command, env={**clean(), "PATH": path}, capture_output=True, text=True, check=False, timeout=30)
     assert (done.returncode == 0) is works, done.stderr
     assert log.read_text().count("x") == looks
     assert works or "cannot read its payments: no guard" in done.stderr
@@ -141,8 +143,7 @@ def test_at_another_service_there_is_no_card_and_the_key_goes_to_openshell_only(
         stub.write_text(words)
         stub.chmod(0o755)
     command = ["bash", str(project / "scripts" / "setup.sh"), "--key-file", str(key), "--settings", str(settings), "--fresh"]
-    clean = {name: value for name, value in os.environ.items() if name != "COUNTERSIGN_CONFIG"}
-    done = subprocess.run(command, env=clean, capture_output=True, text=True, check=False, timeout=30)
+    done = subprocess.run(command, env=clean(), capture_output=True, text=True, check=False, timeout=30)
     assert done.returncode == 0, done.stderr
     said = log.read_text().splitlines()
     assert said[:2] == ["guard-setup", f"openclaw-setup sam --fresh --key-file {key}"]
