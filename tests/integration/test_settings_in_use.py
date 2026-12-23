@@ -85,6 +85,43 @@ def test_the_agents_of_the_company_before_it_are_stopped_first(project: Path) ->
     assert log.read_text() == f"{pools} stop\n"
 
 
+@pytest.mark.parametrize(
+    ("answers", "looks", "works"),
+    [
+        (["Nothing was billed."], 1, True),
+        (["sandbox is not ready"] * 6 + ["Nothing was billed."], 7, True),  # a restarted gateway starts it again
+        (["no guard", "no guard", "Nothing was billed."], 3, True),
+        (["no guard"] * 9, 3, False),
+    ],
+)
+def test_the_first_look_waits_for_a_sandbox_that_is_still_starting(
+    project: Path, answers: list[str], looks: int, works: bool
+) -> None:
+    said, log, tools = project / "said", project / "looks", project / ".venv" / "bin"
+    said.write_text("".join(f"{answer}\n" for answer in answers))
+    tools.mkdir(parents=True)
+    ok = "#!/bin/sh\nexit 0\n"
+    stubs = {
+        tools / "python": "#!/bin/sh\necho dock-street-14\n",  # the customers, and that these settings are offline
+        tools / "countersign": ok,
+        project / "scripts" / "services.sh": ok,
+        project / "scripts" / "gateway-ctl.sh": ok,
+        project / "scripts" / "agent-turn.sh": f'#!/bin/sh\necho x >>"{log}"\nsed -n "$(grep -c x "{log}")p" "{said}"\n',
+        project / "fast" / "sleep": ok,
+    }
+    (project / "fast").mkdir()
+    for stub, words in stubs.items():
+        stub.write_text(words)
+        stub.chmod(0o755)
+    path = f"{project / 'fast'}:{os.environ['PATH']}"
+    clean = {name: value for name, value in os.environ.items() if name != "COUNTERSIGN_CONFIG"}
+    command = ["bash", str(project / "scripts" / "setup.sh"), "--offline"]
+    done = subprocess.run(command, env={**clean, "PATH": path}, capture_output=True, text=True, check=False, timeout=30)
+    assert (done.returncode == 0) is works, done.stderr
+    assert log.read_text().count("x") == looks
+    assert works or "cannot read its payments: no guard" in done.stderr
+
+
 def test_settings_named_by_hand_come_first(project: Path) -> None:
     set_up(project, "--offline")
     assert look(project, COUNTERSIGN_CONFIG="other.json") == str(project / "other.json")

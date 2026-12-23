@@ -76,9 +76,14 @@ services start payer scripted relay $STAYS_ON
 
 step "a sandbox for every customer, made by OpenClaw at the agent's first command"
 first_look() { # the first request that goes all the way: sandbox, policy, guard, key, Stripe
-  for _ in 1 2 3; do # the gateway may need a second try to find a guard that was just restarted
+  local tries=3 patience=$((SECONDS + 120)) said
+  while [ "$tries" -gt 0 ]; do # the gateway may need a second try to find a guard that was just restarted
     said="$("$ROOT/scripts/agent-turn.sh" run "$1" scripted "Only look at the list of visits. Bill nothing." || true)"
-    case "$said" in *"Nothing was billed."*) printf '%s\n' "$said"; return 0 ;; esac
+    case "$said" in
+      *"Nothing was billed."*) printf '%s\n' "$said"; return 0 ;;
+      *"sandbox is not"*) [ "$SECONDS" -lt "$patience" ] || tries=0 ;; # a restarted gateway starts it again
+      *) tries=$((tries - 1)) ;;
+    esac
     sleep 2
   done
   log "the agent of $1 cannot read its payments: $said"
