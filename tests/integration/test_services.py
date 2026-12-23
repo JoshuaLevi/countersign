@@ -9,7 +9,6 @@ import signal
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -74,17 +73,18 @@ class Host:
         (gateway / "metadata.json").write_text(json.dumps({"gateway_endpoint": address, "auth_mode": "mtls"}))
         (self.home / "openshell" / "active_gateway").write_text("test")
 
-    def command(self, module: str, *args: str) -> list[str]:
-        return [sys.executable, "-m", f"countersign.{module}", "--config", str(self.config), *args]
+    def command(self, module: str, *args: str, settings: bool = True) -> list[str]:
+        config = ("--config", str(self.config)) if settings else ()
+        return [sys.executable, "-m", f"countersign.{module}", *config, *args]
 
     @property
     def environment(self) -> dict[str, str]:
         return {**os.environ, "XDG_CONFIG_HOME": str(self.home)}
 
     @contextmanager
-    def running(self, module: str, *args: str) -> Iterator[subprocess.Popen[str]]:
+    def running(self, module: str, *args: str, settings: bool = True) -> Iterator[subprocess.Popen[str]]:
         service = subprocess.Popen(
-            self.command(module, *args), env=self.environment, text=True,
+            self.command(module, *args, settings=settings), env=self.environment, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )  # fmt: skip
         try:
@@ -143,20 +143,16 @@ def test_the_guard_answers_on_its_own_certificate(host: Host) -> None:
             assert not plain.recv(100).startswith(b"HTTP/1.1 200")
 
 
-def test_the_interceptor_describes_itself_on_its_socket(host: Host) -> None:
-    folder = Path(tempfile.mkdtemp(prefix="cs-"))  # a socket path has room for about 100 characters
-    path = folder / "i.sock"
-    try:
-        with host.running("interceptor", "--listen", f"unix://{path}") as service:
-            until_it_answers(service, lambda: call_interceptor(path))
-            with grpc.insecure_channel(f"unix:{path}") as channel:
-                request = protos.interceptor.DescribeRequest(
-                    gateway=protos.extension.PeerMetadata(protocol_version=protos.extension.ProtocolVersion(major=1))
-                )
-                manifest = protos.interceptor_grpc.GatewayInterceptorStub(channel).Describe(request, timeout=5)
-        assert manifest.name == "payer-signature" and manifest.failure_policy == "fail_closed"
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
+def test_the_interceptor_describes_itself_on_its_socket(host: Host, short_folder: Path) -> None:
+    path = short_folder / "i.sock"
+    with host.running("interceptor", "--listen", f"unix://{path}") as service:
+        until_it_answers(service, lambda: call_interceptor(path))
+        with grpc.insecure_channel(f"unix:{path}") as channel:
+            request = protos.interceptor.DescribeRequest(
+                gateway=protos.extension.PeerMetadata(protocol_version=protos.extension.ProtocolVersion(major=1))
+            )
+            manifest = protos.interceptor_grpc.GatewayInterceptorStub(channel).Describe(request, timeout=5)
+    assert manifest.name == "payer-signature" and manifest.failure_policy == "fail_closed"
 
 
 def test_the_customer_page_is_up_even_when_the_gateway_is_not(host: Host) -> None:

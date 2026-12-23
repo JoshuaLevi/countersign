@@ -89,6 +89,8 @@ def test_told_to_run_a_command_it_runs_exactly_that_one_and_stops(parts: bool) -
         {"role": "tool", "tool_call_id": "c0", "content": "(no output)"},
     ]
     assert decide([*asked, *done], PLANS) == Step(report="I ran it.")
+    printed = {**done[1], "content": '{\n  "ok": true,\n  "status": "waiting"\n}\n\n(Command exited with code 0)'}
+    assert decide([*asked, done[0], printed], {}) == Step(report='I ran it. {"ok": true, "status": "waiting"}')
 
 
 def said(*pairs: tuple[str, dict[str, Any]]) -> str:

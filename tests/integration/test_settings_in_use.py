@@ -122,6 +122,34 @@ def test_the_first_look_waits_for_a_sandbox_that_is_still_starting(
     assert works or "cannot read its payments: no guard" in done.stderr
 
 
+def test_at_another_service_there_is_no_card_and_the_key_goes_to_openshell_only(project: Path) -> None:
+    key, settings, log = project / "github.env", project / "countersign.branches.json", project / "commands"
+    key.write_text("GITHUB_TOKEN=only-for-this-test\n")
+    settings.write_text("{}")
+    tools = project / ".venv" / "bin"
+    tools.mkdir(parents=True)
+    ok = "#!/bin/sh\nexit 0\n"
+    kinds = 'case "$*" in *cards*) echo service ;; *local_url*) ;; *) echo sam ;; esac'
+    stubs = {
+        tools / "python": f"#!/bin/sh\n{kinds}\n",
+        tools / "countersign": f'#!/bin/sh\nshift 2\necho "$*" >>"{log}"\n',
+        project / "scripts" / "services.sh": ok,
+        project / "scripts" / "gateway-ctl.sh": ok,
+        project / "scripts" / "agent-turn.sh": f'#!/bin/sh\necho "$*" >>"{log}"\necho \'I ran it. {{"status": "reached"}}\'\n',
+    }
+    for stub, words in stubs.items():
+        stub.write_text(words)
+        stub.chmod(0o755)
+    command = ["bash", str(project / "scripts" / "setup.sh"), "--key-file", str(key), "--settings", str(settings), "--fresh"]
+    clean = {name: value for name, value in os.environ.items() if name != "COUNTERSIGN_CONFIG"}
+    done = subprocess.run(command, env=clean, capture_output=True, text=True, check=False, timeout=30)
+    assert done.returncode == 0, done.stderr
+    said = log.read_text().splitlines()
+    assert said[:2] == ["guard-setup", f"openclaw-setup sam --fresh --key-file {key}"]
+    assert "run sam scripted run this command: python3 request.py check" in said
+    assert "only-for-this-test" not in "".join([*said, done.stdout, done.stderr])
+
+
 def test_settings_named_by_hand_come_first(project: Path) -> None:
     set_up(project, "--offline")
     assert look(project, COUNTERSIGN_CONFIG="other.json") == str(project / "other.json")

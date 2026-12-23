@@ -4,6 +4,7 @@
 #   services.sh start|stop|status [NAME...]
 #
 #   stripe       offline stand-in for Stripe (only with countersign.offline.json)
+#   github       offline stand-in for GitHub (only with countersign.branches.offline.json)
 #   interceptor  judges every gateway operation that could reach a customer's card
 #   guard        judges every request to Stripe, before OpenShell adds the key
 #   payer        the page where the owner of a card says yes or no
@@ -20,7 +21,7 @@
 set -eu
 . "$(dirname "$0")/common.sh"
 
-ALL="stripe interceptor guard payer scripted relay openclaw"
+ALL="stripe github interceptor guard payer scripted relay openclaw"
 BY_NAME="rounds messages"
 ROUND_SECONDS=300
 MESSAGES_PROFILE=owner-messages # the name that countersign/payer/bell.py sends from
@@ -76,12 +77,19 @@ stop_one() {
 listening() { nc -z -w 1 "$1" "$2"; }
 
 start_stripe() {
+  about_cards || return 0
   if ! offline; then
     log "stripe: using Stripe's own test mode, no stand-in needed"
     return 0
   fi
   launch stripe "$PY" -u -m countersign.stripe.standin --config "$CONFIG"
   until_ready stripe 10 listening 127.0.0.1 "$(setting 's.processor.port')"
+}
+
+start_github() {
+  if about_cards || ! offline; then return 0; fi
+  launch github "$PY" -u -m countersign.github_standin --config "$CONFIG"
+  until_ready github 10 listening 127.0.0.1 "$(setting 's.processor.port')"
 }
 
 start_interceptor() {
@@ -104,7 +112,9 @@ start_payer() {
 }
 
 start_scripted() {
-  launch scripted "$PY" -u -m countersign.scripted_model --port "$SCRIPTED_PORT" --customers "$(setting 's.papers')/customers"
+  set --
+  if about_cards; then set -- --customers "$(setting 's.papers')/customers"; fi
+  launch scripted "$PY" -u -m countersign.scripted_model --port "$SCRIPTED_PORT" "$@"
   until_ready scripted 10 listening 127.0.0.1 "$SCRIPTED_PORT"
 }
 
@@ -177,7 +187,7 @@ case "$action" in
   stop) for name in $(names "$@"); do stop_one "$name"; done ;;
   status) for name in $(names "$@"); do if running "$name"; then echo "$name running"; else echo "$name stopped"; fi; done ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

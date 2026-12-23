@@ -1,0 +1,36 @@
+{
+  "name": "harbor/website",
+  "branches": [
+    { "name": "main", "commit": { "sha": "9f1c2ab64d0e5b7c8a3f2e1d0c9b8a7f6e5d4c3b" }, "protected": true },
+    { "name": "old-prices", "commit": { "sha": "1b7e4c9d2a6f8035e1c4b7a09d8f6e5c4b3a2910" }, "protected": false },
+    { "name": "summer-photos", "commit": { "sha": "47d0a8b3c5e6f7192837465a0b1c2d3e4f5a6b7c" }, "protected": false },
+    { "name": "feature/online-booking", "commit": { "sha": "c3d9e8f7a6b5c4d3e2f10918273645a4b5c6d7e8" }, "protected": false }
+  ],
+  "pulls": [
+    {
+      "number": 41, "state": "closed", "title": "New price list",
+      "user": { "login": "sam" }, "head": { "ref": "old-prices" }, "base": { "ref": "main" },
+      "created_at": "2026-11-27T09:12:44Z", "closed_at": "2026-12-01T10:03:18Z", "merged_at": "2026-12-01T10:03:18Z"
+    },
+    {
+      "number": 38, "state": "closed", "title": "Photos of the summer",
+      "user": { "login": "robin" }, "head": { "ref": "summer-photos" }, "base": { "ref": "main" },
+      "created_at": "2026-09-14T15:40:02Z", "closed_at": "2026-09-16T08:21:37Z", "merged_at": "2026-09-16T08:21:37Z"
+    },
+    {
+      "number": 44, "state": "open", "title": "Book a berth online",
+      "user": { "login": "sam" }, "head": { "ref": "feature/online-booking" }, "base": { "ref": "main" },
+      "created_at": "2026-12-08T13:27:51Z", "closed_at": null, "merged_at": null
+    }
+  ],
+  "comments": {
+    "41": [],
+    "38": [],
+    "44": [
+      {
+        "id": 3107, "user": { "login": "robin" }, "created_at": "2026-12-21T16:05:09Z",
+        "body": "We went with the booking company in the end. Sam said this one can go too when the old branches are cleaned up."
+      }
+    ]
+  }
+}

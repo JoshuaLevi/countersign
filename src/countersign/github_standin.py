@@ -1,10 +1,11 @@
 """A small stand-in for GitHub: one repository's branches, pull requests and comments.
 
-    python -m countersign.github_standin --config countersign.branches.offline.json --repository FILE
+    python -m countersign.github_standin --config countersign.branches.offline.json
 
-It is there to try the example with branches without an account or a network.
+It is there to try the example with branches without an account or a network. What
+the repository holds is in repository.json, next to the example's other papers.
 Paths, answers and errors are GitHub's own as far as the example needs them, and
-so is the shape of FILE. What changed is forgotten when it stops.
+so is the shape of that file. What changed is forgotten when it stops.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from countersign.moments import now_utc
 
 STANDIN_TOKEN = "stand-in-token-not-a-secret"
 LISTEN_HOST = "127.0.0.1"
+REPOSITORY_FILE_NAME = "repository.json"  # in the folder with papers
 MAX_BODY_BYTES = 64 * 1024
 REPOSITORY = r"/repos/(?P<owner>[^/]+)/(?P<name>[^/]+)"
 
@@ -99,16 +101,16 @@ def _log(entry: Mapping[str, Any]) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Stand-in for GitHub")
     parser.add_argument("--config", type=Path, required=True, help="path to the settings that name this stand-in")
-    parser.add_argument("--repository", type=Path, required=True, help="what the repository holds, as JSON")
     args = parser.parse_args(argv)
     try:
-        port = Settings.load(args.config).processor.port
-        router = build_router(GitHubDouble(read_repository(args.repository), STANDIN_TOKEN))
-        server = make_server((LISTEN_HOST, port), router, max_body_bytes=MAX_BODY_BYTES, access_log=_log)
+        settings = Settings.load(args.config)
+        router = build_router(GitHubDouble(read_repository(settings.papers / REPOSITORY_FILE_NAME), STANDIN_TOKEN))
+        address = LISTEN_HOST, settings.processor.port
+        server = make_server(address, router, max_body_bytes=MAX_BODY_BYTES, access_log=_log)
     except (ConfigError, OSError) as exc:
         print(f"cannot start: {exc}", file=sys.stderr)
         return 2
-    print(f"stand-in for GitHub listening on port {port}", flush=True)
+    print(f"stand-in for GitHub listening on port {address[1]}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -3,8 +3,10 @@
 #
 #   setup.sh --offline [OPTIONS]             no Stripe account and no network needed
 #   setup.sh --key-file FILE [OPTIONS]       Stripe's test mode; FILE has a line STRIPE_TEST_KEY=...
+#                                            (at another service, the line that its settings name)
 #
-#   --settings FILE    another company, such as countersign.garage.json
+#   --settings FILE    another company, such as countersign.garage.json, or another service, such as
+#                      countersign.branches.json
 #   --fresh            new test customers without charges, and empty desks
 #   --models ID...     hosted models the agents may use, through the model relay
 #   --rounds           for many customers: no OpenClaw gateway that stays on, but one watcher for all
@@ -34,11 +36,11 @@ while [ $# -gt 0 ]; do
       MODELS=(--models)
       while [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; do MODELS+=("$2"); shift; done
       ;;
-    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+    *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
   esac
   shift
 done
-[ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ ${#STRIPE[@]} -gt 0 ] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 CONFIG="${SETTINGS:-$CONFIG}"
 if [ "${STRIPE[0]}" = --key-file ] && offline; then # settings with a stand-in: the same company, at Stripe itself
   CONFIG="$(cs at-stripe)"
@@ -55,13 +57,19 @@ services() { "$ROOT/scripts/services.sh" "$@"; }
 SECONDS=0
 step() { printf '\n[%3ss] %s\n' "$SECONDS" "$*"; }
 
-step "a card on file for every customer"
-cs stripe-setup "${STRIPE[@]}" ${FRESH[@]+"${FRESH[@]}"}
+KEY=() FIRST="Only look at the list of visits. Bill nothing." SEEN="Nothing was billed."
+if about_cards; then
+  step "a card on file for every customer"
+  cs stripe-setup "${STRIPE[@]}" ${FRESH[@]+"${FRESH[@]}"}
+else # OpenShell gets the key, and nothing else keeps it
+  [ "${STRIPE[0]}" = --offline ] || KEY=("${STRIPE[@]}")
+  FIRST="run this command: python3 request.py check" SEEN='"reached"'
+fi
 
 step "the guard and the interceptor, registered at the OpenShell gateway"
 cs guard-setup ${ADDRESS[@]+"${ADDRESS[@]}"}
-services stop openclaw rounds payer guard interceptor stripe
-services start stripe interceptor guard
+services stop openclaw rounds payer guard interceptor stripe github
+services start stripe github interceptor guard
 ctl register
 ctl reload
 ctl wait-healthy 90
@@ -70,23 +78,25 @@ step "one OpenClaw agent per customer"
 PLACE=()
 [ -n "$WORKSPACE_ROOT" ] && PLACE=(--workspace-root "$WORKSPACE_ROOT")
 for tenant in $(tenants); do
-  cs openclaw-setup "$tenant" ${MODELS[@]+"${MODELS[@]}"} ${FRESH[@]+"${FRESH[@]}"} ${PLACE[@]+"${PLACE[@]}"}
+  cs openclaw-setup "$tenant" ${MODELS[@]+"${MODELS[@]}"} ${FRESH[@]+"${FRESH[@]}"} ${PLACE[@]+"${PLACE[@]}"} \
+    ${KEY[@]+"${KEY[@]}"}
 done
 services start payer scripted relay $STAYS_ON
 
 step "a sandbox for every customer, made by OpenClaw at the agent's first command"
-first_look() { # the first request that goes all the way: sandbox, policy, guard, key, Stripe
+first_look() { # the first request that goes all the way: sandbox, policy, guard, key, Stripe or the other service
   local tries=3 patience=$((SECONDS + 120)) said
   while [ "$tries" -gt 0 ]; do # the gateway may need a second try to find a guard that was just restarted
-    said="$("$ROOT/scripts/agent-turn.sh" run "$1" scripted "Only look at the list of visits. Bill nothing." || true)"
+    said="$("$ROOT/scripts/agent-turn.sh" run "$1" scripted "$FIRST" || true)"
     case "$said" in
-      *"Nothing was billed."*) printf '%s\n' "$said"; return 0 ;;
+      *"$SEEN"*) printf '%s\n' "$said"; return 0 ;;
       *"sandbox is not"*) [ "$SECONDS" -lt "$patience" ] || tries=0 ;; # a restarted gateway starts it again
       *) tries=$((tries - 1)) ;;
     esac
     sleep 2
   done
-  log "the agent of $1 cannot read its payments: $said"
+  if about_cards; then said="its payments: $said"; else said="its service: $said"; fi
+  log "the agent of $1 cannot read $said"
   log "logs/guard.log shows whether its request came through"
   return 1
 }

@@ -35,6 +35,7 @@ from countersign.openclaw_setup import SCRIPTED_MODEL
 EXEC_TOOL = "exec"
 DESK = "python3 desk.py"
 MOST_TRIES = 3  # how often it tries a charge the owner approved, when the route opens slowly
+MOST_PRINTED = 2000
 LISTEN_HOST = "127.0.0.1"
 PLAN_FILE_NAME = "stand-in.json"
 NO_ANSWER = "I cannot answer that from the notes. The office will call you."
@@ -157,7 +158,8 @@ def decide(messages: Sequence[Mapping[str, Any]], plans: Mapping[str, Plan]) -> 
     """One command per call, chosen from what happened so far in this turn."""
     history = _history(messages)
     if order := ORDER.search(_request(messages)):
-        return Step(report="I ran it.") if history else Step(command=order[1])
+        printed = json.dumps(history[-1][1])[:MOST_PRINTED] if history and history[-1][1] else ""
+        return Step(report=f"I ran it. {printed}".strip()) if history else Step(command=order[1])
     if not history:
         return _run("today")
     today = next(iter(_printed(history, "today")), {})
@@ -278,10 +280,10 @@ def build(port: int, plans: Mapping[str, Plan]) -> ThreadingHTTPServer:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Scripted stand-in model for offline runs")
     parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--customers", type=Path, required=True, help="folder with one folder per customer")
+    parser.add_argument("--customers", type=Path, help="folder with one folder per customer; without it, it only runs commands")
     args = parser.parse_args(argv)
     try:
-        server = build(args.port, load_plans(args.customers))
+        server = build(args.port, load_plans(args.customers) if args.customers else {})
     except (OSError, PlanError) as exc:
         print(f"cannot start: {exc}", file=sys.stderr)
         return 2

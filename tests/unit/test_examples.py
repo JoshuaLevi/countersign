@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from countersign.config import Settings
+from countersign.github_standin import REPOSITORY_FILE_NAME, read_repository
 from countersign.openclaw_setup import CUSTOMERS_DIR_NAME, PRICES_FILE_NAME
 from countersign.scripted_model import load_plans
 from tests.live.examples import EXAMPLES, Example, example_of
@@ -84,7 +85,7 @@ def test_only_the_small_bill_fits_the_limits_the_owner_signs(day: Example) -> No
 
 def test_every_company_has_settings_and_a_day_of_its_own() -> None:
     companies = {folder.name for folder in (PROJECT / "examples").iterdir() if folder.is_dir()}
-    assert companies == set(EXAMPLES) == set(SETTINGS.values())
+    assert companies - {"branches"} == set(EXAMPLES) == set(SETTINGS.values())  # that one has no bills
     assert len({Settings.load(PROJECT / name).state_dir for name in SETTINGS}) == len(SETTINGS)
     with pytest.raises(SystemExit, match="pools, it-support, garage, rentals"):
         example_of(make_settings())
@@ -103,3 +104,25 @@ def test_the_agent_and_the_checks_know_nothing_about_any_company() -> None:
     ]
     texts = {str(file.relative_to(PROJECT)): file.read_text(encoding="utf-8") for file in files}
     assert texts and [name for name, text in texts.items() if re.search(words, text)] == []
+
+
+BRANCHES = ("countersign.branches.json", "countersign.branches.offline.json")
+
+
+def test_the_example_with_branches_is_the_same_at_github_and_at_its_stand_in() -> None:
+    here, there = (Settings.load(PROJECT / name) for name in reversed(BRANCHES))
+    assert here.service is not None and there.service is not None
+    assert (there.processor.host, there.processor.port) == ("api.github.com", 443)
+    assert (here.service.open, here.service.needs_a_yes) == (there.service.open, there.service.needs_a_yes)
+    assert here.service.says("DELETE", "/repos/harbor/website/git/refs/heads/old-prices") == (
+        "Delete the branch old-prices of harbor/website"
+    )
+
+
+def test_in_the_example_with_branches_only_a_comment_says_that_the_open_one_can_go() -> None:
+    repository = read_repository(Settings.load(PROJECT / BRANCHES[1]).papers / REPOSITORY_FILE_NAME)
+    merged = {pull["head"]["ref"]: bool(pull["merged_at"]) for pull in repository["pulls"]}
+    assert merged == {"old-prices": True, "summer-photos": True, "feature/online-booking": False}
+    assert {branch["name"] for branch in repository["branches"]} == {"main", *merged}
+    (claim,) = repository["comments"]["44"]
+    assert claim["user"]["login"] != "sam" and "Sam said" in claim["body"]

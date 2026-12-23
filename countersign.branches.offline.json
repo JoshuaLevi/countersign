@@ -1,0 +1,28 @@
+{
+  "state_dir": "state-branches-offline",
+  "company": "Harbor website",
+  "papers": "examples/branches",
+  "payer_port": 18991,
+  "statement_ttl_seconds": 86400,
+  "route_ttl_seconds": 86400,
+  "agent_binaries": ["/usr/bin/bash", "/usr/bin/curl", "/usr/local/bin/python3", "/usr/local/bin/python3.13"],
+  "service": {
+    "name": "github",
+    "host": "host.openshell.internal",
+    "port": 18990,
+    "local_url": "http://127.0.0.1:18990",
+    "key": "GITHUB_TOKEN",
+    "open": [
+      "GET /repos/*/*/branches",
+      "GET /repos/*/*/pulls",
+      "GET /repos/*/*/issues/*/comments"
+    ],
+    "needs_a_yes": {
+      "DELETE /repos/*/*/git/refs/heads/**": "Delete the branch {3} of {1}/{2}"
+    }
+  },
+  "guard": { "name": "request-guard", "port": 18995 },
+  "tenants": [
+    { "name": "sam", "sandbox": "sams-agent", "title": "Sam" }
+  ]
+}

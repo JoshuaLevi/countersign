@@ -28,6 +28,7 @@ print(eval(sys.argv[2]))' "$CONFIG" "$1")
 
 tenants() { setting '" ".join(t.name for t in s.tenants)'; }
 offline() { [ -n "$(setting 's.processor.local_url')" ]; }
+about_cards() { [ "$(setting '"service" if s.service else "cards"')" != service ]; } # or about another service
 
 # The two local model endpoints OpenClaw is configured with (see openclaw-setup).
 SCRIPTED_PORT="${COUNTERSIGN_SCRIPTED_PORT:-18998}"
