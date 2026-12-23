@@ -18,7 +18,7 @@ set -eu
 $(cs gateway-block where)
 PLACE
 BACKUP="$GATEWAY_TOML.bak-countersign"
-LOADED="$RUN_DIR/gateway-loaded"
+LOADED="$GATEWAY_TOML.loaded-countersign" # next to it: other checkouts here use the same gateway
 mkdir -p "$RUN_DIR" "$LOG_DIR"
 
 is_registered() { cs gateway-block check <"$GATEWAY_TOML"; }

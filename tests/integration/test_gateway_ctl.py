@@ -49,8 +49,8 @@ def home(tmp_path: Path) -> Path:
     return tmp_path / "home"
 
 
-def control(home: Path, action: str) -> str:
-    command = [str(home.parent / "scripts" / "gateway-ctl.sh"), action]
+def control(home: Path, action: str, checkout: Path | None = None) -> str:
+    command = [str((checkout or home.parent) / "scripts" / "gateway-ctl.sh"), action]
     env = {**os.environ, "HOME": str(home)}
     return subprocess.run(command, env=env, capture_output=True, text=True, check=True, timeout=30).stderr
 
@@ -79,6 +79,19 @@ def test_a_new_authority_for_the_guard_is_a_reason_to_restart(reload: Reload, au
     """OpenShell reads it only when it starts. With the old one it refuses every request to Stripe."""
     reload()
     authority.write_text("second authority\n")
+    assert [reload(), reload()] == ["restarted", "left alone"]
+
+
+def test_a_second_checkout_on_this_computer_loads_other_settings(home: Path, reload: Reload, tmp_path: Path) -> None:
+    """There is one gateway. The first checkout took the settings of the second for its own, and set-up stopped."""
+    second, config = tmp_path / "second", home / "openshell" / "gateway.toml"
+    for part in ("scripts", ".venv"):
+        shutil.copytree(tmp_path / part, second / part)
+    first = config.read_text()
+    reload()
+    config.write_text(first + "# settings of the second checkout\n")
+    assert "restarting" in control(home, "reload", second)
+    config.write_text(first)
     assert [reload(), reload()] == ["restarted", "left alone"]
 
 
