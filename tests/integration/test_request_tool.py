@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import subprocess
 import sys
 import urllib.parse
@@ -33,11 +34,13 @@ TOKEN, PLACEHOLDER = "github_pat_only_for_this_test", "openshell:resolve:env:GIT
 REPOSITORY = {
     "name": "ada/shop",
     "branches": [{"name": n, "commit": {"sha": "c0ffee"}, "protected": n == "main"} for n in ("main", "old-prices", "feature/login")],
-    "pulls": [{"number": 7, "title": "New prices", "head": {"ref": "old-prices"}, "merged_at": "2026-12-01T10:00:00Z", "body": "x" * 30000}],
+    "pulls": [{"number": 7, "state": "closed", "title": "New prices", "head": {"ref": "old-prices"},
+               "merged_at": "2026-12-01T10:00:00Z", "body": "x" * 30000}],
     "comments": {},
 }  # fmt: skip
 OLD, LOGIN = "/repos/ada/shop/git/refs/heads/old-prices", "/repos/ada/shop/git/refs/heads/feature/login"
 WHY = "It was merged on 1 December."
+SAID_YES = "Me said yes to this on their phone: Delete the branch old-prices of ada/shop. That yes is used up now."
 
 
 class Lane(LittleOpenShell, Desk):
@@ -113,6 +116,7 @@ def test_the_helper_says_what_is_open_and_what_needs_a_yes(lane: Lane) -> None:
 
 
 def test_what_is_open_is_done_at_once_and_only_the_wanted_fields_come_back(lane: Lane) -> None:
+    assert "message" not in lane.run("GET", "/repos/ada/shop/branches")
     assert lane.branches() == ["main", "old-prices", "feature/login"]
     pulls = lane.run("GET", "/repos/ada/shop/pulls?state=all", "--fields", "number,head.ref,merged_at,nothing.here")
     assert pulls["answer"] == [
@@ -122,7 +126,7 @@ def test_what_is_open_is_done_at_once_and_only_the_wanted_fields_come_back(lane:
 
 
 def test_an_answer_that_is_too_long_to_read_asks_for_fields(lane: Lane) -> None:
-    said = lane.run("GET", "/repos/ada/shop/pulls")
+    said = lane.run("GET", "/repos/ada/shop/pulls?state=all")
     assert said["error"] == "too_long" and "--fields" in said["next"]
 
 
@@ -140,15 +144,22 @@ def test_after_the_yes_it_happens_once(lane: Lane) -> None:
     lane.yes()
     done = lane.run("DELETE", OLD, "--why", WHY)
     assert (done["ok"], done["status"], done["http"]) == (True, "done", 204) and "old-prices" not in lane.branches()
-    assert done["their_yes"] == "Delete the branch old-prices of ada/shop"  # or the agent reports that it needed none
+    assert done["message"] == SAID_YES  # without it an agent reports that it needed no yes, or that it gave one itself
     assert lane.sent.count(("DELETE", OLD)) == 1
 
 
 def test_a_yes_that_comes_while_the_agent_waits_is_used_at_once(lane: Lane) -> None:
     lane.meanwhile, lane.loading = lane.yes, 2  # OpenShell needs a moment to open the route
     done = lane.run("DELETE", OLD, "--why", WHY)
-    assert (done["status"], done["their_yes"]) == ("done", "Delete the branch old-prices of ada/shop")
+    assert (done["status"], done["message"]) == ("done", SAID_YES)
     assert lane.refused == ["policy_denied"]
+
+
+def test_a_long_answer_after_a_yes_is_left_out_and_not_asked_for_again() -> None:
+    helper = runpy.run_path(str(TEMPLATE / "request.py"))
+    service = {"whose": "Me", "needs_a_yes": {"DELETE /repos/*/*/git/refs/heads/**": "Delete the branch {3} of {1}/{2}"}}
+    done = helper["done_with_yes"](service, helper["Request"]("DELETE", OLD, "", None), 200, {"text": "x" * 30_000})
+    assert (done["ok"], done["answer"], done["message"]) == (True, None, SAID_YES)  # it happened, so it is no error
 
 
 def test_a_no_comes_with_its_reason_and_is_not_asked_again(lane: Lane) -> None:

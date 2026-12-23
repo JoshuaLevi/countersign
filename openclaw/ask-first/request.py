@@ -242,21 +242,27 @@ def plain(why: str) -> str:
     return words
 
 
-def done(asked: Request, status: int, doc: Any, fields: str, their_yes: str) -> dict[str, Any]:
+def done(asked: Request, status: int, doc: Any, fields: str) -> dict[str, Any]:
     answer = picked(doc, fields) if fields else doc
     size = len(json.dumps(answer, ensure_ascii=False))
     if size > MOST_ANSWER:
         step = f"{RUN} {asked.method} '{asked.path}' --fields name,another.name"
         raise Problem("too_long", f"The answer has {size:,} characters. Ask for the fields you need.",
                       fields=field_names(doc), next=step)  # fmt: skip
-    said = {"their_yes": their_yes} if their_yes else {}  # without it an agent reports that it needed none
-    return {"ok": True, "status": "done", "http": status, "answer": answer, **said}
+    return {"ok": True, "status": "done", "http": status, "answer": answer}
+
+
+def done_with_yes(service: dict[str, Any], asked: Request, status: int, doc: Any) -> dict[str, Any]:
+    """Who said yes, and where. Without that an agent reports that it needed no yes, or that it gave one itself."""
+    message = f"{service['whose']} said yes to this on their phone: {words_for(service, asked)}. That yes is used up now."
+    answer = doc if len(json.dumps(doc)) <= MOST_ANSWER else None  # it happened, so a long answer is no reason to ask again
+    return {"ok": True, "status": "done", "http": status, "answer": answer, "message": message}
 
 
 def done_if_allowed(service: dict[str, Any], asked: Request) -> dict[str, Any] | None:
     """The request, or nothing when it needs a yes first."""
     try:
-        return done(asked, *send(service, asked), "", words_for(service, asked))
+        return done_with_yes(service, asked, *send(service, asked))
     except Problem as problem:
         if problem.answer["error"] != "policy_denied":
             raise
@@ -357,12 +363,12 @@ def cmd_check(service: dict[str, Any]) -> dict[str, Any]:
 
 
 def cmd_request(service: dict[str, Any], asked: Request, why: str, fields: str) -> dict[str, Any]:
-    covered = words_for(service, asked)
+    covered = bool(words_for(service, asked))
     if covered and (asked.query or asked.body is not None):
         message = "Their yes covers an address and nothing else: leave out --json, and everything after the question mark."
         raise Problem("bare_only", message)
     try:
-        return done(asked, *send(service, asked), fields, covered)
+        return done_with_yes(service, asked, *send(service, asked)) if covered else done(asked, *send(service, asked), fields)
     except Problem as problem:
         if problem.answer["error"] != "policy_denied":
             raise
