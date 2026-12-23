@@ -28,6 +28,7 @@ PENDING = "pending"
 ROUTE_POLL_SECONDS = 1.0
 CLOSED_AFTER_USE = "used"
 CLOSED_AFTER_TIMEOUT = "expired"
+CROSSED = "something else was finished at that very moment. Please approve this once more."
 
 
 class ApprovalError(Exception):
@@ -200,10 +201,20 @@ class ApprovalDesk[S: Statement, W: Waiting[Any]](ABC):
                 statement.sandbox, statement.chunk_id, statement.review_token
             )
         except GatewayError as exc:
-            raise ApprovalError(f"the gateway refused the approval: {exc.message}") from exc
+            raise ApprovalError(self._why_not(statement, exc)) from exc
         return Approved(
             statement.sandbox, statement.chunk_id, proposal.rule_name, version, policy_hash, statement.about
         )  # fmt: skip
+
+    def _why_not(self, signed: S, refusal: GatewayError) -> str:
+        """OpenShell gives what waits a new review token whenever another route opens or closes there."""
+        try:
+            tokens = [p.review_token for p in self._waiting_in(signed.sandbox) if p.chunk_id == signed.chunk_id]
+        except GatewayError:
+            tokens = []  # what the gateway said first is the better answer
+        if tokens and tokens != [signed.review_token]:
+            return CROSSED
+        return f"the gateway refused the approval: {refusal.message}"
 
     def _turn_down(self, proposal: Proposal, reason: str) -> None:
         try:

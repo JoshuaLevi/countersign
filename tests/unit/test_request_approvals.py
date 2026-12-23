@@ -162,6 +162,16 @@ def test_an_unused_route_closes_when_its_time_is_up(desk: Desk) -> None:
     assert 120 <= sum(desk.waits) <= 125
 
 
+def test_a_yes_that_crosses_another_route_is_asked_once_more(desk: Desk) -> None:
+    desk.propose()
+    signed = desk.phone.sign(desk.waiting().statement.to_bytes())
+    desk.gateway.rules_changed("a newer token")
+    with pytest.raises(ApprovalError, match="Please approve this once more"):
+        desk.service.submit(ME, signed)
+    desk.yes()
+    assert desk.gateway.approved == [(ME.sandbox, CHUNK, "a newer token")]
+
+
 def test_a_gateway_in_trouble_is_said_out_loud(desk: Desk) -> None:
     desk.propose()
     approved = desk.yes()

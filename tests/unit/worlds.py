@@ -182,9 +182,15 @@ class FakeGateway:
         decision = self._judge(sandbox, chunk_id, review_token)
         if not decision.allowed:
             raise GatewayError("PERMISSION_DENIED", f"payer-signature: {decision.reason}")
+        if any(p.chunk_id == chunk_id and p.review_token != review_token for p in self.items):
+            raise GatewayError("FAILED_PRECONDITION", "review token does not match the fetched proposal")
         self._decided(chunk_id, "approved")
         self.approved.append((sandbox, chunk_id, review_token))
         return 7, "hash7"
+
+    def rules_changed(self, token: str) -> None:
+        """OpenShell gives what waits a new review token whenever a route opens or closes in that sandbox."""
+        self.items = [replace(p, review_token=token) if p.status == "pending" else p for p in self.items]
 
     def reject(self, sandbox: str, chunk_id: str, reason: str) -> None:
         self._up()

@@ -141,6 +141,18 @@ def test_a_charge_that_changed_after_signing_is_refused_by_the_gateway(desk: Des
     assert desk.gateway.approved == []
 
 
+def test_a_yes_that_crosses_another_route_is_asked_once_more(desk: Desk) -> None:
+    """While the owner shows a face, the route of an earlier bill closes. OpenShell then wants a fresh yes."""
+    desk.propose(make_charge())
+    signed = desk.phone_a.sign(desk.waiting().statement.to_bytes())
+    desk.gateway.rules_changed("a newer token")
+    with pytest.raises(ApprovalError, match="Please approve this once more") as caught:
+        desk.service.submit(TENANT_A, signed)
+    assert "token" not in str(caught.value) and desk.gateway.approved == []
+    desk.yes()
+    assert desk.gateway.approved == [(TENANT_A.sandbox, CHUNK, "a newer token")]
+
+
 def test_only_an_enrolled_device_of_this_customer_can_sign(desk: Desk) -> None:
     desk.propose(make_charge())
     for phone in (SoftwareSigner.generate(), desk.phone_b):

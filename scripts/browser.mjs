@@ -17,7 +17,7 @@
 //   takes=SECONDS          the owner takes this long to show a face when a passkey is made
 //   wait-charge[=SECONDS]  wait until a charge is waiting for a yes
 //   wait-request[=SECONDS] the same at another service; prints what the page says it will do
-//   approve                press "Approve ..." on the first charge; it must be accepted
+//   approve                press "Approve ..." on the first charge, and again when the page asks for that; it must be accepted
 //   approve-fails          press it; it must NOT go through
 //   refuse=REASON          say no to the first charge
 //   ask=TEXT               ask the agent something about the first charge
@@ -78,7 +78,10 @@ async function pressAndRead(cdp, selector, what) {
 }
 
 async function expectGood(cdp, selector, what) {
-  const verdict = await pressAndRead(cdp, selector, what);
+  return goodText(await pressAndRead(cdp, selector, what));
+}
+
+function goodText(verdict) {
   if (!verdict.good) throw new Error(`the page refused: ${verdict.text}`);
   return verdict.text;
 }
@@ -90,6 +93,16 @@ async function expectBad(cdp, selector, what) {
   // Chrome also reports the server's "no" as an error in the page. Here that is the right answer.
   cdp.problems = cdp.problems.filter((problem, index) => index < before || !/status of 403\b/.test(problem));
   return `refused as expected: ${verdict.text}`;
+}
+
+// A yes that crosses another route has to be given again. Somebody who reads that on their phone does so.
+async function approve(cdp) {
+  const [button, what] = ["#waiting .slip .button--sign", "approving the charge"];
+  const before = cdp.problems.length;
+  const first = await pressAndRead(cdp, button, what);
+  if (first.good || !first.text.endsWith("once more.")) return goodText(first);
+  cdp.problems = cdp.problems.filter((problem, index) => index < before || !/status of 409\b/.test(problem));
+  return expectGood(cdp, button, what);
 }
 
 async function setUp(cdp, means, label, digits, verdict = expectGood) {
@@ -188,7 +201,7 @@ async function perform(cdp, action, context) {
       await waitFor(cdp, present("#waiting .slip__ask"), "a request", Number(value) || CHARGE_WAIT_SECONDS);
       return evaluate(cdp, `document.querySelector("#waiting .slip__ask").textContent`);
     case "approve":
-      return expectGood(cdp, "#waiting .slip .button--sign", "approving the charge");
+      return approve(cdp);
     case "approve-fails":
       return expectBad(cdp, "#waiting .slip .button--sign", "approving the charge");
     case "refuse":
