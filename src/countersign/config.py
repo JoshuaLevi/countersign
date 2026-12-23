@@ -5,6 +5,9 @@ provider, one set of enrolled devices, one agent. Which sandbox belongs to
 which customer is not configured here: a sandbox belongs to the customer whose
 credential provider is attached to it. Nothing in this file is secret, and
 Stripe's own ids for a customer and a card are kept apart (see ``cards``).
+
+The settings can name another ``service`` instead of Stripe (see ``service``).
+Then a tenant is whoever has to live with what the agent does there.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from countersign.passkeys import site_of
+from countersign.service import Service, ServiceError
 from countersign.signing_base import SignatureError
 
 # These names end up in OpenShell provider and profile names.
@@ -31,6 +35,7 @@ DEFAULT_COMPANY_NAME = "The company"
 DEFAULT_PAPERS = Path("papers")
 MAX_COMPANY_NAME = 60
 HTTPS_PORT = 443
+STRIPE_NAME, STRIPE_HOST = "Stripe", "api.stripe.com"
 
 
 class ConfigError(ValueError):
@@ -80,16 +85,17 @@ class Tenant:
     title: str
     tell: Contact | None = None  # who hears it when a bill waits; nobody unless the settings say so
     chat: str = ""  # where the company's sign-in shows the agent's chat to the office
+    service: str = ""  # the name of the service, when it isn't Stripe
 
     @property
     def profile(self) -> str:
         """Id of the OpenShell provider profile for this customer."""
-        return f"card-on-file-{self.name}"
+        return f"signed-{self.service}-{self.name}" if self.service else f"card-on-file-{self.name}"
 
     @property
     def provider(self) -> str:
         """Name of the OpenShell provider that holds the key used for this customer."""
-        return f"stripe-{self.name}"
+        return f"{self.service or 'stripe'}-{self.name}"
 
 
 @dataclass(frozen=True)
@@ -105,6 +111,12 @@ class Settings:
     papers: Path = DEFAULT_PAPERS  # the company's price list, and per customer the agreement and the notes
     payer_port: int = DEFAULT_PAYER_PORT
     payer_origins: tuple[str, ...] = ()
+    service: Service | None = None  # what the agent works at, when it isn't Stripe
+
+    @property
+    def place(self) -> str:
+        """What the key opens, as a person would call it."""
+        return self.service.host if self.service else STRIPE_NAME
 
     @property
     def passkey_origins(self) -> tuple[str, ...]:
@@ -121,9 +133,10 @@ class Settings:
     def from_dict(doc: Any, base_dir: Path) -> Settings:
         if not isinstance(doc, dict):
             raise ConfigError("settings must be a JSON object")
+        service = _service(doc)
         return Settings(
-            tenants=_tenants(doc.get("tenants")),
-            processor=_processor(doc.get("processor")),
+            tenants=_tenants(doc.get("tenants"), service.name if service else ""),
+            processor=Processor(service.host, service.port) if service else _processor(doc.get("processor")),
             agent_binaries=_binaries(doc.get("agent_binaries")),
             state_dir=_folder(doc.get("state_dir", "state"), "state_dir", base_dir),
             guard=_guard(doc.get("guard", {})),
@@ -133,6 +146,7 @@ class Settings:
             papers=_folder(doc.get("papers", str(DEFAULT_PAPERS)), "papers", base_dir),
             payer_port=_port(doc.get("payer_port", DEFAULT_PAYER_PORT), "payer_port"),
             payer_origins=_origins(doc.get("payer_origins", [])),
+            service=service,
         )
 
     @staticmethod
@@ -200,6 +214,23 @@ def _processor(doc: Any) -> Processor:
     return Processor(host, _port(doc.get("port"), "processor.port"), local_url.rstrip("/"))
 
 
+def _service(doc: dict[str, Any]) -> Service | None:
+    if "service" not in doc:
+        return None
+    if "processor" in doc:
+        raise ConfigError("settings name either a processor or a service, not both")
+    try:
+        service = Service.from_dict(doc["service"])
+    except ServiceError as exc:
+        raise ConfigError(str(exc)) from exc
+    if not isinstance(service.host, str) or not HOST_PATTERN.fullmatch(service.host):
+        raise ConfigError("service.host must be an exact host name in lower case")
+    if service.host == STRIPE_HOST:
+        raise ConfigError("name Stripe as the processor: a charge needs more checks than its address")
+    _port(service.port, "service.port")
+    return service
+
+
 def _guard(doc: Any) -> Guard:
     if not isinstance(doc, dict):
         raise ConfigError("guard must be an object")
@@ -231,7 +262,7 @@ def _chat(value: Any) -> str:
     return str(value)
 
 
-def _tenant(doc: Any) -> Tenant:
+def _tenant(doc: Any, service: str) -> Tenant:
     if not isinstance(doc, dict):
         raise ConfigError("each tenant must be an object")
     for name in ("name", "sandbox"):
@@ -241,13 +272,15 @@ def _tenant(doc: Any) -> Tenant:
     title = doc.get("title", doc["name"])
     if not isinstance(title, str) or not title.strip():
         raise ConfigError("tenant.title must be a non-empty string")
-    return Tenant(doc["name"], doc["sandbox"], title.strip(), _contact(doc.get("tell")), _chat(doc.get("chat")))
+    return Tenant(
+        doc["name"], doc["sandbox"], title.strip(), _contact(doc.get("tell")), _chat(doc.get("chat")), service
+    )  # fmt: skip
 
 
-def _tenants(raw: Any) -> tuple[Tenant, ...]:
+def _tenants(raw: Any, service: str) -> tuple[Tenant, ...]:
     if not isinstance(raw, list) or not raw:
         raise ConfigError("settings need at least one tenant")
-    tenants = tuple(_tenant(item) for item in raw)
+    tenants = tuple(_tenant(item, service) for item in raw)
     for attribute in ("name", "sandbox"):
         values = [getattr(t, attribute) for t in tenants]
         if len(set(values)) != len(values):

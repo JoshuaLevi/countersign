@@ -136,3 +136,43 @@ def test_passkeys_work_on_localhost_unless_other_addresses_are_listed(tmp_path: 
 def test_repository_settings_file_is_valid() -> None:
     settings = Settings.load(Path(__file__).resolve().parents[2] / "countersign.json")
     assert [tenant.sandbox for tenant in settings.tenants] == ["home-a", "home-b"]
+
+
+GITHUB_AGENT: dict[str, Any] = {
+    "company": "My own agent",
+    "agent_binaries": ["/usr/bin/curl"],
+    "tenants": [{"name": "me", "sandbox": "my-agent", "title": "Me"}],
+    "service": {
+        "name": "github", "host": "api.github.com", "port": 443, "key": "GITHUB_TOKEN",
+        "open": ["GET /repos/*/*/branches"],
+        "needs_a_yes": {"DELETE /repos/*/*/git/refs/heads/**": "Delete the branch {3} of {1}/{2}"},
+    },
+}  # fmt: skip
+
+
+def test_another_service_in_the_place_of_stripe(tmp_path: Path) -> None:
+    settings = Settings.from_dict(GITHUB_AGENT, tmp_path)
+    me = settings.tenants[0]
+    assert settings.service is not None and settings.service.name == "github"
+    assert (settings.processor.host, settings.processor.port) == ("api.github.com", 443)
+    assert (me.provider, me.profile) == ("github-me", "signed-github-me")
+    assert settings.tenant_for_profile("signed-github-me") == me
+    assert settings.place == "api.github.com"
+    assert Settings.from_dict(VALID, tmp_path).service is None
+    assert Settings.from_dict(VALID, tmp_path).place == "Stripe"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"processor": VALID["processor"]},
+        {"service": None},
+        {"service": {**GITHUB_AGENT["service"], "host": "*.github.com"}},
+        {"service": {**GITHUB_AGENT["service"], "host": "api.stripe.com"}},
+        {"service": {**GITHUB_AGENT["service"], "port": 0}},
+        {"service": {**GITHUB_AGENT["service"], "key": ""}},
+    ],
+)
+def test_a_service_that_cannot_be_guarded(tmp_path: Path, change: dict[str, Any]) -> None:
+    with pytest.raises(ConfigError):
+        Settings.from_dict({**GITHUB_AGENT, **change}, tmp_path)
