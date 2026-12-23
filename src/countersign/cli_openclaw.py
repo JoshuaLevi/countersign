@@ -122,10 +122,10 @@ def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
 
 def cmd_let_ask(settings: Settings, args: argparse.Namespace) -> int:
     """For the sandboxes OpenClaw made by itself. Asking is not getting: the interceptor still decides."""
-    tenant = tenant_named(settings, args.tenant)
+    tenant, what = tenant_named(settings, args.tenant), "a yes" if settings.service else "a charge"
     for name in wiring.roster(settings, gateway_client()).sandboxes_of(tenant):
         enable_proposals(OpenShell(), name)
-        print(f"{tenant.title}: the agent in sandbox {name} may ask for a charge")
+        print(f"{tenant.title}: the agent in sandbox {name} may ask for {what}")
     return 0
 
 
