@@ -1,4 +1,4 @@
-// How this device signs. Loaded before page.js and shares its helpers.
+// How this device signs. Loaded first; uses the helpers in shared.js.
 //
 // There are two kinds of signing device:
 //  - a passkey: kept by the device itself (secure chip or screen lock). It only
@@ -19,7 +19,7 @@ const PASSKEY_KEY_FORMAT = { name: "ECDSA", namedCurve: "P-256" };
 function passkeyProblem(error) {
   const plain = {
     NotAllowedError: "your device did not confirm it was you",
-    InvalidStateError: "this device already has a passkey for this card",
+    InvalidStateError: "this device already has a passkey for this page",
     SecurityError: "passkeys do not work at this address",
   }[error && error.name];
   return plain ? new Error(plain) : error;
@@ -76,7 +76,7 @@ async function passkeySignature(credentialIds, statementBytes) {
 }
 
 // What this device can sign with for this customer, or null.
-//   browserKey: the record page.js keeps in this browser (or null)
+//   browserKey: the record shared.js keeps in this browser (or null)
 //   enrolled:   the devices on file for this customer, from /state
 function signingMeans(browserKey, enrolled) {
   if (browserKey && browserKey.privateKey && enrolled.some((item) => item.key_id === browserKey.keyId)) {
@@ -92,7 +92,7 @@ function signingMeans(browserKey, enrolled) {
 // The body of a sign request for one statement (base64url of its exact bytes).
 async function signatureFor(encoded, browserKey, enrolled) {
   const means = signingMeans(browserKey, enrolled);
-  if (!means) throw new Error("this device is not set up to approve charges on this card");
+  if (!means) throw new Error("this device is not set up to approve anything here");
   const bytes = bytesFromBase64Url(encoded);
   if (means.kind === "browser key") {
     const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, browserKey.privateKey, bytes);
@@ -100,7 +100,7 @@ async function signatureFor(encoded, browserKey, enrolled) {
   }
   const signed = await passkeySignature(means.passkeys.map((item) => item.credential_id), bytes);
   const used = means.passkeys.find((item) => item.credential_id === signed.credentialId);
-  if (!used) throw new Error("that passkey is not set up for this card");
+  if (!used) throw new Error("that passkey is not set up for this page");
   return {
     key_id: used.key_id,
     statement: encoded,

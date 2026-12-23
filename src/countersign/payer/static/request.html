@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#dfeaec">
+  <title>Countersign</title>
+  <link rel="stylesheet" href="/static/page.css">
+</head>
+<body>
+  <main class="sheet" id="sheet">
+    <header class="door">
+      <span class="plate" id="plate" aria-hidden="true" hidden></span>
+      <div class="door__words">
+        <p id="company">&nbsp;</p>
+        <h1 id="customer">&nbsp;</h1>
+        <p id="card">&nbsp;</p>
+      </div>
+    </header>
+
+    <p class="notice" id="notice" role="status" hidden></p>
+
+    <section id="waiting" aria-label="Requests waiting for your yes"></section>
+
+    <section id="blocked" aria-label="Requests that were blocked"></section>
+
+    <section class="device" id="device" aria-live="polite"></section>
+
+    <footer class="colophon" id="colophon">
+      <p>The gateway that holds the key checks every yes. The AI agent can't give one, and neither can whoever approves its other requests.</p>
+    </footer>
+  </main>
+  <script src="/static/passkey.js"></script>
+  <script src="/static/shared.js"></script>
+  <script src="/static/request.js"></script>
+</body>
+</html>

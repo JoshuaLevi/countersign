@@ -25,8 +25,8 @@ NOTE = "Ada wrote that this branch can go."
 
 
 class Desk(ServiceWorld):
-    def __init__(self, state: Path) -> None:
-        super().__init__(state)
+    def __init__(self, state: Path, **overrides: Any) -> None:
+        super().__init__(state, **overrides)
         self.ledger_path = state / "ledger-payer.jsonl"
         self.waits: list[float] = []
         self.let_through = ""  # when the guard last let this request out, as its log says

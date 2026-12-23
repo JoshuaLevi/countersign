@@ -1,5 +1,5 @@
 // "On your card": what was really charged, and who said yes to it.
-// Loaded before page.js and shares its helpers.
+// Loaded between shared.js and page.js, and uses the helpers of both.
 //
 // The list comes from the card's own record at Stripe, so a charge that someone
 // made outside the agent, by hand, shows up here too: in red, without a yes.

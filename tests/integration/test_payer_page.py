@@ -33,25 +33,27 @@ def test_page_and_assets_are_served_with_a_strict_content_policy(page: Page) -> 
     assert headers["Referrer-Policy"] == "no-referrer"
     assert "onclick" not in html and "style=" not in html
     # Helpers first: each script only uses what an earlier one defined.
-    order = [html.index(f'src="/static/{name}"') for name in ("passkey.js", "mandate.js", "history.js", "page.js")]
+    scripts = ("passkey.js", "shared.js", "mandate.js", "history.js", "page.js")
+    order = [html.index(f'src="/static/{name}"') for name in scripts]
     assert order == sorted(order)
-    for name in ("page.js", "page.css", "passkey.js", "mandate.js", "history.js"):
+    for name in ("page.css", *scripts):
         assert page.call(f"/static/{name}")[0] == 200
     assert page.call("/static/../app.py")[0] == 404
 
 
 def test_only_a_yes_is_green(page: Page) -> None:
     """A no, a question or a withdrawn permission must not look like an approval."""
-    script = "\n".join(page.call(f"/static/{name}")[1] for name in ("page.js", "mandate.js"))
+    script = "\n".join(page.call(f"/static/{name}")[1] for name in ("shared.js", "page.js", "mandate.js"))
     green = re.findall(r'notify\((.+), "good"\)', script)
-    assert [words.strip('`"').split()[0] for words in green] == ["Approvals", "Approved.", "Approved."]
+    assert [words.strip('`"').split()[0] for words in green] == ["page.words.ready()", "Approved.", "Approved."]
+    assert "ready: () => `Approvals are on." in script
     assert set(re.findall(r'notify\((.+), "sent"\)', script)) == {"kind.done", "done"}
     assert ".notice--sent" in page.call("/static/page.css")[1]
 
 
 def test_what_a_phone_needs_and_a_desktop_does_not_show(page: Page) -> None:
     """Both found on an iPhone; "ask" in scripts/browser.mjs checks the first one on the screen itself."""
-    styles, script = (page.call(f"/static/{name}")[1] for name in ("page.css", "page.js"))
+    styles, script = (page.call(f"/static/{name}")[1] for name in ("page.css", "shared.js"))
     # The answer to a button stays in sight for somebody who scrolled down to it.
     assert "position: sticky" in styles.partition("#notice {")[2].partition("}")[0]
     # Safari opens a set-up link in the tab that already has the page, and then loads nothing.

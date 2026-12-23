@@ -26,6 +26,23 @@ from tests.unit.test_mandate_office import Office
 from .serving import serving
 
 
+def call(url: str, body: Any = None, origin: str = "") -> tuple[int, Any, Any]:
+    """One request as the page's own script makes it: status, answer, headers."""
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(url, data=data, method="POST" if data else "GET")
+    if data:
+        request.add_header("Content-Type", "application/json")
+    if origin:
+        request.add_header("Origin", origin)
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            raw, status, headers = response.read(), response.status, response.headers
+    except urllib.error.HTTPError as exc:
+        raw, status, headers = exc.read(), exc.code, exc.headers
+    is_json = headers.get("Content-Type", "").startswith("application/json")
+    return status, (json.loads(raw) if is_json else raw.decode()), headers
+
+
 class Page(Office):
     base = ""
 
@@ -57,20 +74,8 @@ class Page(Office):
     def call(
         self, path: str, body: Any = None, token: str = "", origin: str = ""
     ) -> tuple[int, Any, Any]:
-        url = self.base + (path if path.startswith("/static") else f"/c/{token or self.token}{path}")
-        data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(url, data=data, method="POST" if data else "GET")
-        if data:
-            request.add_header("Content-Type", "application/json")
-        if origin:
-            request.add_header("Origin", origin)
-        try:
-            with urllib.request.urlopen(request, timeout=5) as response:
-                raw, status, headers = response.read(), response.status, response.headers
-        except urllib.error.HTTPError as exc:
-            raw, status, headers = exc.read(), exc.code, exc.headers
-        is_json = headers.get("Content-Type", "").startswith("application/json")
-        return status, (json.loads(raw) if is_json else raw.decode()), headers
+        where = path if path.startswith("/static") else f"/c/{token or self.token}{path}"
+        return call(self.base + where, body, origin)
 
     def state_doc(self) -> dict[str, Any]:
         status, doc, _ = self.call("/state")

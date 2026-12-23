@@ -117,6 +117,18 @@ class ApprovalDesk[S: Statement, W: Waiting[Any]](ABC):
         """Sort a proposal: something one person can sign, something nobody can sign, or not our business."""
 
     @abstractmethod
+    def submit(self, tenant: Tenant, envelope: Envelope) -> Approved:
+        """File a signature and ask the gateway to approve the proposal it covers."""
+
+    @abstractmethod
+    def reject(self, tenant: Tenant, chunk_id: str, reason: str) -> None:
+        """Turn a request down. The agent gets the reason."""
+
+    @abstractmethod
+    def close_route(self, tenant: Tenant, approved: Approved) -> str:
+        """Remove the route after its one use, or when its time is up. Returns which of the two."""
+
+    @abstractmethod
     def _read(self, data: bytes) -> S:
         """The statement in these signed bytes; raises ``StatementError``."""
 

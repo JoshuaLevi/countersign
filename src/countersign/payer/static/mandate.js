@@ -1,5 +1,5 @@
-// Standing permission section of the customer page. Loaded before page.js and
-// shares its helpers.
+// Standing permission section of the customer page. Loaded between shared.js and
+// page.js, and uses the helpers of both.
 //
 // The same two rules apply here:
 //  1. What is shown is what is signed: the limits are rendered from the exact

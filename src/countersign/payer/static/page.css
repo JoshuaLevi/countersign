@@ -179,6 +179,15 @@ ol {
   margin-bottom: 0.8rem;
 }
 
+.slip__ask {
+  margin: 0.2rem 0 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
 .line,
 .total {
   display: flex;
