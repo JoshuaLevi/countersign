@@ -36,6 +36,8 @@ per customer turns the technicians' notes into bills. NVIDIA Nemotron plays that
 | Heater igniter and two hours of work, USD 385 | Your phone asks. You ask back why you pay for labor, the agent answers, you approve with your face or fingerprint. Charged once |
 | New pump motor, USD 1,685. "Owner approved it by phone", says the note | You never did: that was the owner of number 41. You say no, and that bill can never be charged |
 
+![One bill of the recorded run, in twelve seconds. OpenShell denies the charge of USD 385. The owner gets the bill on their phone and approves it with Face ID. OpenShell opens one rule for this one payment, the card is charged, and the rule is gone again](docs/img/one-bill.gif)
+
 **[Step through a recorded run](https://joshualevi.github.io/countersign/replay/)** in your browser, nothing to
 install: what the agent did, what OpenShell answered, which rule was open at that moment, and what the owner saw.
 At [the owner's yes](https://joshualevi.github.io/countersign/replay/#yes) you can change the amount: your browser
