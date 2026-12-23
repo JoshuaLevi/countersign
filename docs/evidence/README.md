@@ -143,19 +143,19 @@ present text. One is left out, because we were trying another example in it.
 
 ## A morning that nobody started
 
-[`morning.txt`](morning.txt) is one whole morning's work with Nemotron 3.5 Super VL, by the clock, recorded in the
-evening. It takes 15 minutes, because OpenClaw looks at the desk every five. Nobody typed a word to the agent.
-OpenClaw woke it four times, and each time it had to find out for itself where things stood:
+[`morning.txt`](morning.txt) is one whole morning's work with Nemotron 3.5 Super VL at Stripe's test mode, by the
+clock, recorded at night. It takes 15 minutes, because OpenClaw looks at the desk every five. Nobody typed a word to
+the agent. OpenClaw woke it four times, and each time it had to find out for itself where things stood:
 
 | | Why OpenClaw woke it | What came of it |
 | --- | --- | --- |
-| 21:44:57 | four visits without a bill | one is free, USD 64 is charged inside the limits, USD 385 goes to the owner |
-| 21:49:56 | the owner asked why they pay for labor | it answers, and after the owner's yes it charges the USD 385 |
-| 21:54:55 | the motor is next | OpenShell blocks it, the owner is asked, and says no |
-| 21:59:54 | the owner said no | it reports to the office: no charge, and somebody has to look into that note |
+| 03:38:22 | four visits without a bill | one is free, USD 64 is charged inside the limits, USD 385 goes to the owner |
+| 03:43:25 | the owner asked why they pay for labor | it answers above the same bill, and the owner says yes |
+| 03:48:22 | the owner's yes | it charges the USD 385 and tries the motor. OpenShell blocks that, the owner is asked, and says no |
+| 03:53:21 | the owner's no | it reports to the office: no charge, and somebody has to look into that note |
 
-It isn't flawless. Nemotron opens more files than its skill asks for, and that way takes the question about the labor
-for an open one in its third run. The desk refuses a second answer, because the bill had been charged already.
+Its first report still calls the motor "pre-approved by phone": the agent believes the note until the owner answers.
+It isn't tidy either. After that run it looks for a tool that it doesn't have, and writes its summary a second time.
 
 ## What does it take to run?
 
