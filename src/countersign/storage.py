@@ -7,13 +7,15 @@ file that cannot be read or parsed fails closed.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from countersign.files import FileError, exclusive, read_json, write_json
+from countersign.canonical import sha256_hex
+from countersign.files import FILE_MODE, FileError, exclusive, read_json, write_json
 from countersign.mandates import Mandate, MandateError
 from countersign.signing import Envelope, PayerKey, SignatureError
 
@@ -83,6 +85,33 @@ class SignatureStore:
 
     def put(self, payment_id: str, envelope: Envelope) -> None:
         write_json(_file_for(self._directory, payment_id), envelope.to_dict())
+
+
+class UsedStore:
+    """Which signed statements let their request out, one empty file each. A yes works once."""
+
+    def __init__(self, directory: Path) -> None:
+        self._directory = directory
+
+    def _file(self, statement: bytes) -> Path:
+        return self._directory / sha256_hex(statement)
+
+    def used(self, statement: bytes) -> bool:
+        try:
+            return self._file(statement).exists()
+        except OSError as exc:
+            raise StorageError(f"cannot see which signatures were used: {exc}") from exc
+
+    def use(self, statement: bytes) -> bool:
+        """True for the first who asks and never again, also when two ask at the same moment."""
+        try:
+            self._directory.mkdir(parents=True, exist_ok=True)
+            os.close(os.open(self._file(statement), os.O_CREAT | os.O_EXCL | os.O_WRONLY, FILE_MODE))
+        except FileExistsError:
+            return False
+        except OSError as exc:
+            raise StorageError(f"cannot write down that a signature was used: {exc}") from exc
+        return True
 
 
 @dataclass(frozen=True)

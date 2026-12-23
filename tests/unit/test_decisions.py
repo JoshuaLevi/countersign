@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from countersign.decisions import decide_approve_all
+from countersign.decisions import decide_approval, decide_approve_all
 from countersign.passkeys import SoftwarePasskey, binding_for_origin
 from countersign.signing import Envelope, payer_key_from_jwk
 
@@ -269,11 +269,11 @@ def test_approving_everything_needs_every_charge_signed(world: World) -> None:
     world.propose(second, chunk_id="c2")
     world.sign(first, chunk_id="c1")
     approvals = [("c1", TOKEN), ("c2", TOKEN)]
-    decision = decide_approve_all(world.authority, TENANT_A.sandbox, approvals)
+    decision = decide_approve_all(world.authority, TENANT_A.sandbox, approvals, decide_approval)
     assert not decision.allowed and "c2" in decision.reason and "c1:" not in decision.reason
     world.sign(second, chunk_id="c2")
-    assert decide_approve_all(world.authority, TENANT_A.sandbox, approvals).allowed
+    assert decide_approve_all(world.authority, TENANT_A.sandbox, approvals, decide_approval).allowed
 
 
 def test_approving_everything_without_a_list_is_refused(world: World) -> None:
-    assert decide_approve_all(world.authority, TENANT_A.sandbox, []).code == "no_chunk_list"
+    assert decide_approve_all(world.authority, TENANT_A.sandbox, [], decide_approval).code == "no_chunk_list"

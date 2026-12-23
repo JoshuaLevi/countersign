@@ -8,6 +8,7 @@ route. The route names the payment, so the three cannot be mixed and matched.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -20,8 +21,7 @@ from countersign.routes import RouteGrant, confirm_path
 
 STATEMENT_TYPE = "countersign.charge-authorization"
 STATEMENT_VERSION = 1
-_TEXT_FIELDS = ("tenant", "sandbox", "chunk_id", "review_token", "issued_at", "expires_at")
-_FIELDS = ("type", "version", *_TEXT_FIELDS, "route", "charge")
+TEXT_FIELDS = ("tenant", "sandbox", "chunk_id", "review_token", "issued_at", "expires_at")
 _ROUTE_FIELDS = ("host", "port", "method", "path")
 
 
@@ -43,17 +43,18 @@ class ChargeStatement:
     def __post_init__(self) -> None:
         if self.route.path != confirm_path(self.charge.payment_id):
             raise StatementError("the route does not match the charge shown in the statement")
-        try:
-            parse_time(self.issued_at)
-            parse_time(self.expires_at)
-        except MomentError as exc:
-            raise StatementError(str(exc)) from exc
+        check_times(self.issued_at, self.expires_at)
+
+    @property
+    def about(self) -> str:
+        """What the signature is filed under."""
+        return self.charge.payment_id
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "type": STATEMENT_TYPE,
             "version": STATEMENT_VERSION,
-            **{name: getattr(self, name) for name in _TEXT_FIELDS},
+            **{name: getattr(self, name) for name in TEXT_FIELDS},
             "route": self.route.to_dict(),
             "charge": self.charge.to_dict(),
         }
@@ -67,14 +68,42 @@ class ChargeStatement:
 
     @staticmethod
     def from_bytes(data: bytes) -> ChargeStatement:
+        doc = checked_document(data, STATEMENT_TYPE, STATEMENT_VERSION, TEXT_FIELDS, ("route", "charge"))
         try:
-            doc = parse_canonical(data)
-        except NonCanonicalError as exc:
-            raise StatementError(str(exc)) from exc
-        return _statement_from_dict(doc)
+            charge = Charge.from_dict(doc["charge"])
+        except ChargeError as exc:
+            raise StatementError(f"charge: {exc}") from exc
+        texts = {name: doc[name] for name in TEXT_FIELDS}
+        return ChargeStatement(route=route_from_dict(doc["route"]), charge=charge, **texts)
 
 
-def _route_from_dict(doc: Any) -> RouteGrant:
+def check_times(*texts: str) -> None:
+    try:
+        for text in texts:
+            parse_time(text)
+    except MomentError as exc:
+        raise StatementError(str(exc)) from exc
+
+
+def checked_document(
+    data: bytes, kind: str, version: int, texts: Sequence[str], parts: Sequence[str]
+) -> dict[str, Any]:
+    """A signed document with exactly these fields, in the one spelling that counts."""
+    try:
+        doc = parse_canonical(data)
+    except NonCanonicalError as exc:
+        raise StatementError(str(exc)) from exc
+    fields = ("type", "version", *texts, *parts)
+    if not isinstance(doc, dict) or set(doc) != set(fields):
+        raise StatementError(f"statement must have exactly the fields {fields}")
+    if doc["type"] != kind or doc["version"] != version:
+        raise StatementError("unsupported statement type or version")
+    if not all(isinstance(doc[name], str) and doc[name] for name in texts):
+        raise StatementError("statement text fields must be non-empty strings")
+    return doc
+
+
+def route_from_dict(doc: Any) -> RouteGrant:
     if not isinstance(doc, dict) or set(doc) != set(_ROUTE_FIELDS):
         raise StatementError(f"route must have exactly {_ROUTE_FIELDS}")
     port = doc["port"]
@@ -83,21 +112,6 @@ def _route_from_dict(doc: Any) -> RouteGrant:
     if not all(isinstance(doc[name], str) for name in ("host", "method", "path")):
         raise StatementError("route host, method and path must be strings")
     return RouteGrant(doc["host"], port, doc["method"], doc["path"])
-
-
-def _statement_from_dict(doc: Any) -> ChargeStatement:
-    if not isinstance(doc, dict) or set(doc) != set(_FIELDS):
-        raise StatementError(f"statement must have exactly the fields {_FIELDS}")
-    if doc["type"] != STATEMENT_TYPE or doc["version"] != STATEMENT_VERSION:
-        raise StatementError("unsupported statement type or version")
-    if not all(isinstance(doc[name], str) and doc[name] for name in _TEXT_FIELDS):
-        raise StatementError("statement text fields must be non-empty strings")
-    try:
-        charge = Charge.from_dict(doc["charge"])
-    except ChargeError as exc:
-        raise StatementError(f"charge: {exc}") from exc
-    texts = {name: doc[name] for name in _TEXT_FIELDS}
-    return ChargeStatement(route=_route_from_dict(doc["route"]), charge=charge, **texts)
 
 
 def build_statement(

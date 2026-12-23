@@ -15,7 +15,7 @@ from countersign.charges import Charge
 from countersign.config import Settings, Tenant
 from countersign.decisions import Authority, decide_approval
 from countersign.drafts import Drafts
-from countersign.evidence import Evidence
+from countersign.evidence import charge_evidence
 from countersign.gateway import GatewayError, Proposal
 from countersign.mandate_decisions import MandateGate
 from countersign.mandates import Mandate, new_mandate
@@ -233,7 +233,7 @@ class World:
         cards = CardStore(state)
         cards.save((CARD_A, CARD_B))
         self.drafts = Drafts(self.payments, cards)
-        self.evidence = Evidence(self.keys, self.signatures, self.clock)
+        self.evidence = charge_evidence(self.keys, self.signatures, self.clock)
         self.standing = Standing(self.keys, self.store, self.book, self.refusals, self.clock)
         self.gate = MandateGate(self.settings, self.standing, self.policies, self.prover)
         self.phone_a, self.phone_b = SoftwareSigner.generate(), SoftwareSigner.generate()

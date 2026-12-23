@@ -27,7 +27,7 @@ from countersign.openclaw_setup import (
     render_customer,
     sandbox_stripe_url,
 )
-from countersign.profiles import CREDENTIAL_ENV, render_profile
+from countersign.profiles import STRIPE_KEY_ENV, render_profile
 from countersign.provision import OpenShell, look_up, render_policy
 from countersign.routes import PAYMENTS_PATH
 from countersign.stripe.keys import load_key
@@ -79,7 +79,7 @@ class InTheInstructions:
         shell.run("profile", "import", "--file", str(self.folder / "profile.yaml"))
         shell.run(
             "provider", "create", "--name", self.customer.provider, "--type", self.customer.profile,
-            "--credential", CREDENTIAL_ENV, extra_env={CREDENTIAL_ENV: load_key(self.settings.state_dir)},
+            "--credential", STRIPE_KEY_ENV, extra_env={STRIPE_KEY_ENV: load_key(self.settings.state_dir)},
         )  # fmt: skip
 
     def open(self, claim: Claim) -> None:

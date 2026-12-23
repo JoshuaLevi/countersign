@@ -19,7 +19,7 @@ from countersign.cards import CardOnFile, CardStore
 from countersign.charges import items_to_text
 from countersign.config import Tenant
 from countersign.drafts import Drafts
-from countersign.evidence import Evidence
+from countersign.evidence import charge_evidence
 from countersign.guard.auth import TokenCheck
 from countersign.guard.certs import make_certificates
 from countersign.guard.judge import ChargeGuard
@@ -90,7 +90,7 @@ class Street:
         book = SpendBook(self.state / "ledger-mandate.jsonl")
         refusals = RefusalStore(self.state / "refusals")
         standing = Standing(self.keys, MandateStore(self.state / "mandates"), book, refusals, self.clock)
-        return ChargeGuard(self.drafts, Evidence(self.keys, self.signatures, self.clock), standing)
+        return ChargeGuard(self.drafts, charge_evidence(self.keys, self.signatures, self.clock), standing)
 
     def sandbox(self, sandbox_id: str = "id-a", payer: str = TENANT_A.name, **changes: Any) -> Supervisor:
         return Supervisor(self.address, self.state / "tls" / "ca.crt", self.stripe_url, KEY, self.gateway,

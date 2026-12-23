@@ -22,7 +22,7 @@ from countersign.preflight import (
     report,
     sandbox_checks,
 )
-from countersign.profiles import CREDENTIAL_ENV, render_profile
+from countersign.profiles import STRIPE_KEY_ENV, render_profile
 from countersign.provision import OpenShell, ProvisionError
 from countersign.registration import GuardEndpoint, render_block
 from countersign.scope import ScopeError
@@ -173,8 +173,8 @@ class Vault:
 )
 def test_a_certificate_that_can_read_the_key_is_noticed(answer: bool | Exception, problem: str) -> None:
     vault = Vault(answer)
-    check = key_check(vault, TENANT_A)
-    assert vault.asked == [(TENANT_A.provider, CREDENTIAL_ENV)]
+    check = key_check(vault, make_settings(), TENANT_A)
+    assert vault.asked == [(TENANT_A.provider, STRIPE_KEY_ENV)]
     assert check.ok is (not problem) and problem in check.problem
 
 

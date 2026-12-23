@@ -35,7 +35,8 @@ def attachment_problem(policy: Any, settings: Settings, tenant: Tenant) -> str:
     found = section(policy, SECTION) if isinstance(policy, Mapping) else []
     if found == [attachment_section(settings, tenant)]:
         return ""
+    what = "key" if settings.service else "card"
     return (
-        f"a sandbox that can use the card of {tenant.title} must have {settings.guard.name} "
+        f"a sandbox that can use the {what} of {tenant.title} must have {settings.guard.name} "
         f"attached, for {settings.processor.host} and this customer, with nothing added or left out"
     )

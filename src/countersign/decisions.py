@@ -12,17 +12,18 @@ sandboxes are judged in ``policy_decisions``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from countersign.config import Settings, Tenant
 from countersign.drafts import Drafts
-from countersign.evidence import NOT_SIGNED, UNSIGNED, ChargeRequest, Evidence
+from countersign.evidence import NOT_SIGNED, UNSIGNED, Evidence, RouteRequest
 from countersign.mandate_decisions import MandateGate
 from countersign.reach import rule_reaches
-from countersign.routes import NotSignable, charge_route
+from countersign.routes import NotSignable, RouteGrant, charge_route
 from countersign.scope import CustomerScope, ScopeError
+from countersign.statements import ChargeStatement
 from countersign.verdicts import Decision, Refused, allow, answers, deny
 
 
@@ -33,14 +34,20 @@ class ChunkSource(Protocol):
 
 
 @dataclass(frozen=True)
-class Authority:
-    """Everything a decision may consult."""
+class Grounds:
+    """What every decision may consult, whatever the key opens."""
 
     settings: Settings
-    evidence: Evidence
-    drafts: Drafts
     chunks: ChunkSource
     scope: CustomerScope
+
+
+@dataclass(frozen=True)
+class Authority(Grounds):
+    """Everything a decision about a charge may consult."""
+
+    evidence: Evidence[ChargeStatement]
+    drafts: Drafts
     mandates: MandateGate
 
 
@@ -52,7 +59,7 @@ def single_customer(tenants: Sequence[Tenant], where: str) -> Tenant | None:
     return tenants[0] if tenants else None
 
 
-def customer_of_sandbox(authority: Authority, sandbox: str) -> Tenant | None:
+def customer_of_sandbox(authority: Grounds, sandbox: str) -> Tenant | None:
     try:
         tenants = authority.scope.customers_of_sandbox(sandbox)
     except ScopeError as exc:
@@ -60,10 +67,10 @@ def customer_of_sandbox(authority: Authority, sandbox: str) -> Tenant | None:
     return single_customer(tenants, f"sandbox {sandbox}")
 
 
-def _charge_request(
-    authority: Authority, sandbox: str, chunk_id: str, review_token: str
-) -> ChargeRequest | None:
-    """The proposal as a request to charge one payment; ``None`` when it does not reach Stripe."""
+def route_request(
+    authority: Grounds, sandbox: str, chunk_id: str, review_token: str, route_of: Callable[[Any], RouteGrant]
+) -> RouteRequest | None:
+    """The proposal as a request to open one route; ``None`` when it does not reach what the key opens."""
     settings = authority.settings
     try:
         rule = authority.chunks.rule_for(sandbox, chunk_id)
@@ -77,13 +84,17 @@ def _charge_request(
     if tenant is None:
         raise Refused("no_customer", f"sandbox {sandbox} holds no customer's key, so nobody could sign")
     try:
-        route = charge_route(rule, settings.processor, settings.agent_binaries)
+        route = route_of(rule)
     except NotSignable as exc:
         raise Refused("not_signable", f"no signature can approve this rule: {exc}") from exc
-    return ChargeRequest(tenant, sandbox, chunk_id, review_token, rule, route)
+    return RouteRequest(tenant, sandbox, chunk_id, review_token, rule, route)
 
 
-def _decide_unsigned(authority: Authority, request: ChargeRequest) -> Decision:
+def outside_scope(settings: Settings, what: str) -> Decision:
+    return allow("outside_scope", f"{what} does not reach {settings.place}; the operator decides")
+
+
+def _decide_unsigned(authority: Authority, request: RouteRequest) -> Decision:
     try:
         charge = authority.drafts.waiting(request.tenant, request.route.payment_id)
     except Refused as refused:
@@ -101,9 +112,14 @@ def _decide_unsigned(authority: Authority, request: ChargeRequest) -> Decision:
 @answers
 def decide_approval(authority: Authority, sandbox: str, chunk_id: str, review_token: str) -> Decision:
     """ApproveDraftChunk: may this pending proposal become policy?"""
-    request = _charge_request(authority, sandbox, chunk_id, review_token)
+    settings = authority.settings
+
+    def route_of(rule: Any) -> RouteGrant:
+        return charge_route(rule, settings.processor, settings.agent_binaries)
+
+    request = route_request(authority, sandbox, chunk_id, review_token, route_of)
     if request is None:
-        return allow("outside_scope", "rule does not reach Stripe; the operator decides")
+        return outside_scope(settings, "rule")
     try:
         yes = authority.evidence.signed(request.tenant, request.route.payment_id)
     except Refused as refused:
@@ -118,8 +134,11 @@ def decide_approval(authority: Authority, sandbox: str, chunk_id: str, review_to
     return allow("payer_signed", f"signed by {yes.device} for {request.tenant.title}: {charge.summary()}")
 
 
-def decide_approve_all(
-    authority: Authority, sandbox: str, approvals: Sequence[tuple[str, str]]
+def decide_approve_all[A: Grounds](
+    authority: A,
+    sandbox: str,
+    approvals: Sequence[tuple[str, str]],
+    decide_one: Callable[[A, str, str, str], Decision],
 ) -> Decision:
     """ApproveAllDraftChunks: every listed proposal must pass on its own."""
     if not approvals:
@@ -127,7 +146,7 @@ def decide_approve_all(
     refused = [
         (chunk_id, decision)
         for chunk_id, token in approvals
-        if not (decision := decide_approval(authority, sandbox, chunk_id, token)).allowed
+        if not (decision := decide_one(authority, sandbox, chunk_id, token)).allowed
     ]
     if refused:
         details = "; ".join(f"{chunk_id}: {decision.reason}" for chunk_id, decision in refused)

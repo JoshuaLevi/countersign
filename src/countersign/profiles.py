@@ -1,4 +1,4 @@
-"""The provider profile of a customer: where the Stripe key may go.
+"""The provider profile of a customer: where the Stripe key, or that of another service, may go.
 
 OpenShell puts the real key into requests to the endpoints of the provider's
 profile. Adding one endpoint to it is therefore enough to receive the key, so
@@ -14,23 +14,36 @@ from countersign.config import Settings, Tenant
 from countersign.reach import rule_reaches
 from countersign.routes import ENFORCE_VALUES, PAYMENTS_PATH, REST_PROTOCOL, normalize
 
-CREDENTIAL_ENV = "STRIPE_API_KEY"
+STRIPE_KEY_ENV = "STRIPE_API_KEY"
 CATEGORY = "other"
 CATEGORY_PREFIX = "PROVIDER_PROFILE_CATEGORY_"
 # Draft a charge, list the customer's charges, read one. The guard checks each request.
 OPEN_ROUTES = (("POST", PAYMENTS_PATH), ("GET", PAYMENTS_PATH), ("GET", f"{PAYMENTS_PATH}/*"))
 
 
+def credential_env(settings: Settings) -> str:
+    """Where a sandbox finds its placeholder for the key."""
+    return settings.service.key if settings.service else STRIPE_KEY_ENV
+
+
+def _open_routes(settings: Settings) -> tuple[tuple[str, str], ...]:
+    """What an agent does without asking anybody."""
+    if settings.service is None:
+        return OPEN_ROUTES
+    return tuple((pattern.method, pattern.path) for pattern in settings.service.open)
+
+
 def render_profile(settings: Settings, tenant: Tenant) -> dict[str, Any]:
     """The profile file for ``openshell profile import``."""
+    what = f"Signed requests to {settings.place}" if settings.service else "Card on file"
     return {
         "id": tenant.profile,
-        "display_name": f"Card on file: {tenant.title}",
+        "display_name": f"{what}: {tenant.title}",
         "category": CATEGORY,
         "credentials": [
             {
                 "name": "api_key",
-                "env_vars": [CREDENTIAL_ENV],
+                "env_vars": [credential_env(settings)],
                 "required": True,
                 "auth_style": "bearer",
                 "header_name": "authorization",
@@ -42,7 +55,7 @@ def render_profile(settings: Settings, tenant: Tenant) -> dict[str, Any]:
                 "port": settings.processor.port,
                 "protocol": REST_PROTOCOL,
                 "enforcement": "enforce",
-                "rules": [{"allow": {"method": m, "path": p}} for m, p in OPEN_ROUTES],
+                "rules": [{"allow": {"method": m, "path": p}} for m, p in _open_routes(settings)],
             }
         ],
         "binaries": list(settings.agent_binaries),
@@ -78,11 +91,11 @@ def profile_problem(profile: Any, settings: Settings) -> str:
     tenant = settings.tenant_for_profile(profile_id)
     if tenant is None:
         if rule_reaches({"endpoints": profile.get("endpoints") or []}, settings):
-            return f"profile {profile_id} reaches Stripe but is not a customer's registered profile"
+            return f"profile {profile_id} reaches {settings.place} but is not a customer's registered profile"
         return ""
     if _comparable(profile) == _comparable(render_profile(settings, tenant)):
         return ""
     return (
-        f"profile {profile_id} decides where the Stripe key for {tenant.title} is sent; "
+        f"profile {profile_id} decides where the {settings.place} key for {tenant.title} is sent; "
         "only the registered version is accepted"
     )

@@ -22,7 +22,7 @@ from countersign.boundary import BoundaryError
 from countersign.cards import CardOnFile
 from countersign.config import Settings, Tenant
 from countersign.gateway import GatewayError
-from countersign.profiles import CREDENTIAL_ENV, profile_problem
+from countersign.profiles import credential_env, profile_problem
 from countersign.provision import PROPOSALS_SETTING, OpenShell, ProvisionError
 from countersign.registration import GuardEndpoint, render_block
 from countersign.scope import ScopeError
@@ -121,7 +121,7 @@ def _plain(value: Any) -> Any:
 
 
 def profile_check(cli: OpenShell, settings: Settings, tenant: Tenant) -> Check:
-    name = f"{tenant.title}: the key goes to Stripe only"
+    name = f"{tenant.title}: the key goes to {settings.place} only"
     try:
         profile = json.loads(cli.run("profile", "export", tenant.profile, "-o", "json"))
     except (ProvisionError, ValueError) as exc:
@@ -129,14 +129,14 @@ def profile_check(cli: OpenShell, settings: Settings, tenant: Tenant) -> Check:
     return Check(name, profile_problem(_plain(profile), settings))
 
 
-def key_check(vault: Vault, tenant: Tenant) -> Check:
+def key_check(vault: Vault, settings: Settings, tenant: Tenant) -> Check:
     """OpenShell can export a stored key, to a gateway administrator only. The office's login must not be one."""
     name = f"{tenant.title}: OpenShell keeps the key to itself"
     try:
-        given = vault.hands_out(tenant.provider, CREDENTIAL_ENV)
+        given = vault.hands_out(tenant.provider, credential_env(settings))
     except GatewayError as exc:
         return Check(name, f"it could not be asked: {exc}")
-    return Check(name, "this login can read the customer's Stripe key" if given else "")
+    return Check(name, f"this login can read the customer's {settings.place} key" if given else "")
 
 
 def sandbox_checks(

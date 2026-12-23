@@ -17,7 +17,7 @@ from countersign.attachment import attachment_problem
 from countersign.boundary import BoundaryError, Policy, Proof, candidate_for, load_boundary
 from countersign.charges import Charge, format_money
 from countersign.config import Settings
-from countersign.evidence import NOT_SIGNED, ChargeRequest
+from countersign.evidence import NOT_SIGNED, RouteRequest
 from countersign.mandates import Mandate, month_of, spent_in
 from countersign.spend import SpendError, Ticket
 from countersign.standing import Standing
@@ -44,7 +44,7 @@ class MandateGate:
     # Two requests judged at once must not both take the last of the budget.
     lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def proof(self, mandate: Mandate, request: ChargeRequest) -> Proof:
+    def proof(self, mandate: Mandate, request: RouteRequest) -> Proof:
         """Is the sandbox, with this rule added, still inside the signed boundary?"""
         name = str(request.rule.get("name") or "")
         try:
@@ -59,7 +59,7 @@ class MandateGate:
                 return Proof(False, problem)
         return self.prover.check(boundary, candidate)
 
-    def decide_unsigned(self, request: ChargeRequest, charge: Charge) -> Decision | None:
+    def decide_unsigned(self, request: RouteRequest, charge: Charge) -> Decision | None:
         """Does the standing permission cover this charge? ``None`` when there is none."""
         try:
             mandate = self.standing.in_force(request.tenant)
@@ -70,7 +70,7 @@ class MandateGate:
         except Refused as refused:
             return deny(refused.code, f"{NOT_SIGNED}, and {refused.reason}")
 
-    def _judge(self, mandate: Mandate, request: ChargeRequest, charge: Charge) -> Decision:
+    def _judge(self, mandate: Mandate, request: RouteRequest, charge: Charge) -> Decision:
         title = request.tenant.title
         outside = self.standing.outside(mandate, charge)
         if outside:

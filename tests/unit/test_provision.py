@@ -11,7 +11,7 @@ import pytest
 
 from countersign.attachment import attachment_problem
 from countersign.config import Tenant
-from countersign.profiles import CREDENTIAL_ENV, profile_problem
+from countersign.profiles import STRIPE_KEY_ENV, profile_problem
 from countersign.provision import (
     DEFAULT_IMAGE,
     OpenShell,
@@ -147,9 +147,9 @@ def test_the_key_travels_in_the_environment_never_on_the_command_line(tmp_path: 
     for args, env in runner.calls:
         assert SECRET not in " ".join(args)
         if args[0] == "provider" and args[1] in ("create", "update"):
-            assert env[CREDENTIAL_ENV] == SECRET and CREDENTIAL_ENV in args
+            assert env[STRIPE_KEY_ENV] == SECRET and STRIPE_KEY_ENV in args
         else:
-            assert env.get(CREDENTIAL_ENV) != SECRET
+            assert env.get(STRIPE_KEY_ENV) != SECRET
     assert all(SECRET not in path.read_text() for path in tmp_path.rglob("*") if path.is_file())
 
 
@@ -199,8 +199,8 @@ def test_a_new_key_on_file_replaces_the_one_the_gateway_holds(tmp_path: Path) ->
     assert "provider update" not in runner.commands()
     run_provision(runner, tmp_path)
     update = runner.call("provider", "update")
-    assert update[2:] == [TENANT_A.provider, "--credential", CREDENTIAL_ENV, "--wait"]
-    assert [env[CREDENTIAL_ENV] for args, env in runner.calls if args[:2] == ["provider", "update"]] == [SECRET]
+    assert update[2:] == [TENANT_A.provider, "--credential", STRIPE_KEY_ENV, "--wait"]
+    assert [env[STRIPE_KEY_ENV] for args, env in runner.calls if args[:2] == ["provider", "update"]] == [SECRET]
 
 
 def test_update_without_a_readable_version_is_an_error(tmp_path: Path) -> None:

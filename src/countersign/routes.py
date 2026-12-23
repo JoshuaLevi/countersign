@@ -1,7 +1,8 @@
 """The shape gate.
 
 A customer's signature can unlock exactly one kind of OpenShell network rule:
-one POST that confirms one payment at Stripe, for a known agent binary.
+one POST that confirms one payment at Stripe, for a known agent binary. At
+another service it is one exact request that the settings say needs a yes.
 Anything else (wildcards, other hosts, other paths, raw TCP, skipped TLS, broad
 access presets) is refused no matter who signed. This is an allowlist of rule
 shapes, so new or unknown rule fields are refused too.
@@ -10,11 +11,11 @@ shapes, so new or unknown rule fields are refused too.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from countersign.config import Processor
+from countersign.config import Processor, Settings
 
 PAYMENTS_PATH = "/v1/payment_intents"
 CONFIRM_PATH = re.compile(r"^/v1/payment_intents/(pi_[A-Za-z0-9]{10,64})/confirm$")
@@ -27,6 +28,9 @@ ENDPOINT_KEYS = frozenset(
 )
 ALLOW_KEYS = frozenset({"method", "path"})
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+
+# What is wrong with opening this method and path; empty when a yes can open it.
+Objections = Callable[[str, str], list[str]]
 
 
 class NotSignable(Exception):
@@ -99,20 +103,24 @@ def _endpoint_problems(endpoint: Mapping[str, Any], processor: Processor) -> lis
     return problems
 
 
-def _allow_problems(rules: Any) -> tuple[list[str], str]:
+def _allow_problems(rules: Any, objections: Objections) -> tuple[list[str], str, str]:
     if not isinstance(rules, list) or len(rules) != 1:
-        return ["endpoint must carry exactly one allow rule"], ""
+        return ["endpoint must carry exactly one allow rule"], "", ""
     rule = rules[0]
     allow = rule.get("allow") if isinstance(rule, Mapping) else None
     if not isinstance(allow, Mapping) or set(rule) != {"allow"} or set(allow) != ALLOW_KEYS:
-        return ["allow rule must be exactly {method, path}"], ""
+        return ["allow rule must be exactly {method, path}"], "", ""
+    method, path = (value if isinstance(value, str) else "" for value in (allow["method"], allow["path"]))
+    return objections(method, path), method, path
+
+
+def _not_a_charge(method: str, path: str) -> list[str]:
     problems = []
-    if allow["method"] != CONFIRM_METHOD:
+    if method != CONFIRM_METHOD:
         problems.append(f"method must be {CONFIRM_METHOD}")
-    path = allow["path"]
-    if not isinstance(path, str) or not CONFIRM_PATH.fullmatch(path):
+    if not CONFIRM_PATH.fullmatch(path):
         problems.append(f"path must be {confirm_path('<one payment>')}, without wildcards")
-    return problems, path if isinstance(path, str) else ""
+    return problems
 
 
 def _binary_problems(binaries: Any, allowed: Sequence[str]) -> list[str]:
@@ -124,6 +132,28 @@ def _binary_problems(binaries: Any, allowed: Sequence[str]) -> list[str]:
 
 def charge_route(rule: Any, processor: Processor, agent_binaries: Sequence[str]) -> RouteGrant:
     """The single charge a rule opens, or ``NotSignable``."""
+    return _one_route(rule, processor, agent_binaries, _not_a_charge)
+
+
+def request_route(rule: Any, settings: Settings) -> RouteGrant:
+    """The single request that a rule opens at the service in the settings, or ``NotSignable``."""
+    service = settings.service
+    if service is None:
+        raise NotSignable(["these settings name no service"])
+
+    def objections(method: str, path: str) -> list[str]:
+        if service.says(method, path):
+            return []
+        if service.is_open(method, path):
+            return [f"the agent may do {method} {path} by itself; nothing has to open"]
+        return [f"{method} {path or '?'} is not one exact request that somebody could say yes to"]
+
+    return _one_route(rule, settings.processor, settings.agent_binaries, objections)
+
+
+def _one_route(
+    rule: Any, processor: Processor, agent_binaries: Sequence[str], objections: Objections
+) -> RouteGrant:
     if not isinstance(rule, Mapping):
         raise NotSignable(["rule is not an object"])
     doc = normalize(rule)
@@ -134,7 +164,7 @@ def charge_route(rule: Any, processor: Processor, agent_binaries: Sequence[str])
     endpoint = endpoints[0]
     if not isinstance(endpoint, Mapping):
         raise NotSignable([*problems, "endpoint is not an object"])
-    allow_problems, path = _allow_problems(endpoint.get("rules"))
+    allow_problems, method, path = _allow_problems(endpoint.get("rules"), objections)
     problems = [
         *problems,
         *_endpoint_problems(endpoint, processor),
@@ -143,4 +173,4 @@ def charge_route(rule: Any, processor: Processor, agent_binaries: Sequence[str])
     ]
     if problems:
         raise NotSignable(problems)
-    return RouteGrant(processor.host, processor.port, CONFIRM_METHOD, path)
+    return RouteGrant(processor.host, processor.port, method, path)

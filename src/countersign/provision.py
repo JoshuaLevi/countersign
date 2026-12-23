@@ -20,7 +20,7 @@ from typing import Any
 from countersign.attachment import attachment_section
 from countersign.config import Settings, Tenant
 from countersign.files import FileError, write_json
-from countersign.profiles import CREDENTIAL_ENV, render_profile
+from countersign.profiles import credential_env, render_profile
 
 # Has the python3 that the agent's helper needs; OpenShell matches the resolved path.
 DEFAULT_IMAGE = "docker.io/library/python:3.13-slim-bookworm"
@@ -195,15 +195,15 @@ def provision(
 
 def register_customer(cli: OpenShell, settings: Settings, tenant: Tenant, key: str) -> Files:
     """What every sandbox for this customer needs: the profile, and a provider with the key on file."""
-    files = _apply_profile(cli, settings, tenant)
+    files, variable = _apply_profile(cli, settings, tenant), credential_env(settings)
     if look_up(cli, "provider", "get", tenant.provider) is not None:
-        command = ("provider", "update", tenant.provider, "--credential", CREDENTIAL_ENV, "--wait")
+        command = ("provider", "update", tenant.provider, "--credential", variable, "--wait")
     else:
         command = (
             "provider", "create", "--name", tenant.provider, "--type", tenant.profile,
-            "--credential", CREDENTIAL_ENV,
+            "--credential", variable,
         )  # fmt: skip
-    cli.run(*command, extra_env={CREDENTIAL_ENV: key})
+    cli.run(*command, extra_env={variable: key})
     return files
 
 

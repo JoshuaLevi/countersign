@@ -16,7 +16,7 @@ from countersign.config import Settings, Tenant
 from countersign.decisions import Authority
 from countersign.drafts import Drafts
 from countersign.enrolment import Devices
-from countersign.evidence import Evidence
+from countersign.evidence import Evidence, charge_evidence
 from countersign.gateway import GatewayClient
 from countersign.guard import log as guard_log
 from countersign.guard.judge import ChargeGuard
@@ -31,6 +31,7 @@ from countersign.questions import Deliver, QuestionDesk, QuestionError
 from countersign.scope import GatewayScope
 from countersign.spend import SPEND_LEDGER_NAME, SpendBook
 from countersign.standing import Standing
+from countersign.statements import ChargeStatement
 from countersign.storage import (
     MandateStore,
     PayerKeyStore,
@@ -75,8 +76,8 @@ def drafts(settings: Settings, stripe: Stripe | None = None) -> Drafts:
     return Drafts(stripe or stripe_client(settings), CardStore(settings.state_dir))
 
 
-def evidence(settings: Settings) -> Evidence:
-    return Evidence(payer_keys(settings), signatures(settings), now_utc)
+def evidence(settings: Settings) -> Evidence[ChargeStatement]:
+    return charge_evidence(payer_keys(settings), signatures(settings), now_utc)
 
 
 def standing(settings: Settings) -> Standing:
