@@ -105,7 +105,8 @@ sequenceDiagram
 
 1. **Sandbox policy.** The agent can prepare a charge for this customer and read this customer's charges.
    Nothing else on the network exists for it. The Stripe key is an OpenShell provider; the sandbox
-   holds a placeholder.
+   holds a placeholder. Only the agent's commands run in there: OpenClaw itself, the model and the owner's
+   page are outside it.
 2. **The agent asks.** It proposes one rule through OpenShell's own proposal API:
    `POST /v1/payment_intents/<this payment>/confirm`.
 3. **Interceptor, in the gateway.** OpenShell calls it before it commits anything that could open a
