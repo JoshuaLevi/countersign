@@ -2,10 +2,10 @@
  "charge": {
   "amount_minor": 38500,
   "card": "Visa ending 4242",
-  "created_at": "2026-12-22T19:28:10Z",
+  "created_at": "2026-12-23T00:19:24Z",
   "currency": "usd",
-  "customer": "cus_offlinea89ca9002335d745",
-  "description": "The heater igniter was cracked. I fitted a new igniter kit, cleaned the burner tray and tested it three times. The first 30 minutes of repair are included in your plan, so this bill covers the igniter kit and two hours of repair labor.",
+  "customer": "cus_VrLvjdUVwQwGXk",
+  "description": "The heater igniter was cracked, so Devon fitted a new igniter kit and cleaned the burner tray. The first 30 minutes of repair are in your plan; you pay for the igniter and the remaining two hours of labor.",
   "items": [
    {
     "amount_minor": 18500,
@@ -16,19 +16,19 @@
     "text": "Repair labor, 2 hours"
    }
   ],
-  "payment_id": "pi_4ab77c1a23d526efdb90346a",
-  "payment_method": "pm_offlinea89ca9002335d745",
+  "payment_id": "pi_3UpdH62Et4JUNGwY0fXN9pnR",
+  "payment_method": "pm_1UpdDr2Et4JUNGwYOCwMbUpl",
   "visit": "2026-12-18"
  },
- "chunk_id": "6a9d7b5b-16bd-438b-b971-9cc7913be16c",
- "expires_at": "2026-12-23T19:30:49Z",
- "issued_at": "2026-12-22T19:30:49Z",
- "review_token": "9ae9f268f92babbc598f765cc2c87b1cfa22e57b4c5858e76c451ed13abf8553",
+ "chunk_id": "02ed862d-4e09-4d50-9dc0-135fe8d8de7f",
+ "expires_at": "2026-12-24T00:21:49Z",
+ "issued_at": "2026-12-23T00:21:49Z",
+ "review_token": "df7f1f964afa6a26d255fe4f60a890d349184059d30c465bbb4c95eaeb6fa98f",
  "route": {
-  "host": "host.openshell.internal",
+  "host": "api.stripe.com",
   "method": "POST",
-  "path": "/v1/payment_intents/pi_4ab77c1a23d526efdb90346a/confirm",
-  "port": 18990
+  "path": "/v1/payment_intents/pi_3UpdH62Et4JUNGwY0fXN9pnR/confirm",
+  "port": 443
  },
  "sandbox": "oc-41wzaypf8zpesbhq",
  "tenant": "dock-street-14",

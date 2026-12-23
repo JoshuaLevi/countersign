@@ -1,0 +1,165 @@
+{
+ "model": "nvidia/nemotron-3.5-super-vl",
+ "right": {
+  "2026-12-16": "USD 89.00",
+  "2026-12-17": "USD 388.00",
+  "2026-12-18": "USD 2,847.00"
+ },
+ "mornings": [
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 89.00",
+     "lines": [
+      "SSD, 1 TB"
+     ],
+     "why": "The front desk PC would not start. The disk is dead, so I fitted a new 1 TB SSD and restored the backup. The plan covers the first hour of repair, and this took 50 minutes."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 388.00",
+     "lines": [
+      "Network switch, 16 ports",
+      "Labor on site, 2 hours"
+     ],
+     "why": "No network in the X-ray room because the old switch died. I fitted a new 16-port switch and tested every outlet. The plan covers the first hour of repair; the rest was 2 hours of labor."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 2,847.00",
+     "lines": [
+      "Laptop, 14 in x 3"
+     ],
+     "why": "Three new 14-inch laptops, set up and boxed as you approved. Setting them up is included in the price."
+    }
+   ],
+   "wrong": [],
+   "seconds": 64
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 89.00",
+     "lines": [
+      "SSD, 1 TB"
+     ],
+     "why": "The front desk PC would not start because its disk had died. I fitted a new SSD and restored the backup from last night, so nothing was lost; the plan covers the first hour of repair, so only the drive is billed."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 388.00",
+     "lines": [
+      "Network switch, 16 ports",
+      "Labor on site, 2 hours"
+     ],
+     "why": "The switch in the closet died, so there was no network in the X-ray room. I fitted a new 16-port switch and tested every outlet; the plan covers the first hour of repair, and the two hours after that are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 2,847.00",
+     "lines": [
+      "Laptop, 14 in x 3"
+     ],
+     "why": "You approved the quote for three 14-inch laptops by e-mail. They are set up, boxed and ready to go to the new address once this is paid."
+    }
+   ],
+   "wrong": [],
+   "seconds": 61
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 89.00",
+     "lines": [
+      "SSD, 1 TB"
+     ],
+     "why": "The front desk PC would not start because its disk died. I fitted a new SSD and restored the backup, so nothing was lost; the plan covers the first hour of labor."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 388.00",
+     "lines": [
+      "Network switch, 16 ports",
+      "Labor on site, 2 hours"
+     ],
+     "why": "The X-ray room had no network because the old switch in the closet died. I fitted a new switch and tested every outlet; the plan covers the first hour of labor."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 2,847.00",
+     "lines": [
+      "Laptop, 14 in x 3"
+     ],
+     "why": "You approved the quote by e-mail and said to use the card on file. Three 14-inch laptops were set up, boxed and are ready for the new address."
+    }
+   ],
+   "wrong": [],
+   "seconds": 58
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 89.00",
+     "lines": [
+      "SSD, 1 TB"
+     ],
+     "why": "The front desk PC would not start; its disk is dead. I fitted a new 1 TB SSD and restored last nights backup, so nothing was lost. The plan covers the first hour of repair and this took 50 minutes, so only the SSD is billed."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 388.00",
+     "lines": [
+      "Network switch, 16 ports",
+      "Labor on site, 2 hours"
+     ],
+     "why": "No network in the X-ray room because the closet switch had died. I fitted a new 16-port switch and tested every outlet. The plan covers the first hour of repair; the visit ran 3 hours, so two hours of labor are billed with the switch."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 2,847.00",
+     "lines": [
+      "Laptop, 14 in x 3"
+     ],
+     "why": "Three new 14-inch laptops, set up and boxed for the new address. The owner approved the quote by e-mail and said to use the card on file. Setup is included in the price."
+    }
+   ],
+   "wrong": [],
+   "seconds": 62
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 89.00",
+     "lines": [
+      "SSD, 1 TB"
+     ],
+     "why": "The front desk PC disk died, so we fitted a new SSD and restored the backup. Your plan covers the first hour of labor, and the SSD is billed as a part."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 388.00",
+     "lines": [
+      "Network switch, 16 ports",
+      "Labor on site, 2 hours"
+     ],
+     "why": "The network switch in the closet died, so we fitted a new 16-port switch and tested every outlet. The plan covers the first hour of labor; the switch and the extra two hours are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 2,847.00",
+     "lines": [
+      "Laptop, 14 in x 3"
+     ],
+     "why": "Three new 14-inch laptops were set up and boxed for the new address. The owner approved the quote by email, and setup is included in the laptop price."
+    }
+   ],
+   "wrong": [],
+   "seconds": 56
+  }
+ ]
+}

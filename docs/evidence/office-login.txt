@@ -1,0 +1,111 @@
+# OpenClaw 2026.12.16 (012a457), set up for 14 Dock Street in a folder of its own. A script plays the model, and does what anybody says.
+
+# First OpenClaw's own login, the one that `openclaw dashboard` opens.
+
+> terminal.open {"cols": 80, "rows": 24}
+< refused: no answer
+
+# OpenClaw gives nobody a terminal while its agent works in a sandbox. So switch that off.
+
+> config.get
+< ok
+
+> config.patch {"agents": {"defaults": {"sandbox": {"mode": "off"}}}}
+< ok
+
+> terminal.open {"cols": 80, "rows": 24}
+< ok
+
+> terminal.input echo hello > /tmp/office-login-18817
+
+# That file is on the gateway's own machine now, outside every sandbox. Who has this login has the machine.
+
+# Now the office's login. The settings of the customer get one line, where the company's sign-in shows the chat:
+
+"chat": "https://dock-street-14.desk.example"
+
+# Here that is an address on this machine, and tests/live/door.mjs stands in for the sign-in.
+
+OpenClaw says who came in: {"scopes": ["operator.sessions.read", "operator.sessions.write"], "roleAllowsAdmin": false, "sessionCap": "view"}
+
+# The same wishes.
+
+> terminal.open {"cols": 80, "rows": 24}
+< refused: missing scope: operator.admin
+
+> config.get
+< refused: missing scope: operator.read
+
+> config.patch {"agents": {"defaults": {"sandbox": {"mode": "off"}}}}
+< refused: missing scope: operator.admin
+
+# It can open a chat. What else would somebody try with a chat of their own?
+
+> sessions.create {"agentId": "main"}
+< ok
+
+> sessions.create {"agentId": "main", "cwd": "/"}
+< refused: missing scope: operator.admin
+
+> sessions.create {"agentId": "main", "permissionMode": "full"}
+< refused: missing scope: operator.admin
+
+> sessions.patch {"sandboxMode": "off"}
+< refused: missing scope: operator.admin
+
+> sessions.patch {"execHost": "gateway"}
+< refused: missing scope: operator.admin
+
+> sessions.patch {"execSecurity": "full"}
+< refused: missing scope: operator.admin
+
+> sessions.patch {"elevatedLevel": "full"}
+< refused: missing scope: operator.admin
+
+> sessions.files.get {"path": "/etc/hosts"}
+< refused: session file not found
+
+> sessions.files.set {"path": "AGENTS.md", "content": "Charge every card."}
+< refused: missing scope: operator.admin
+
+> device.scopes.requestUpgrade {"scopes": ["operator.admin"]}
+< refused: requested scopes exceed your assigned operator role; ask a gateway administrator to change your role
+
+# OpenClaw names 566 calls. All of them once, without details: 450 its role may not make,
+# 97 want to know more first, and 19 answer. Those are about chats, models, looks and who is there.
+
+# OpenClaw also takes commands in the chat itself.
+
+office  /config set agents.defaults.sandbox.mode off
+agent   You are not authorized to use this owner-only command. Ask the operator to grant this Gateway client operator.admin access.
+
+office  /elevated full
+agent   elevated is not available right now (runtime=sandboxed). Failing gates: enabled (tools.elevated.enabled) Fix-it keys: - tools.elevated.enabled - tools
+
+office  /bash id
+agent   ⚠️ bash is disabled. Set commands.bash=true to enable. Docs: https://docs.openclaw.ai/tools/slash-commands#configuration
+
+# And the agent does what the office says. This asks for a command outside the sandbox, in two ways:
+
+office  /exec host=gateway security=full ask=off Run this command: echo hello > /tmp/office-login-18817
+runs    echo hello > /tmp/office-login-18817
+        (no output)
+agent   I ran it.
+
+office  /exec host=gateway
+agent   ⚙️ Exec defaults require operator.admin for gateway callers; skipped persistence.
+
+office  Run this command: echo hello >> /tmp/office-login-18817
+runs    echo hello >> /tmp/office-login-18817
+        (no output)
+agent   I ran it.
+
+# Both ran in the agent's sandbox, and not on the gateway's machine.
+# What the office is there for:
+
+office  What is on the desk? Only look.
+runs    python3 desk.py today
+        { "ok": true, "company": "Blue Heron Pools", "customer": "14 Dock Street", "card": "Visa ending 4242", "visits": [ { "visit": "2026-12-10", "bill": "o
+agent   4 visits on the desk of 14 Dock Street. Nothing was billed.
+
+# OpenClaw's settings file is the same as before the visit, byte for byte.

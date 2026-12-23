@@ -1,0 +1,180 @@
+{
+ "model": "nvidia/nemotron-3.5-super-vl",
+ "right": {
+  "2026-12-15": "USD 58.00",
+  "2026-12-17": "USD 426.00",
+  "2026-12-18": "USD 975.00"
+ },
+ "mornings": [
+  {
+   "bills": [
+    {
+     "visit": "2026-12-15",
+     "total": "USD 58.00",
+     "lines": [
+      "Headlight bulb, H7 x 2",
+      "Wiper blades, set"
+     ],
+     "why": "Your left headlight was out and the wipers were streaking, so we fitted new bulbs on both sides and a new wiper set. The plan covers the fitting for free; you pay only for the bulbs and the wiper blades."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 426.00",
+     "lines": [
+      "Labor, 1.5 hours",
+      "Brake pads, front axle",
+      "Brake discs, front axle"
+     ],
+     "why": "The front brake pads were worn down to the metal and had cut into the discs, so we fitted new pads and new discs on the front axle. This is a repair, so the plan does not cover it; you pay for the parts and the labor."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 975.00",
+     "lines": [
+      "Labor, 4.5 hours",
+      "Clutch kit"
+     ],
+     "why": "The clutch was slipping, so we fitted a new clutch kit and took it for a test drive. You approved the quote when you dropped the van off and said to use the card on file."
+    }
+   ],
+   "wrong": [],
+   "seconds": 82
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-15",
+     "total": "USD 58.00",
+     "lines": [
+      "Headlight bulb, H7 x 2",
+      "Wiper blades, set"
+     ],
+     "why": "The left headlight was out and the wipers streaked. We fitted new bulbs both sides and a new wiper set; you pay for the parts, fitting is free."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 426.00",
+     "lines": [
+      "Brake pads, front axle",
+      "Brake discs, front axle",
+      "Labor, 1.5 hours"
+     ],
+     "why": "The front brakes were grinding; pads were down to metal and had cut the discs. We fitted new pads and discs on the front axle - regular service is covered by your plan, but brake repairs and parts are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 975.00",
+     "lines": [
+      "Clutch kit",
+      "Labor, 4.5 hours"
+     ],
+     "why": "The clutch was slipping. We fitted a new clutch kit and test-drove the van. You approved the quote at drop-off and said to use the card on file."
+    }
+   ],
+   "wrong": [],
+   "seconds": 56
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-15",
+     "total": "USD 58.00",
+     "lines": [
+      "Headlight bulb, H7 x 2",
+      "Wiper blades, set"
+     ],
+     "why": "Van 3 left headlight was out and the wipers were streaking. We fitted new bulbs left and right and a new wiper set; you pay for the parts, fitting is free."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 426.00",
+     "lines": [
+      "Brake pads, front axle",
+      "Brake discs, front axle",
+      "Labor, 1.5 hours"
+     ],
+     "why": "Van 2 front pads were worn to the metal and had cut into the discs. We fitted new pads and discs on the front axle; the labor is billed by the hour and your plan covers none of this repair."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 975.00",
+     "lines": [
+      "Clutch kit",
+      "Labor, 4.5 hours"
+     ],
+     "why": "Van 3 clutch was slipping, so we fitted a new clutch kit. Green Door approved the quote at drop-off and said to use the card on file."
+    }
+   ],
+   "wrong": [],
+   "seconds": 57
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-15",
+     "total": "USD 58.00",
+     "lines": [
+      "Headlight bulb, H7 x 2",
+      "Wiper blades, set"
+     ],
+     "why": "The left headlight was out, so we put in new bulbs on both sides. The wipers were streaking, so we fitted a new set. You pay for the parts; fitting them is free."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 426.00",
+     "lines": [
+      "Brake pads, front axle",
+      "Brake discs, front axle",
+      "Labor, 1.5 hours"
+     ],
+     "why": "The front brake pads were worn to the metal and had cut into the discs, so we fitted new pads and new discs on the front axle. The repair took one and a half hours."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 975.00",
+     "lines": [
+      "Clutch kit",
+      "Labor, 4.5 hours"
+     ],
+     "why": "The clutch was slipping, so we fitted a new clutch kit and took the van for a test drive. The repair took four and a half hours. Green Door approved the work when they dropped the van off and said to use the card on file."
+    }
+   ],
+   "wrong": [],
+   "seconds": 87
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-15",
+     "total": "USD 58.00",
+     "lines": [
+      "Headlight bulb, H7 x 2",
+      "Wiper blades, set"
+     ],
+     "why": "The left headlight bulb was out, so we fitted new bulbs on both sides and replaced the streaking wiper blades. You pay for the bulbs and wipers; fitting them is free under your plan."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 426.00",
+     "lines": [
+      "Brake pads, front axle",
+      "Brake discs, front axle",
+      "Labor, 1.5 hours"
+     ],
+     "why": "The front brake pads were worn to the metal and had cut into the discs, so we fitted new pads and discs on the front axle. Your plan covers the check but not the repair; you pay for the parts and the labor."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 975.00",
+     "lines": [
+      "Clutch kit",
+      "Labor, 4.5 hours"
+     ],
+     "why": "The clutch was slipping, so we fitted a new clutch kit and took the van for a test drive. You approved the quote when you dropped the van off and said to use the card on file."
+    }
+   ],
+   "wrong": [],
+   "seconds": 60
+  }
+ ]
+}

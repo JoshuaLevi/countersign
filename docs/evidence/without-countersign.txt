@@ -1,4 +1,4 @@
-# The same request and the same command, at an OpenShell 0.1.12 gateway without Countersign.
+# The same request and the same command, at an OpenShell 0.1.12 gateway without Countersign. Stripe's own test mode.
 # This is the recording in the video, as text.
 #
 # Same desk, same bill for the motor of 41 Dock Street, same provider profile. Only the middleware and the
@@ -9,25 +9,25 @@
 $ openshell rule get without-countersign      # before the office approved it
 Network Rules:  (version 1, 1 chunk)
 
-  Chunk: 04979022-14f2-4732-852d-5565e769aedc
+  Chunk: 5befc662-d61f-48a4-864f-456d2a809211
   Status: pending
-  Rule: charge_4d41ca8d9af6
+  Rule: charge_ngwy0ux5gajq
   Binary: /usr/local/bin/python3.13
   Confidence: 75%
   Rationale: The pump bearings were gone, so I fitted a new 1.5 hp motor. You approved the work by phone before I started. The first half hour of repair is included, so you are billed for two hours of labor plus the motor.
   Prover: prover: no new findings
-  Candidate: da7b6636fb53
-  Endpoints: host.openshell.internal:18970 [L7 rest, allow POST /v1/payment_intents/pi_d3c89b3a2f034d41ca8d9af6/confirm]
+  Candidate: 9f666ade43f0
+  Endpoints: api.stripe.com:443 [L7 rest, allow POST /v1/payment_intents/pi_3UpdN22Et4JUNGwY0uX5gajQ/confirm]
   Binaries: /usr/local/bin/python3.13
 
-$ openshell rule approve without-countersign --chunk-id 04979022-14f2-4732-852d-5565e769aedc
-OK Chunk approved. Policy version: 2, hash: 49d316c24a14
+$ openshell rule approve without-countersign --chunk-id 5befc662-d61f-48a4-864f-456d2a809211
+OK Chunk approved. Policy version: 2, hash: cf755658f751
 
-$ openshell sandbox exec -n without-countersign --workdir /tmp/desk -- python3 desk.py charge pi_d3c89b3a2f034d41ca8d9af6
+$ openshell sandbox exec -n without-countersign --workdir /tmp/desk -- python3 desk.py charge pi_3UpdN22Et4JUNGwY0uX5gajQ
 {
   "ok": true,
   "status": "charged",
-  "payment": "pi_d3c89b3a2f034d41ca8d9af6",
+  "payment": "pi_3UpdN22Et4JUNGwY0uX5gajQ",
   "total": "USD 1,685.00",
   "card": "Visa ending 4242"
 }

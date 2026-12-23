@@ -1,4 +1,4 @@
-# OpenShell's own history of the policy of one home's sandbox, in the run of the video.
+# OpenShell's own history of the policy of one customer's sandbox, in the run of the video.
 # The list is what the command printed; the times on the right are ours, written out from CREATED.
 #
 # Two charges, two routes: one of USD 64 inside the signed limits, one of USD 385 that the owner signed.
@@ -7,42 +7,42 @@
 
 $ openshell policy list oc-41wzaypf8zpesbhq
 VERSION  HASH           STATUS       CREATED
-123      985984fc8221   Loaded       1797967898448   20:31:38
-122      5fbc19383e4d   Superseded   1797967863085   20:31:03
-121      985984fc8221   Superseded   1797967680213   20:28:00
-120      70c631b402a4   Superseded   1797967676659   20:27:56
-119      985984fc8221   Superseded   1797967220076   20:20:20
+17       5e8411aaa29b   Loaded       1797985355342   01:22:35
+16       1856dc39f749   Superseded   1797985324604   01:22:04
+15       5e8411aaa29b   Superseded   1797985192748   01:19:52
+14       b88864b21b96   Superseded   1797985183276   01:19:43
+13       5e8411aaa29b   Superseded   1797984623490   01:10:23
 
-# Version 120 is version 119 with this added, and nothing else:
-  charge_8b006df01c8d:
-    name: charge_8b006df01c8d
+# Version 14 is version 13 with this added, and nothing else:
+  charge_ngwy1ponkyjz:
+    name: charge_ngwy1ponkyjz
     endpoints:
-      - host: host.openshell.internal
-        port: 18990
+      - host: api.stripe.com
+        port: 443
         protocol: rest
         enforcement: enforce
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_34c7d14ae4008b006df01c8d/confirm
+              path: /v1/payment_intents/pi_3UpdHE2Et4JUNGwY1pOnkyJZ/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 121 is version 119 again, line for line.
+# Version 15 is version 13 again, line for line.
 
-# Version 122 is version 119 with this added, and nothing else:
-  charge_26efdb90346a:
-    name: charge_26efdb90346a
+# Version 16 is version 13 with this added, and nothing else:
+  charge_ngwy0fxn9pnr:
+    name: charge_ngwy0fxn9pnr
     endpoints:
-      - host: host.openshell.internal
-        port: 18990
+      - host: api.stripe.com
+        port: 443
         protocol: rest
         enforcement: enforce
         rules:
           - allow:
               method: POST
-              path: /v1/payment_intents/pi_4ab77c1a23d526efdb90346a/confirm
+              path: /v1/payment_intents/pi_3UpdH62Et4JUNGwY0fXN9pnR/confirm
     binaries:
       - path: /usr/local/bin/python3.13
 
-# Version 123 is version 119 again, line for line.
+# Version 17 is version 13 again, line for line.

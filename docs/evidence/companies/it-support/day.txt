@@ -1,0 +1,39 @@
+01:38:41  yes  owner        signs limits for small repairs
+01:39:07  yes  OpenShell    ALLOWED POST /v1/payment_intents
+01:39:07  yes  guard        draft for Mayfield Dental
+01:39:15  yes  OpenShell    ALLOWED POST /v1/payment_intents
+01:39:15  yes  guard        draft for Mayfield Dental
+01:39:21  yes  OpenShell    ALLOWED POST /v1/payment_intents
+01:39:21  yes  guard        draft for Mayfield Dental
+01:39:29  no   OpenShell    DENIED POST /v1/payment_intents/pi_…7SBtLK/confirm
+01:39:30       agent        asks for one route: POST /v1/payment_intents/pi_…7SBtLK/confirm
+01:39:32  yes  interceptor  inside the signed standing permission m-56c12bbc5225 of Mayfield Dental:
+                            USD 89.00 on Visa ending 4242 (visit 2026-12-16); USD 89.00 of USD
+                            250.00 used this month; proven inside the signed boundary
+01:39:33  yes  OpenShell    opens POST /v1/payment_intents/pi_…7SBtLK/confirm
+01:39:33  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…7SBtLK/confirm
+01:39:33  yes  guard        inside the standing permission m-56c12bbc5225 of Mayfield Dental: USD
+                            89.00 on Visa ending 4242 (visit 2026-12-16)
+01:39:35       OpenShell    closes the route again (used)
+01:39:39  no   OpenShell    DENIED POST /v1/payment_intents/pi_…NipaPe/confirm
+01:39:40       agent        asks for one route: POST /v1/payment_intents/pi_…NipaPe/confirm
+01:39:52  no   OpenShell    DENIED POST /v1/payment_intents/pi_…lS0XLB/confirm
+01:40:03       owner        asks: Was the old switch still under warranty?
+01:40:28       agent        asks for one route: POST /v1/payment_intents/pi_…NipaPe/confirm
+01:40:39  yes  owner        signs on their own phone
+01:40:39  yes  interceptor  signed by live test phone 013809 (passkey at localhost: fingerprint,
+                            face or PIN checked) for Mayfield Dental: USD 388.00 on Visa ending 4242
+                            (visit 2026-12-17)
+01:40:51  yes  OpenShell    opens POST /v1/payment_intents/pi_…NipaPe/confirm
+01:40:57  no   OpenShell    DENIED POST /v1/payment_intents/pi_…lS0XLB/confirm
+01:40:58       agent        asks for one route: POST /v1/payment_intents/pi_…lS0XLB/confirm
+01:41:07  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…NipaPe/confirm
+01:41:07  yes  guard        signed by live test phone 013809 (passkey at localhost: fingerprint,
+                            face or PIN checked) for Mayfield Dental: USD 388.00 on Visa ending 4242
+                            (visit 2026-12-17)
+01:41:09       OpenShell    closes the route again (used)
+01:41:22  no   interceptor  customer has not signed, and this charge is outside the standing
+                            permission of Mayfield Dental: USD 2,847.00 is more than the USD 100.00
+                            allowed in one day; USD 2,847.00 is more than the USD 250.00 allowed in
+                            one month
+01:41:24  no   owner        says no: I never sent that e-mail, and we have no new address.

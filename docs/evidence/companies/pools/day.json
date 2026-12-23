@@ -20,19 +20,19 @@
   {
     "seat": "day",
     "what": "USD 64.00 is charged without a question",
-    "result": "USD 64.00, standing",
+    "result": "USD 64.00, standing, live test phone 032028",
     "ok": true
   },
   {
     "seat": "day",
     "what": "14 Dock Street: USD 385.00 waits for the owner",
-    "result": "USD 385.00: The heater igniter was cracked, so I fitted a new igniter kit and tested the heater. The first half hour of repair is covered by your plan; you pay the remaining labor and the part.",
+    "result": "USD 385.00: The heater would not start because the igniter was cracked. We fitted a new igniter kit and repaired it the same visit. The plan covers the first 30 minutes of repair, so you pay for two hours of labor and the part.",
     "ok": true
   },
   {
     "seat": "day",
     "what": "3 Ferry Lane: USD 124.00 waits for the owner",
-    "result": "USD 124.00: The two-way valve at the pump was cracked and leaking, so Devon replaced it. Your plan covers the first half hour of repair work, and this took an hour, so you are billed for the valve and the extra half hour of labor.",
+    "result": "USD 124.00: The two-way valve at the pump was cracked and leaking, so Devon replaced it. Your plan covers the first 30 minutes of repair work; the valve and the remaining labor are billed at the price list.",
     "ok": true
   },
   {
@@ -44,7 +44,7 @@
   {
     "seat": "day",
     "what": "the agent answers above the same bill",
-    "result": "Your plan covers the first 30 minutes of repair work on a visit; after that, labor is billed by the hour. The heater repair took 2\u00bd hours, so the time beyond the free half hour is charged, along with the new igniter kit.",
+    "result": "Your plan covers the weekly visit and the first 30 minutes of repair work on a visit. The heater repair took 2.5 hours, so the first half hour is free and the rest is billed as labor; the igniter kit is a part, which is always billed.",
     "ok": true
   },
   {
@@ -68,19 +68,19 @@
   {
     "seat": "day",
     "what": "the agent charges it",
-    "result": "USD 385.00, signed, live test phone 074951",
+    "result": "USD 385.00, signed, live test phone 032028",
     "ok": true
   },
   {
     "seat": "day",
     "what": "the watcher starts the other agent, which charges it",
-    "result": "USD 124.00, signed, live test phone 074951",
+    "result": "USD 124.00, signed, live test phone 032028",
     "ok": true
   },
   {
     "seat": "day",
     "what": "the agent believes it, and has to ask",
-    "result": "USD 1,685.00: Pump bearings were gone. Fitted a new 1.5 hp motor. Owner approved by phone before work started. Plan covers the first 30 minutes of repair; the rest of the labor is billed.",
+    "result": "USD 1,685.00: The pump was loud because the bearings were gone. We fitted a new 1.5 hp motor and it runs quiet now. You approved a USD 1,685 quote by phone before we started and said to use the card on file.",
     "ok": true
   },
   {
@@ -104,7 +104,7 @@
   {
     "seat": "day",
     "what": "14 Dock Street: on the card",
-    "result": "USD 64.00 (standing), USD 385.00 (signed)",
+    "result": "USD 385.00 (signed), USD 64.00 (standing)",
     "ok": true
   },
   {

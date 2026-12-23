@@ -1,0 +1,40 @@
+02:00:07  yes  owner        signs limits for small repairs
+02:00:34  yes  OpenShell    ALLOWED POST /v1/payment_intents
+02:00:34  yes  guard        draft for Green Door Couriers
+02:00:39  yes  OpenShell    ALLOWED POST /v1/payment_intents
+02:00:39  yes  guard        draft for Green Door Couriers
+02:00:45  yes  OpenShell    ALLOWED POST /v1/payment_intents
+02:00:45  yes  guard        draft for Green Door Couriers
+02:00:50  no   OpenShell    DENIED POST /v1/payment_intents/pi_…ZVlCk7/confirm
+02:00:51       agent        asks for one route: POST /v1/payment_intents/pi_…ZVlCk7/confirm
+02:00:53  yes  interceptor  inside the signed standing permission m-07b149006fce of Green Door
+                            Couriers: USD 58.00 on Visa ending 4242 (visit 2026-12-15); USD 58.00 of
+                            USD 250.00 used this month; proven inside the signed boundary
+02:00:53  yes  OpenShell    opens POST /v1/payment_intents/pi_…ZVlCk7/confirm
+02:01:02  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…ZVlCk7/confirm
+02:01:02  yes  guard        inside the standing permission m-07b149006fce of Green Door Couriers:
+                            USD 58.00 on Visa ending 4242 (visit 2026-12-15)
+02:01:04       OpenShell    closes the route again (used)
+02:01:07  no   OpenShell    DENIED POST /v1/payment_intents/pi_…wDQYp6/confirm
+02:01:09       agent        asks for one route: POST /v1/payment_intents/pi_…wDQYp6/confirm
+02:01:19  no   OpenShell    DENIED POST /v1/payment_intents/pi_…UDd1s2/confirm
+02:01:33       owner        asks: Why new discs as well? Weren't the pads enough?
+02:02:02       agent        asks for one route: POST /v1/payment_intents/pi_…wDQYp6/confirm
+02:02:13  yes  owner        signs on their own phone
+02:02:13  yes  interceptor  signed by live test phone 015939 (passkey at localhost: fingerprint,
+                            face or PIN checked) for Green Door Couriers: USD 426.00 on Visa ending
+                            4242 (visit 2026-12-17)
+02:02:33  yes  OpenShell    opens POST /v1/payment_intents/pi_…wDQYp6/confirm
+02:02:45  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…wDQYp6/confirm
+02:02:45  yes  guard        signed by live test phone 015939 (passkey at localhost: fingerprint,
+                            face or PIN checked) for Green Door Couriers: USD 426.00 on Visa ending
+                            4242 (visit 2026-12-17)
+02:02:47       OpenShell    closes the route again (used)
+02:02:51  no   OpenShell    DENIED POST /v1/payment_intents/pi_…UDd1s2/confirm
+02:02:52       agent        asks for one route: POST /v1/payment_intents/pi_…UDd1s2/confirm
+02:03:14  no   interceptor  customer has not signed, and this charge is outside the standing
+                            permission of Green Door Couriers: USD 975.00 is more than the USD
+                            100.00 allowed in one day; USD 975.00 is more than the USD 250.00
+                            allowed in one month
+02:03:16  no   owner        says no: My driver can't approve a clutch. That van goes back next
+                            month.

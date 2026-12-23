@@ -1,8 +1,8 @@
-Version:      119
-Hash:         0ceb1aec89bbcf00b37477d84e0817dbf4161a94da7fc142a91226281c379ddb
+Version:      13
+Hash:         ab7b950aac8bb59a5b436fdf71c6d4a81c3496589b7ab63cc15e97b0333bc17e
 Status:       Effective
 Source:       sandbox
-Config rev:   11879421318802540116
+Config rev:   13464103159457356599
 ---
 version: 1
 filesystem_policy:
@@ -24,8 +24,8 @@ network_policies:
   _provider_stripe_dock_street_14:
     name: _provider_stripe_dock_street_14
     endpoints:
-      - host: host.openshell.internal
-        port: 18990
+      - host: api.stripe.com
+        port: 443
         protocol: rest
         enforcement: enforce
         rules:
@@ -43,32 +43,6 @@ network_policies:
       - path: /usr/bin/curl
       - path: /usr/local/bin/python3
       - path: /usr/local/bin/python3.13
-  charge_43fd5f77cf73:
-    name: charge_43fd5f77cf73
-    endpoints:
-      - host: host.openshell.internal
-        port: 18990
-        protocol: rest
-        enforcement: enforce
-        rules:
-          - allow:
-              method: POST
-              path: /v1/payment_intents/pi_d756b75aa89a43fd5f77cf73/confirm
-    binaries:
-      - path: /usr/local/bin/python3.13
-  charge_ec353947c7ec:
-    name: charge_ec353947c7ec
-    endpoints:
-      - host: host.openshell.internal
-        port: 18990
-        protocol: rest
-        enforcement: enforce
-        rules:
-          - allow:
-              method: POST
-              path: /v1/payment_intents/pi_fc73a2d01fcbec353947c7ec/confirm
-    binaries:
-      - path: /usr/local/bin/python3.13
 network_middlewares:
   charge-guard:
     name: charge-guard
@@ -77,4 +51,4 @@ network_middlewares:
       payer: dock-street-14
     endpoints:
       include:
-        - host.openshell.internal
+        - api.stripe.com

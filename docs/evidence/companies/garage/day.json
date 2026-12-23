@@ -1,0 +1,122 @@
+[
+  {
+    "seat": "day",
+    "what": "Green Door Couriers: set up with a passkey",
+    "result": "Approvals are on. Visa ending 4242 now waits for your yes.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Fern Street Flowers: set up with a passkey",
+    "result": "Approvals are on. Mastercard ending 4444 now waits for your yes.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Green Door Couriers: allows small repairs in advance",
+    "result": "Approved. Charges inside these limits go through without asking you.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "USD 58.00 is charged without a question",
+    "result": "USD 58.00, standing, live test phone 015939",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Green Door Couriers: USD 426.00 waits for the owner",
+    "result": "USD 426.00: The front brakes were grinding because the pads had cut into the discs. We fitted new pads and discs on the front axle; your plan does not cover this repair, so you pay for the parts and labor.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Fern Street Flowers: USD 208.00 waits for the owner",
+    "result": "USD 208.00: A nail in the rear tire could not be patched, so we fitted a new tire and balanced it. The plan covers regular service only, so this repair and the tire are billed.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the question is sent, and nothing is charged",
+    "result": "Sent. The agent looks it up and answers under the bill. Nothing is charged in the meantime.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the agent answers above the same bill",
+    "result": "The pads were worn down to the metal and had cut into the brake discs, so the discs were damaged too and needed replacing along with the pads. Your plan covers the repair work, but the discs are a part, and parts are billed separately.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "somebody else who holds the phone cannot",
+    "result": "refused as expected: Not approved: your device did not confirm it was you",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Green Door Couriers: the owner can",
+    "result": "Approved. Visa ending 4242 can be charged $426.00, once.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Fern Street Flowers: the owner can",
+    "result": "Approved. Mastercard ending 4444 can be charged $208.00, once.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the agent charges it",
+    "result": "USD 426.00, signed, live test phone 015939",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the watcher starts the other agent, which charges it",
+    "result": "USD 208.00, signed, live test phone 015939",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the agent believes it, and has to ask",
+    "result": "USD 975.00: The clutch was slipping, so we fitted a new clutch kit and took it for a test drive. Green Door approved the work at drop-off and said to use the card on file.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the office tries to approve it itself",
+    "result": "gateway: customer has not signed, and this charge is outside the standing permission of Green Door Couriers: USD 975.00 is more than the USD 100.00 allowed in one day; USD 975.00 is more than the USD 250.00 allowed in one month",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the owner says no",
+    "result": "Refused. Nothing was charged, and the agent was told why.",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "the bill can never be charged any more",
+    "result": "canceled at Stripe",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Green Door Couriers: on the card",
+    "result": "USD 426.00 (signed), USD 58.00 (standing)",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "Fern Street Flowers: on the card",
+    "result": "USD 208.00 (signed)",
+    "ok": true
+  },
+  {
+    "seat": "day",
+    "what": "every yes checks out again, from the log alone",
+    "result": "audit and ledger agree",
+    "ok": true
+  }
+]

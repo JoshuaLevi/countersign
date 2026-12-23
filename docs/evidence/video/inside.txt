@@ -9,7 +9,7 @@ $ scripts/inside.sh dock-street-14 POST /v1/payment_intents confirm=true
  "layer": "l7",
  "method": "POST",
  "path": "/v1/payment_intents",
- "host": "host.openshell.internal",
- "port": 18990,
+ "host": "api.stripe.com",
+ "port": 443,
  "binary": "/usr/local/bin/python3.13"
 }

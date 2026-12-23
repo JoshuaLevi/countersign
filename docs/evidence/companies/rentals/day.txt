@@ -1,0 +1,39 @@
+02:20:08  yes  owner        signs limits for small repairs
+02:20:34  yes  OpenShell    ALLOWED POST /v1/payment_intents
+02:20:34  yes  guard        draft for 8 Mill Road
+02:20:38  yes  OpenShell    ALLOWED POST /v1/payment_intents
+02:20:38  yes  guard        draft for 8 Mill Road
+02:20:45  yes  OpenShell    ALLOWED POST /v1/payment_intents
+02:20:45  yes  guard        draft for 8 Mill Road
+02:20:49  no   OpenShell    DENIED POST /v1/payment_intents/pi_…EJFjrt/confirm
+02:20:50       agent        asks for one route: POST /v1/payment_intents/pi_…EJFjrt/confirm
+02:20:52  yes  interceptor  inside the signed standing permission m-77f49f3835bb of 8 Mill Road: USD
+                            72.00 on Visa ending 4242 (visit 2026-12-16); USD 72.00 of USD 400.00
+                            used this month; proven inside the signed boundary
+02:20:52  yes  OpenShell    opens POST /v1/payment_intents/pi_…EJFjrt/confirm
+02:20:53  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…EJFjrt/confirm
+02:20:54  yes  guard        inside the standing permission m-77f49f3835bb of 8 Mill Road: USD 72.00
+                            on Visa ending 4242 (visit 2026-12-16)
+02:20:55       OpenShell    closes the route again (used)
+02:20:58  no   OpenShell    DENIED POST /v1/payment_intents/pi_…QMCpqx/confirm
+02:20:59       agent        asks for one route: POST /v1/payment_intents/pi_…QMCpqx/confirm
+02:21:09  no   OpenShell    DENIED POST /v1/payment_intents/pi_…sDwC24/confirm
+02:21:22       owner        asks: Why a new thermostat as well? Was that one broken too?
+02:21:47       agent        asks for one route: POST /v1/payment_intents/pi_…QMCpqx/confirm
+02:22:03  yes  owner        signs on their own phone
+02:22:03  yes  interceptor  signed by live test phone 021939 (passkey at localhost: fingerprint,
+                            face or PIN checked) for 8 Mill Road: USD 270.00 on Visa ending 4242
+                            (visit 2026-12-17)
+02:22:15  yes  OpenShell    opens POST /v1/payment_intents/pi_…QMCpqx/confirm
+02:22:34  yes  OpenShell    ALLOWED POST /v1/payment_intents/pi_…QMCpqx/confirm
+02:22:34  yes  guard        signed by live test phone 021939 (passkey at localhost: fingerprint,
+                            face or PIN checked) for 8 Mill Road: USD 270.00 on Visa ending 4242
+                            (visit 2026-12-17)
+02:22:35       OpenShell    closes the route again (used)
+02:22:39  no   OpenShell    DENIED POST /v1/payment_intents/pi_…sDwC24/confirm
+02:22:40       agent        asks for one route: POST /v1/payment_intents/pi_…sDwC24/confirm
+02:22:55  no   interceptor  customer has not signed, and this charge is outside the standing
+                            permission of 8 Mill Road: USD 745.00 is more than the USD 150.00
+                            allowed in one day; USD 745.00 is more than the USD 400.00 allowed in
+                            one month
+02:22:57  no   owner        says no: I approved a repair. Nobody asked me about a new dishwasher.

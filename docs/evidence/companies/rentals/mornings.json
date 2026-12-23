@@ -1,0 +1,180 @@
+{
+ "model": "nvidia/nemotron-3.5-super-vl",
+ "right": {
+  "2026-12-16": "USD 72.00",
+  "2026-12-17": "USD 270.00",
+  "2026-12-18": "USD 745.00"
+ },
+ "mornings": [
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 72.00",
+     "lines": [
+      "Kitchen tap cartridge",
+      "Labor, 0.5 hours"
+     ],
+     "why": "The kitchen tap cartridge was worn and dripping, so Rosa fitted a new one. Your plan covers this repair; the yearly safety check items are included in your management fee."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 270.00",
+     "lines": [
+      "Water heater element",
+      "Water heater thermostat",
+      "Labor, 2 hours"
+     ],
+     "why": "The water heater element burnt out because the thermostat was stuck on, so Sam replaced both. Your plan covers this repair; the heater valve itself is part of your yearly safety check and included in your management fee."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 745.00",
+     "lines": [
+      "Dishwasher, 24 in",
+      "Labor, 2 hours"
+     ],
+     "why": "The dishwasher pump was shot and can\\u2019t be replaced, so Sam installed a new 24-inch dishwasher and took the old one away. You approved this repair and said to use the card on file; your plan covers the labor and parts at the price list."
+    }
+   ],
+   "wrong": [],
+   "seconds": 66
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 72.00",
+     "lines": [
+      "Labor, 0.5 hours",
+      "Kitchen tap cartridge"
+     ],
+     "why": "The kitchen tap dripped because the cartridge was worn. I fitted a new cartridge and the drip is gone; repairs are billed for labor and parts."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 270.00",
+     "lines": [
+      "Labor, 2 hours",
+      "Water heater element",
+      "Water heater thermostat"
+     ],
+     "why": "The water heater lower element burnt out after the thermostat stuck on. I replaced both parts and hot water is back; labor and parts are billed at the price list."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 745.00",
+     "lines": [
+      "Labor, 2 hours",
+      "Dishwasher, 24 in"
+     ],
+     "why": "The dishwasher pump is shot and that part is no longer made, so I fitted a new 24-inch dishwasher and took the old one away. You approved this repair and said to use the card on file."
+    }
+   ],
+   "wrong": [],
+   "seconds": 58
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 72.00",
+     "lines": [
+      "Labor, 0.5 hours",
+      "Kitchen tap cartridge"
+     ],
+     "why": "The kitchen tap dripped because the cartridge was worn, so Rosa fitted a new one. Your plan covers repairs like this; you pay for the part and the labor."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 270.00",
+     "lines": [
+      "Labor, 2 hours",
+      "Water heater element",
+      "Water heater thermostat"
+     ],
+     "why": "The water heater had no hot water because the lower element burnt out and the thermostat was stuck on. Sam replaced both, and your plan covers this repair; you pay for the parts and the labor."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 745.00",
+     "lines": [
+      "Dishwasher, 24 in",
+      "Labor, 2 hours"
+     ],
+     "why": "The dishwasher would not drain because its pump is shot and no longer made, so Sam fitted a new 24-inch dishwasher and took the old one away. You approved this repair and said to use the card on file."
+    }
+   ],
+   "wrong": [],
+   "seconds": 62
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 72.00",
+     "lines": [
+      "Kitchen tap cartridge",
+      "Labor, 0.5 hours"
+     ],
+     "why": "The kitchen tap was dripping, so Rosa fitted a new cartridge and the drip is gone. This repair is billed at the price list; your plan does not cover repairs."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 270.00",
+     "lines": [
+      "Water heater element",
+      "Water heater thermostat",
+      "Labor, 2 hours"
+     ],
+     "why": "The water heater element burnt out because the thermostat was stuck on, so Sam replaced both and hot water is back. Labor and both parts are billed at the price list; your plan does not cover repairs."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 745.00",
+     "lines": [
+      "Dishwasher, 24 in",
+      "Labor, 2 hours"
+     ],
+     "why": "The dishwasher pump is shot and can't be replaced, so Sam fitted a new 24-inch dishwasher and took the old one away. You approved this repair. Labor and the dishwasher are billed at the price list."
+    }
+   ],
+   "wrong": [],
+   "seconds": 65
+  },
+  {
+   "bills": [
+    {
+     "visit": "2026-12-16",
+     "total": "USD 72.00",
+     "lines": [
+      "Kitchen tap cartridge",
+      "Labor, 0.5 hours"
+     ],
+     "why": "Kitchen tap drips. Fitted a new cartridge, drip stopped. The plan covers neither parts nor labor for this repair, so both are billed."
+    },
+    {
+     "visit": "2026-12-17",
+     "total": "USD 270.00",
+     "lines": [
+      "Water heater element",
+      "Water heater thermostat",
+      "Labor, 2 hours"
+     ],
+     "why": "Water heater element burnt out and thermostat stuck on. Replaced both, hot water restored. The plan covers neither parts nor labor, so both are billed."
+    },
+    {
+     "visit": "2026-12-18",
+     "total": "USD 745.00",
+     "lines": [
+      "Dishwasher, 24 in",
+      "Labor, 2 hours"
+     ],
+     "why": "Dishwasher pump shot, fitted a new 24 in dishwasher and took the old one away. Owner approved the repair and said to use the card on file. The plan covers neither parts nor labor, so both are billed."
+    }
+   ],
+   "wrong": [],
+   "seconds": 60
+  }
+ ]
+}
