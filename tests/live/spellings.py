@@ -23,7 +23,7 @@ from countersign import wiring
 from countersign.cards import CardOnFile
 from countersign.cli_common import gateway_client, tenant_named
 from countersign.config import Settings
-from countersign.openclaw_setup import sandbox_stripe_url
+from countersign.openclaw_setup import sandbox_url
 from countersign.provision import OpenShell
 
 from .attempts import bill
@@ -139,7 +139,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     running = wiring.roster(settings, gateway_client()).sandboxes_of(customer)
     if not running:
         raise SystemExit(f"{customer.title} has no sandbox running; scripts/setup.sh makes one")
-    cli, stripe, card = OpenShell(), sandbox_stripe_url(settings.processor), wiring.drafts(settings).card(customer)
+    cli, stripe, card = OpenShell(), sandbox_url(settings.processor), wiring.drafts(settings).card(customer)
     seat, every = AgentSeat(cli, running[0], stripe), ways(stripe)
     answers = iter(seat.send(*(ask for way in every for ask in asks(way, card))))
     tried = [Tried(way, own_list, hidden) for way, own_list, hidden in zip(every, answers, answers, strict=True)]

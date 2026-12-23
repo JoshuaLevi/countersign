@@ -22,7 +22,7 @@ from countersign.audit import AuditError
 AGENT, OWNER, OPENSHELL, GUARD, INTERCEPTOR = "agent", "owner", "OpenShell", "guard", "interceptor"
 OPENCLAW = "OpenClaw"
 APPROVALS = frozenset({"ApproveDraftChunk", "ApproveAllDraftChunks"})
-READING = frozenset({"read", "list"})
+READING = frozenset({"read", "list", "open"})
 SETTLE_SECONDS, LOOK_SECONDS = 1.0, 0.25  # a log can be a moment late
 LINE = re.compile(r"^\[(\d+\.\d+)\] \[\w+\s*\] \[OCSF\s*\] \[ocsf\] (\S+) \[\w+\s*\] (.*)$")
 WRITTEN = re.compile(r"^\[(\d+\.\d+)\] ")
@@ -104,7 +104,8 @@ def _closed(record: Mapping[str, Any]) -> str:
     outcome = str(record.get("outcome"))
     if outcome not in NEVER_USED:
         return f"closes the route again ({outcome})"
-    return f"closes the route for {_short(str(record.get('payment_id')))}: {NEVER_USED[outcome]}"
+    which = f"for {_short(str(record['payment_id']))}" if "payment_id" in record else "again"
+    return f"closes the route {which}: {NEVER_USED[outcome]}"
 
 
 def _told(kind: Any, record: Mapping[str, Any]) -> tuple[str, str, bool | None] | None:
@@ -115,6 +116,8 @@ def _told(kind: Any, record: Mapping[str, Any]) -> tuple[str, str, bool | None] 
         "signature": (OWNER, "signs on their own phone", True),
         "question": (OWNER, f"asks: {record.get('question')}", None),
         "rejection": (OWNER, f"says no: {record.get('reason')}", False),
+        "request_signature": (OWNER, f"signs: {record.get('says')}", True),
+        "request_rejection": (OWNER, f"says no to: {record.get('says')} ({record.get('reason')})", False),
         "mandate_signed": (OWNER, "signs limits for small repairs", True),
         "mandate_withdrawn": (OWNER, "ends the limits for small repairs", None),
         "route_closed": (OPENSHELL, _closed(record), None),

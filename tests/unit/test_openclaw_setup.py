@@ -25,7 +25,7 @@ from countersign.openclaw_setup import (
     missing_agent_binaries,
     render_config,
     render_customer,
-    sandbox_stripe_url,
+    sandbox_url,
 )
 from tests.unit.factories import CARD_A, CARD_B, TENANT_A, TENANT_B, make_settings
 
@@ -78,7 +78,7 @@ def test_the_desk_knows_its_own_customer_and_card_only() -> None:
 def test_a_sandbox_reaches_stripe_by_its_public_name_and_the_stand_in_by_the_hosts(
     processor: Processor, url: str
 ) -> None:
-    assert sandbox_stripe_url(processor) == url
+    assert sandbox_url(processor) == url
 
 
 def test_every_tool_runs_in_the_customers_sandbox(tmp_path: Path) -> None:

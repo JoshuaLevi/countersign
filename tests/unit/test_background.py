@@ -13,7 +13,9 @@ from countersign.boundary import RULES, BoundaryError
 from countersign.payer.background import Caretaker, Clerk, RouteCloser, leftover_routes
 
 from .factories import FILTER, PAYMENT_ID, TENANT_A, TENANT_B, charge_rule, make_charge
+from .service_world import LOGIN, ME, ServiceWorld, request_rule
 from .test_mandate_office import Office
+from .worlds import FakePolicies
 
 pytestmark = pytest.mark.unit
 
@@ -108,10 +110,10 @@ def test_the_clerk_works_until_it_is_told_to_stop() -> None:
 
 def test_a_route_left_open_by_a_stopped_page_is_found_again(tmp_path: Path) -> None:
     desk = Office(tmp_path)
-    assert leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,)) == ()
+    assert leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,), TENANT_A) == ()
     rules = {**desk.policies.policy[RULES], "charge_f8hxJH": charge_rule()}
     desk.policies.policy = {**desk.policies.policy, RULES: rules}
-    (found,) = leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,))
+    (found,) = leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,), TENANT_A)
     assert (found.sandbox, found.rule_name, found.about) == (TENANT_A.sandbox, "charge_f8hxJH", PAYMENT_ID)
 
 
@@ -205,4 +207,12 @@ def test_a_policy_that_cannot_be_read_is_not_mistaken_for_no_routes(tmp_path: Pa
     desk = Office(tmp_path)
     desk.policies.error = BoundaryError("the gateway did not answer")
     with pytest.raises(BoundaryError):
-        leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,))
+        leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,), TENANT_A)
+
+
+def test_a_request_somewhere_else_that_was_left_open_is_found_too(tmp_path: Path) -> None:
+    world = ServiceWorld(tmp_path)
+    rules = {"ask_1": request_rule(LOGIN), "other": request_rule("/repos/ada/shop/branches", "GET")}
+    policies = FakePolicies({RULES: rules})
+    (found,) = leftover_routes(world.settings, policies, (ME.sandbox,), ME)
+    assert (found.sandbox, found.rule_name, found.about) == (ME.sandbox, "ask_1", world.statement(LOGIN).about)

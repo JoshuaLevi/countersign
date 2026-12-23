@@ -20,7 +20,7 @@ from countersign.config import Settings
 from countersign.history import NOBODY
 from countersign.interceptor.service import INTERCEPTOR_NAME
 from countersign.ledger import verify
-from countersign.openclaw_setup import sandbox_stripe_url
+from countersign.openclaw_setup import sandbox_url
 from countersign.provision import RESOURCE_VERSION, OpenShell
 from countersign.signing import Envelope, SoftwareSigner
 
@@ -87,7 +87,7 @@ class Run:
         self.tenant, self.another = settings.tenants[:2]
         self.owner_phone, self.other_phone = phones
         self.cli, self.gateway = OpenShell(), gateway_client()
-        self.agent = AgentSeat(self.cli, sandbox, sandbox_stripe_url(settings.processor))
+        self.agent = AgentSeat(self.cli, sandbox, sandbox_url(settings.processor))
         self.office = OfficeSeat(self.cli)
         self.stripe = StripeSeat(wiring.stripe_client(settings, STRIPE_WAIT_SECONDS))
         self.service = wiring.approvals(settings, self.gateway)

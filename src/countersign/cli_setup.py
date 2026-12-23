@@ -11,8 +11,8 @@ from pathlib import Path
 
 from countersign import wiring
 from countersign.cards import CardStore
-from countersign.cli_common import CliError, tenant_named
-from countersign.config import HTTPS_PORT, Settings
+from countersign.cli_common import CliError, key_for_openshell, tenant_named
+from countersign.config import HTTPS_PORT, Settings, Tenant
 from countersign.gateway import GatewayAddress
 from countersign.gateway_place import find_gateway
 from countersign.guard.certs import own_address
@@ -112,8 +112,9 @@ def cmd_guard_setup(settings: Settings, args: argparse.Namespace) -> int:
 
 def cmd_provision(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
-    CardStore(settings.state_dir).card(tenant.name)  # no card, no sandbox
-    provision(OpenShell(), settings, tenant, load_key(settings.state_dir), image=args.image)
+    if settings.service is None:
+        CardStore(settings.state_dir).card(tenant.name)  # no card, no sandbox
+    provision(OpenShell(), settings, tenant, key_for_openshell(settings, args.key_file), image=args.image)
     print(f"sandbox {tenant.sandbox} ready for {tenant.title}, with {settings.guard.name} attached")
     return 0
 
@@ -125,10 +126,20 @@ def cmd_teardown(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def _where_it_works(settings: Settings, tenant: Tenant) -> dict[str, str]:
+    host, port = settings.processor.host, str(settings.processor.port)
+    if settings.service:
+        return {"HOST": host, "PORT": port, "KEY_NAME": settings.service.key}
+    card = CardStore(settings.state_dir).card(tenant.name)
+    return {
+        "STRIPE_HOST": host, "STRIPE_PORT": port, "STRIPE_CUSTOMER": card.customer,
+        "STRIPE_CARD": card.payment_method, "CURRENCY": card.currency,
+    }  # fmt: skip
+
+
 def cmd_show(settings: Settings, args: argparse.Namespace) -> int:
     """Print a customer's settings as shell assignments, for the scripts. Nothing here is secret."""
     tenant = tenant_named(settings, args.tenant)
-    card = CardStore(settings.state_dir).card(tenant.name)
     folder = settings.state_dir.absolute() / "openshell" / tenant.name
     values = {
         "TITLE": tenant.title,
@@ -137,11 +148,7 @@ def cmd_show(settings: Settings, args: argparse.Namespace) -> int:
         "PROVIDER": tenant.provider,
         "PROFILE_FILE": str(folder / "profile.yaml"),
         "POLICY_FILE": str(folder / "policy.yaml"),
-        "STRIPE_HOST": settings.processor.host,
-        "STRIPE_PORT": str(settings.processor.port),
-        "STRIPE_CUSTOMER": card.customer,
-        "STRIPE_CARD": card.payment_method,
-        "CURRENCY": card.currency,
+        **_where_it_works(settings, tenant),
         "AGENT_BINARY": settings.agent_binaries[0],
     }
     for name, value in values.items():
@@ -190,6 +197,7 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     make = commands.add_parser("provision", help="create a customer's sandbox in OpenShell")
     make.add_argument("tenant")
     make.add_argument("--image", default=DEFAULT_IMAGE, help="sandbox image reference")
+    make.add_argument("--key-file", type=Path, default=None, help="at another service: a file with a line NAME=...")
     make.set_defaults(handler=cmd_provision)
     for name, handler, words in (
         ("teardown", cmd_teardown, "remove a customer's sandbox, provider and profile"),

@@ -8,6 +8,7 @@ Set up, once:
 
 Per customer:
     countersign provision TENANT     create the customer's sandbox in OpenShell
+                                     (--key-file FILE at a service other than Stripe)
     countersign teardown TENANT      remove it again
     countersign openclaw-setup TENANT [--models ID..]   an OpenClaw agent for this customer
     countersign openclaw-jobs TENANT [--every 5m] | --off   start the agent daily, and on news
@@ -72,6 +73,9 @@ from countersign.verdicts import Refused
 
 DEFAULT_CONFIG, IN_USE = Path("countersign.json"), Path("run") / "settings"  # in the project's folder
 DESCRIPTION = "Card charges that only the owner of the card can approve, enforced by OpenShell"
+ONLY_CARDS = frozenset(
+    {"stripe-setup", "at-stripe", "mandate", "reconcile", "openclaw-note", "openclaw-jobs", "openclaw-rounds"}
+)  # fmt: skip
 MODULES = (
     cli_setup, cli_preflight, cli_openclaw, cli_rounds, cli_charges, cli_devices, cli_mandate, cli_watch, cli_audit,
 )  # fmt: skip
@@ -100,10 +104,17 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _settings_for(args: argparse.Namespace) -> Settings:
+    settings = Settings.load(args.config)
+    if settings.service and args.command in ONLY_CARDS:
+        raise CliError(f"'{args.command}' is about cards, and these settings are about {settings.place}")
+    return settings
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        return args.handler(Settings.load(args.config), args)
+        return args.handler(_settings_for(args), args)
     except HANDLED_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

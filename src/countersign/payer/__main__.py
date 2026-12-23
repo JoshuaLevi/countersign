@@ -1,4 +1,4 @@
-"""Run the customer page.
+"""Run the page where people say yes or no: to charges on their card, or to requests at another service.
 
     python -m countersign.payer --config countersign.json
 
@@ -12,7 +12,7 @@ import argparse
 import json
 import sys
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -28,11 +28,14 @@ from countersign.links import LINKS_FILE_NAME, LinkStore
 from countersign.payer.app import CustomerPage, redact
 from countersign.payer.background import Caretaker, Clerk, RouteCloser, leftover_routes
 from countersign.payer.bell import bell_of
+from countersign.payer.person_page import PersonPage
+from countersign.payer.request_page import RequestPage
 from countersign.scope import GatewayScope
 from countersign.stripe.keys import KeyFileError
 
 MAX_BODY_BYTES = 64 * 1024
 LISTEN_HOST = "127.0.0.1"
+Work = Callable[[threading.Event], None]
 
 
 def _log(entry: Mapping[str, Any]) -> None:
@@ -49,7 +52,7 @@ def _caretaker(settings: Settings, gateway: GatewayClient, close: RouteCloser) -
     policies = PolicyReader()
 
     def open_routes(tenant: Tenant) -> tuple[Approved, ...]:
-        return leftover_routes(settings, policies, GatewayScope(settings, gateway).sandboxes_of(tenant))
+        return leftover_routes(settings, policies, GatewayScope(settings, gateway).sandboxes_of(tenant), tenant)
 
     return Caretaker(open_routes, settings.tenants, close, _say)
 
@@ -71,14 +74,30 @@ def customer_page(settings: Settings, gateway: GatewayClient) -> tuple[CustomerP
     return page, close
 
 
+def request_page(settings: Settings, gateway: GatewayClient) -> tuple[RequestPage, RouteCloser]:
+    service = wiring.request_approvals(settings, gateway)
+    close = RouteCloser(service, _say, lambda: None)
+    links = LinkStore(settings.state_dir / LINKS_FILE_NAME)
+    return RequestPage(settings, links, wiring.devices(settings), service, close), close
+
+
+def put_together(settings: Settings, gateway: GatewayClient) -> tuple[PersonPage, RouteCloser, tuple[Work, ...]]:
+    """The page, what closes the routes it opens, and what runs next to it."""
+    if settings.service:
+        return *request_page(settings, gateway), ()
+    page, close = customer_page(settings, gateway)
+    clerk = Clerk(page.office, settings.tenants, close, _say)
+    return page, close, (clerk.run, bell_of(page, _say).run)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Customer page: people approve charges on their card here")
+    parser = argparse.ArgumentParser(description="The page where people say yes or no to what an agent wants to do")
     parser.add_argument("--config", type=Path, required=True, help="path to countersign.json")
     args = parser.parse_args(argv)
     try:
         settings = Settings.load(args.config)
         gateway = GatewayClient(GatewayAddress.from_openshell_cli())
-        page, close = customer_page(settings, gateway)
+        page, close, work_beside = put_together(settings, gateway)
         address = (LISTEN_HOST, settings.payer_port)
         server = make_server(address, page.router(), max_body_bytes=MAX_BODY_BYTES, access_log=_log)
     except (ConfigError, GatewayError, KeyFileError, LedgerError, OSError) as exc:
@@ -87,8 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     caretaker = _caretaker(settings, gateway, close)
     caretaker.round()  # an earlier run may have stopped between opening a route and closing it
     stop = threading.Event()
-    clerk = Clerk(page.office, settings.tenants, close, _say)
-    for work in (clerk.run, caretaker.run, bell_of(page, _say).run):
+    for work in (caretaker.run, *work_beside):
         threading.Thread(target=work, args=(stop,), daemon=True).start()
     _say(f"customer page listening on http://{LISTEN_HOST}:{server.server_port}")
     try:

@@ -11,13 +11,10 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
-import urllib.error
 import urllib.parse
-import urllib.request
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -25,18 +22,16 @@ from typing import Any
 
 from countersign.config import Processor
 from countersign.guard.judge import ChargeGuard
-from countersign.guard.requests import Asked
-from countersign.httpkit import Request, Response, Router, make_server
+from countersign.httpkit import Response, Router, make_server
 from countersign.ledger import Ledger
 from countersign.mandate_office import MandateOffice
 from countersign.openclaw_setup import Layout, Runtime, install, render_customer
-from countersign.profiles import render_profile
 from countersign.stripe.client import StripeClient
 from countersign.stripe.double import StripeDouble, build_router
-from countersign.verdicts import Refused
 from tests.unit.factories import CARD_A, CARD_B, TENANT_A
 from tests.unit.test_approvals import Desk
 
+from .little_openshell import LittleOpenShell
 from .serving import serving
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,11 +41,7 @@ PLACEHOLDER = "openshell:resolve:env:STRIPE_API_KEY"
 SANDBOX = TENANT_A.sandbox
 
 
-def _fits(pattern: str, path: str) -> bool:
-    return re.fullmatch(re.escape(pattern).replace(r"\*", "[^/]+"), path) is not None
-
-
-class Street(Desk):
+class Street(LittleOpenShell, Desk):
     """The agent's surroundings, with the real guard and the real interceptor rules."""
 
     def __init__(self, state: Path, gate: str, stripe: str, double: StripeDouble, workspace: Path) -> None:
@@ -61,85 +52,12 @@ class Street(Desk):
             processor=Processor(str(address.hostname), int(address.port or 80)),
             agent_binaries=(os.path.realpath(sys.executable),),
         )
-        self.stripe_url, self.double, self.workspace = stripe, double, workspace
+        self.double, self.workspace, self.advisor = double, workspace, ""
         self.guard = ChargeGuard(self.drafts, self.evidence, self.standing)
-        self.advisor = ""
-        self.refused: list[str] = []
-        self.sent: list[tuple[str, str]] = []
-        self.loses: list[str] = []  # methods whose next answer never reaches the sandbox
-        self.too_busy = 0  # how many of the next requests Stripe turns away for coming too fast
-        self.guard_restarts = 0  # how many of the next requests find no guard, so OpenShell stops them
-        self.meanwhile: Callable[[], object] = lambda: None  # what others do while the agent waits for a decision
-        self.loading = 0  # how many of the next answers say that an approved route is not open yet
+        self.put_a_network_around(TENANT_A, stripe, KEY, PLACEHOLDER)
 
-    # what the sandbox's network does
-
-    def _open_routes(self) -> list[dict[str, str]]:
-        profile = render_profile(self.settings, TENANT_A)
-        endpoints = list(profile["endpoints"])
-        removed = {name for _, name in self.gateway.removed}
-        for item in self.gateway.items:
-            if item.status == "approved" and item.rule_name not in removed:
-                endpoints += item.rule["endpoints"]
-        return [rule["allow"] for endpoint in endpoints for rule in endpoint["rules"]]
-
-    def answers(self, request: Request) -> Response:
-        assert request.headers.get("authorization") == f"Bearer {PLACEHOLDER}"  # never the key itself
-        allowed = any(r["method"] == request.method and _fits(r["path"], request.path) for r in self._open_routes())
-        if not allowed:
-            return self._no({"error": "policy_denied", "next_steps": "submit a proposal"})
-        if self.guard_restarts:
-            self.guard_restarts -= 1
-            return self._no({"error": "middleware_failed"})
-        headers = tuple((k, v) for k, v in request.headers.items() if k != "authorization")
-        asked = Asked(request.method, request.path, urllib.parse.urlencode(request.query), headers, request.body)
-        try:
-            forward = self.guard.judge(TENANT_A, SANDBOX, asked)
-        except Refused as refused:
-            return self._no({"error": "middleware_denied", "reason_code": refused.code})
-        self.sent.append((request.method, request.path))
-        if self.too_busy:
-            self.too_busy -= 1
-            return Response(429, json.dumps({"error": {"code": "rate_limit", "message": "Slow down."}}).encode())
-        query = f"?{urllib.parse.urlencode(request.query)}" if request.query else ""
-        out = urllib.request.Request(
-            f"{self.stripe_url}{request.path}{query}", data=forward.body, method=request.method,
-            headers={**forward.headers, "Authorization": f"Bearer {KEY}"},
-        )  # fmt: skip
-        try:
-            with urllib.request.urlopen(out, timeout=5) as answer:
-                return Response(answer.status, answer.read())
-        except urllib.error.HTTPError as exc:
-            return Response(exc.code, exc.read())
-
-    def _no(self, doc: dict[str, str]) -> Response:
-        self.refused.append(doc.get("reason_code") or doc["error"])
-        return Response(403, json.dumps(doc).encode())
-
-    # what OpenShell's policy advisor does
-
-    def proposed(self, request: Request) -> Response:
-        body = request.json()
-        rule, chunk = body["operations"][0]["addRule"]["rule"], f"chunk-{len(self.gateway.items):04d}"
-        self.ask(rule, SANDBOX, chunk, body["intent_summary"])
-        return Response(202, json.dumps({"accepted_chunk_ids": [chunk]}).encode())
-
-    def decision(self, request: Request) -> Response:
-        chunk = request.params["chunk"]
-        if self._status(chunk) == "pending":
-            self.meanwhile()
-        status = self._status(chunk)
-        if status is None:
-            return Response(404, json.dumps({"error": "chunk_not_found"}).encode())
-        reason = next((r for _, c, r in self.gateway.rejected if c == chunk), "")
-        loaded = status == "approved" and not self.loading
-        if status == "approved" and self.loading:
-            self.loading -= 1
-        doc = {"chunk_id": chunk, "status": status, "policy_reloaded": loaded, "rejection_reason": reason}
-        return Response(200, json.dumps(doc).encode())
-
-    def _status(self, chunk: str) -> str | None:
-        return next((p.status for p in self.gateway.items if p.chunk_id == chunk), None)
+    def put_before_owner(self, rule: dict[str, Any], chunk: str, words: str) -> None:
+        self.ask(rule, SANDBOX, chunk, words)
 
     # the agent's helper, and the owner's phone
 

@@ -9,13 +9,14 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from countersign.approvals import ApprovalError, Approved
 from countersign.boundary import RULES, BoundaryError
 from countersign.config import Settings, Tenant
 from countersign.mandate_decisions import Policies
-from countersign.routes import NotSignable, charge_route
+from countersign.request_statements import RequestStatement
+from countersign.routes import NotSignable, charge_route, request_route
 from countersign.scope import ScopeError
 
 CLERK_SECONDS = 2.0
@@ -83,7 +84,7 @@ def _place(approved: Approved) -> tuple[str, str]:
 
 @dataclass
 class Caretaker:
-    """Finds charge routes that nobody closes, and has them closed.
+    """Finds routes that nobody closes, and has them closed.
 
     An earlier page stopped half-way, closing failed, or somebody signed from the command line. After
     the first round a route is only taken over when it was there a round ago too: until then,
@@ -150,16 +151,22 @@ class Clerk:
             self.round()
 
 
+def _opened_by(rule: Any, settings: Settings, tenant: Tenant) -> str:
+    """The one charge or request that a rule opens; raises ``NotSignable`` when it opens something else."""
+    if settings.service:
+        return RequestStatement.name_of(tenant.name, request_route(rule, settings))
+    return charge_route(rule, settings.processor, settings.agent_binaries).payment_id
+
+
 def leftover_routes(
-    settings: Settings, policies: Policies, sandboxes: Sequence[str]
+    settings: Settings, policies: Policies, sandboxes: Sequence[str], tenant: Tenant
 ) -> tuple[Approved, ...]:
-    """The charge routes that are open now in these sandboxes."""
+    """The routes that somebody's yes opened and that are still there, in this customer's sandboxes."""
     found: list[Approved] = []
     for sandbox in sandboxes:
         for name, rule in (policies.effective_policy(sandbox).get(RULES) or {}).items():
             try:
-                route = charge_route(rule, settings.processor, settings.agent_binaries)
+                found.append(Approved(sandbox, "", name, 0, "", _opened_by(rule, settings, tenant)))
             except NotSignable:
                 continue
-            found.append(Approved(sandbox, "", name, 0, "", route.payment_id))
     return tuple(found)

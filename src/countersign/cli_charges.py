@@ -1,4 +1,4 @@
-"""The customer's side of a charge from the terminal: see it, sign it with a test device, refuse it.
+"""The customer's side from the terminal: see what waits, sign it with a test device, refuse it.
 
 Real customers use the page. These commands exist for tests, for the scripted
 demo, and to show that the operator's own seat has no way around a signature.
@@ -21,6 +21,7 @@ from countersign.cli_common import (
 )
 from countersign.config import Settings
 from countersign.links import LINKS_FILE_NAME, LinkStore
+from countersign.request_approvals import PendingRequest
 from countersign.signing import SoftwareSigner
 
 LOCAL_BASES = ("http://127.0.0.1", "http://localhost")
@@ -47,20 +48,31 @@ def _show_charge(item: PendingCharge) -> None:
     print(f"    {charge.description}")
 
 
+def _show_request(item: PendingRequest) -> None:
+    route = item.statement.route
+    print(f"  chunk {item.proposal.chunk_id}: {item.statement.says}")
+    print(f"    {route.method} {route.path} at {route.host}")
+    if item.proposal.rationale:
+        print(f"    the agent's note, not checked: {item.proposal.rationale}")
+
+
 def _show_refused(item: Unsignable) -> None:
     print(f"  chunk {item.proposal.chunk_id}: REFUSED, {item.reason}")
 
 
 def cmd_pending(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
-    payable, unpayable = wiring.approvals(settings, gateway_client()).pending(tenant)
+    payable, unpayable = wiring.desk(settings, gateway_client()).pending(tenant)
     if args.json:
         views = {"payable": [p.to_view() for p in payable], "unpayable": [u.to_view() for u in unpayable]}
         print(json.dumps(views, indent=2))
         return 0
-    print(f"{tenant.title}: {len(payable)} charge(s) to sign, {len(unpayable)} request(s) nobody can sign")
+    if settings.service:
+        print(f"{tenant.title}: {len(payable)} request(s) to sign, {len(unpayable)} that nobody can sign")
+    else:
+        print(f"{tenant.title}: {len(payable)} charge(s) to sign, {len(unpayable)} request(s) nobody can sign")
     for item in payable:
-        _show_charge(item)
+        _show_request(item) if isinstance(item, PendingRequest) else _show_charge(item)
     for refused in unpayable:
         _show_refused(refused)
     return 0
@@ -69,11 +81,11 @@ def cmd_pending(settings: Settings, args: argparse.Namespace) -> int:
 def cmd_sign(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
     signer = software_device(settings, args.device or args.tenant)
-    service = wiring.approvals(settings, gateway_client())
+    service = wiring.desk(settings, gateway_client())
     payable, _ = service.pending(tenant)
     chosen = [p for p in payable if args.chunk in (None, p.proposal.chunk_id)]
     if len(chosen) != 1:
-        raise CliError(f"expected exactly one charge to sign, found {len(chosen)}")
+        raise CliError(f"expected exactly one {'request' if settings.service else 'charge'} to sign, found {len(chosen)}")
     approved = service.submit(tenant, signer.sign(chosen[0].statement.to_bytes()))
     print(f"signed and approved: chunk {approved.chunk_id}, policy version {approved.policy_version}")
     if args.close:
@@ -83,7 +95,7 @@ def cmd_sign(settings: Settings, args: argparse.Namespace) -> int:
 
 def cmd_reject(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
-    wiring.approvals(settings, gateway_client()).reject(tenant, args.chunk, args.reason)
+    wiring.desk(settings, gateway_client()).reject(tenant, args.chunk, args.reason)
     print(f"refused chunk {args.chunk}")
     return 0
 

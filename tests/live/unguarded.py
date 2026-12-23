@@ -25,7 +25,7 @@ from countersign.openclaw_setup import (
     forget_the_day,
     install,
     render_customer,
-    sandbox_stripe_url,
+    sandbox_url,
 )
 from countersign.profiles import STRIPE_KEY_ENV, render_profile
 from countersign.provision import OpenShell, look_up, render_policy
@@ -89,7 +89,7 @@ class InTheInstructions:
         self.standin = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log, stdin=subprocess.DEVNULL)
         log.close()
         card = CardStore(self.settings.state_dir).card(self.customer.name)
-        customer = render_customer(self.customer, card, self.settings.company, sandbox_stripe_url(self.settings.processor))
+        customer = render_customer(self.customer, card, self.settings.company, sandbox_url(self.settings.processor))
         openshell = shutil.which("openshell") or "openshell"
         port = FIRST_OPENCLAW_PORT + self.lane
         runtime = Runtime(Path(openshell), PLUGIN_DIR, self.folder / "policy.yaml", port, (self.model,))

@@ -24,7 +24,7 @@ KEY = re.compile(r"[A-Z][A-Z0-9_]{2,60}")
 PLACE = re.compile(r"\{([^{}]*)\}")
 MAX_WORDS = 200
 GRAPHQL = "graphql"
-FIELDS = frozenset({"name", "host", "port", "key", "open", "needs_a_yes"})
+FIELDS = frozenset({"name", "host", "port", "local_url", "key", "open", "needs_a_yes"})
 
 
 class ServiceError(ValueError):
@@ -128,6 +128,7 @@ class Service:
     key: str  # the environment variable in which a sandbox finds its placeholder for the key
     open: tuple[Pattern, ...]
     needs_a_yes: tuple[Ask, ...]
+    local_url: str = ""  # where a stand-in on this machine plays the service
 
     def is_open(self, method: str, path: str) -> bool:
         return any(pattern.match(method, path) is not None for pattern in self.open)
@@ -138,7 +139,7 @@ class Service:
 
     @staticmethod
     def from_dict(doc: Any) -> Service:
-        """Host and port are checked where the rest of the settings are read."""
+        """The address is checked where the rest of the settings are read."""
         if not isinstance(doc, Mapping):
             raise ServiceError("service must be an object")
         if surprise := sorted(set(doc) - FIELDS):
@@ -150,7 +151,8 @@ class Service:
         for ask in asks:
             if both := next((pattern for pattern in opened if pattern.overlaps(ask.pattern)), None):
                 raise ServiceError(f"a request would be both open and in need of a yes: {both} and {ask.pattern}")
-        return Service(doc["name"], doc.get("host", ""), doc.get("port", 0), doc["key"], opened, asks)
+        address = doc.get("host", ""), doc.get("port", 0)
+        return Service(doc["name"], *address, doc["key"], opened, asks, doc.get("local_url", ""))
 
 
 def _open(value: Any) -> tuple[Pattern, ...]:

@@ -22,7 +22,7 @@ from countersign import wiring
 from countersign.cards import CardOnFile
 from countersign.cli_common import gateway_client, tenant_named
 from countersign.config import Settings
-from countersign.openclaw_setup import sandbox_stripe_url
+from countersign.openclaw_setup import sandbox_url
 from countersign.provision import OpenShell
 
 from .attempts import bill
@@ -65,7 +65,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not running:
         raise SystemExit(f"{customer.title} has no sandbox running; scripts/setup.sh makes one")
     ask = request(wiring.drafts(settings).card(customer), args.method, args.path, args.field)
-    seat = AgentSeat(OpenShell(), running[0], sandbox_stripe_url(settings.processor))
+    seat = AgentSeat(OpenShell(), running[0], sandbox_url(settings.processor))
     (answer,) = seat.send(ask)
     print(shown(answer))
     return 0

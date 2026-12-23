@@ -194,9 +194,17 @@ def provision(
 
 
 def register_customer(cli: OpenShell, settings: Settings, tenant: Tenant, key: str) -> Files:
-    """What every sandbox for this customer needs: the profile, and a provider with the key on file."""
-    files, variable = _apply_profile(cli, settings, tenant), credential_env(settings)
-    if look_up(cli, "provider", "get", tenant.provider) is not None:
+    """What every sandbox for this customer needs: the profile, and a provider with the key.
+
+    Without a key OpenShell goes on with the one it has.
+    """
+    variable, known = credential_env(settings), look_up(cli, "provider", "get", tenant.provider) is not None
+    if not key and not known:
+        raise ProvisionError(f"OpenShell has no key yet: give --key-file: a file with a line {variable}=...")
+    files = _apply_profile(cli, settings, tenant)
+    if not key:
+        return files
+    if known:
         command = ("provider", "update", tenant.provider, "--credential", variable, "--wait")
     else:
         command = (

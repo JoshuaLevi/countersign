@@ -11,7 +11,7 @@ import re
 import secrets
 from pathlib import Path
 
-from countersign.files import FileError, read_json, write_json
+from countersign.files import FileError, env_line, read_json, write_json
 
 KEY_FILE_NAME = "stripe-key.json"
 ENV_NAME = "STRIPE_TEST_KEY"
@@ -32,14 +32,9 @@ def checked(key: str) -> str:
 def read_key_file(path: Path) -> str:
     """A key from an environment-style file: ``STRIPE_TEST_KEY=...``."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
-        raise KeyFileError(f"cannot read {path}: {exc}") from exc
-    for line in lines:
-        name, separator, value = line.partition("=")
-        if separator and name.strip() == ENV_NAME:
-            return checked(value.strip().strip("\"'"))
-    raise KeyFileError(f"{path} has no line {ENV_NAME}=...")
+        return checked(env_line(path, ENV_NAME))
+    except FileError as exc:
+        raise KeyFileError(str(exc)) from exc
 
 
 def new_offline_key() -> str:

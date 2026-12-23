@@ -44,7 +44,7 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class Processor:
-    """Stripe as a sandbox sees it, plus where this host reaches it."""
+    """Stripe, or another service, as a sandbox sees it, plus where this host reaches it."""
 
     host: str
     port: int
@@ -136,7 +136,7 @@ class Settings:
         service = _service(doc)
         return Settings(
             tenants=_tenants(doc.get("tenants"), service.name if service else ""),
-            processor=Processor(service.host, service.port) if service else _processor(doc.get("processor")),
+            processor=_place_of(service) if service else _processor(doc.get("processor")),
             agent_binaries=_binaries(doc.get("agent_binaries")),
             state_dir=_folder(doc.get("state_dir", "state"), "state_dir", base_dir),
             guard=_guard(doc.get("guard", {})),
@@ -206,12 +206,22 @@ def _binaries(value: Any) -> tuple[str, ...]:
 def _processor(doc: Any) -> Processor:
     if not isinstance(doc, dict):
         raise ConfigError("processor must be an object with host and port")
-    host, local_url = doc.get("host"), doc.get("local_url", "")
+    return _address("processor", doc.get("host"), doc.get("port"), doc.get("local_url", ""))
+
+
+def _address(name: str, host: Any, port: Any, local_url: Any) -> Processor:
     if not isinstance(host, str) or not HOST_PATTERN.fullmatch(host):
-        raise ConfigError("processor.host must be an exact host name in lower case")
+        raise ConfigError(f"{name}.host must be an exact host name in lower case")
     if not isinstance(local_url, str) or (local_url and not local_url.startswith("http")):
-        raise ConfigError("processor.local_url must be an http(s) URL")
-    return Processor(host, _port(doc.get("port"), "processor.port"), local_url.rstrip("/"))
+        raise ConfigError(f"{name}.local_url must be an http(s) URL")
+    return Processor(host, _port(port, f"{name}.port"), local_url.rstrip("/"))
+
+
+def _place_of(service: Service) -> Processor:
+    place = _address("service", service.host, service.port, service.local_url)
+    if place.port != HTTPS_PORT and not place.local_url:
+        raise ConfigError(f"service.port must be {HTTPS_PORT}: on another port the key would travel in the open")
+    return place
 
 
 def _service(doc: dict[str, Any]) -> Service | None:
@@ -223,11 +233,8 @@ def _service(doc: dict[str, Any]) -> Service | None:
         service = Service.from_dict(doc["service"])
     except ServiceError as exc:
         raise ConfigError(str(exc)) from exc
-    if not isinstance(service.host, str) or not HOST_PATTERN.fullmatch(service.host):
-        raise ConfigError("service.host must be an exact host name in lower case")
     if service.host == STRIPE_HOST:
         raise ConfigError("name Stripe as the processor: a charge needs more checks than its address")
-    _port(service.port, "service.port")
     return service
 
 

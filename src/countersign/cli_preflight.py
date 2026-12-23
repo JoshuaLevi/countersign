@@ -12,7 +12,7 @@ from countersign.boundary import PolicyReader
 from countersign.cards import CardStore
 from countersign.cli_common import CliError, gateway_client
 from countersign.cli_setup import DEFAULT_SOCKET, guard_endpoint
-from countersign.config import Settings
+from countersign.config import Settings, Tenant
 from countersign.gateway import GatewayAddress
 from countersign.gateway_place import find_gateway
 from countersign.guard.trust import TrustError, fetch_trust, load_trust
@@ -41,6 +41,13 @@ def _trust_check(settings: Settings) -> Check:
     return Check(name, "" if same else "the gateway has another key now; run 'countersign guard-setup' again")
 
 
+def _card(settings: Settings, tenant: Tenant) -> tuple[Check, ...]:
+    if settings.service:
+        return ()
+    cards = CardStore(settings.state_dir)
+    return (card_check(tenant, lambda t: cards.card(t.name), wiring.stripe_client(settings).check_customer),)
+
+
 def cmd_preflight(settings: Settings, args: argparse.Namespace) -> int:
     toml = args.gateway_toml or find_gateway(os.environ, Path.home(), sys.platform).file
     try:
@@ -50,7 +57,6 @@ def cmd_preflight(settings: Settings, args: argparse.Namespace) -> int:
     guard, interceptor = guard_endpoint(settings), Path(args.socket).resolve()
     gateway, policies, cli = gateway_client(), PolicyReader(), OpenShell()
     scope = GatewayScope(settings, gateway)
-    stripe, cards = wiring.stripe_client(settings), CardStore(settings.state_dir)
     checks = [
         *gateway_file_checks(text, interceptor, guard),
         reachable("interceptor", lambda: call_interceptor(interceptor)),
@@ -59,7 +65,7 @@ def cmd_preflight(settings: Settings, args: argparse.Namespace) -> int:
     ]
     for tenant in settings.tenants:
         checks += [
-            card_check(tenant, lambda t: cards.card(t.name), stripe.check_customer),
+            *_card(settings, tenant),
             profile_check(cli, settings, tenant),
             key_check(gateway, settings, tenant),
             *sandbox_checks(settings, tenant, scope, policies, cli),

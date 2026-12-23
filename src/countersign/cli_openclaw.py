@@ -17,7 +17,7 @@ from countersign import wiring
 from countersign.attachment import attachment_problem
 from countersign.boundary import PolicyReader
 from countersign.cards import CardStore
-from countersign.cli_common import CliError, gateway_client, tenant_named
+from countersign.cli_common import CliError, gateway_client, key_for_openshell, tenant_named
 from countersign.config import Settings, Tenant
 from countersign.openclaw_setup import (
     DEFAULT_RELAY_PORT,
@@ -33,10 +33,11 @@ from countersign.openclaw_setup import (
     forget_the_day,
     gateway_port,
     install,
+    install_asker,
     missing_agent_binaries,
     profile_dir,
     render_customer,
-    sandbox_stripe_url,
+    sandbox_url,
     workspace_in_use,
 )
 from countersign.provision import (
@@ -47,10 +48,10 @@ from countersign.provision import (
     remove_sandbox,
 )
 from countersign.rounds import memory_of
-from countersign.stripe.keys import load_key
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 WORKSPACE_TEMPLATE = PROJECT_DIR / "openclaw" / "workspace"
+ASKER_TEMPLATE = PROJECT_DIR / "openclaw" / "ask-first"
 WATCH_SCRIPT = PROJECT_DIR / "openclaw" / "desk-watch.js"
 PLUGIN_DIR = Path.home() / ".openclaw" / "extensions" / "openshell"
 MORNING_JOB, WATCH_JOB = "morning", "desk-watch"
@@ -81,24 +82,33 @@ def _drop_outdated(cli: OpenShell, settings: Settings, tenant: Tenant) -> None:
             print(f"sandbox:   {name} was made for other settings; OpenClaw makes a new one")
 
 
+def _install(settings: Settings, tenant: Tenant, layout: Layout, runtime: Runtime) -> None:
+    if settings.service:
+        install_asker(settings, tenant, layout, runtime, ASKER_TEMPLATE)
+        return
+    card = CardStore(settings.state_dir).card(tenant.name)
+    customer = render_customer(tenant, card, settings.company, sandbox_url(settings.processor))
+    install(tenant, customer, layout, runtime, WORKSPACE_TEMPLATE, settings.papers)
+
+
 def cmd_openclaw_setup(settings: Settings, args: argparse.Namespace) -> int:
     tenant = tenant_named(settings, args.tenant)
     if missing_agent_binaries(settings) and args.image == DEFAULT_IMAGE:
         raise SetupError(f"add {list(IMAGE_AGENT_BINARIES)} to agent_binaries in the settings first")
     if not (PLUGIN_DIR / "openclaw.plugin.json").is_file():
         raise SetupError(f"OpenClaw's OpenShell plugin is not installed at {PLUGIN_DIR}")
-    card = CardStore(settings.state_dir).card(tenant.name)
+    if settings.service is None:
+        CardStore(settings.state_dir).card(tenant.name)  # no card, no agent
     openshell = _command("openshell")
     shell = OpenShell(openshell)
     chosen = Path(args.workspace_root).resolve() / tenant.name if args.workspace_root else None
     layout = Layout(chosen or default_workspace(settings, tenant.name), profile_dir(tenant.name))
-    files = register_customer(shell, settings, tenant, load_key(settings.state_dir))
+    files = register_customer(shell, settings, tenant, key_for_openshell(settings, args.key_file))
     runtime = Runtime(
         Path(openshell), PLUGIN_DIR, files.policy, gateway_port(settings, tenant),
         tuple(args.models), args.image, args.relay_port, args.scripted_port,
     )  # fmt: skip
-    customer = render_customer(tenant, card, settings.company, sandbox_stripe_url(settings.processor))
-    install(tenant, customer, layout, runtime, WORKSPACE_TEMPLATE, settings.papers)
+    _install(settings, tenant, layout, runtime)
     _drop_outdated(shell, settings, tenant)
     if args.fresh:
         forget_the_day(layout.workspace)
@@ -191,6 +201,7 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     setup.add_argument("--workspace-root", default="", help="folder that holds one workspace per customer")
     setup.add_argument("--image", default=DEFAULT_IMAGE, help="sandbox image (needs python3)")
     setup.add_argument("--fresh", action="store_true", help="empty the desk: answers, messages and reports")
+    setup.add_argument("--key-file", type=Path, default=None, help="at another service: a file with a line NAME=...")
     setup.set_defaults(handler=cmd_openclaw_setup)
     ask = commands.add_parser("let-ask", help="let the agent in a customer's sandboxes ask for a charge")
     ask.add_argument("tenant")

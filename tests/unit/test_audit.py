@@ -18,8 +18,10 @@ from countersign.signing import Envelope, PayerKey, SoftwareSigner, payer_key_fr
 from countersign.statements import ChargeStatement
 
 from .factories import PAYMENT_ID, TENANT_A, TENANT_B, make_charge
+from .service_world import LOGIN, ME
 from .test_approvals import Desk
 from .test_mandates import mandate
+from .test_request_approvals import Desk as Requests
 from .worlds import World
 
 pytestmark = pytest.mark.unit
@@ -196,6 +198,20 @@ def test_what_the_service_logs_is_enough_to_recheck_it(tmp_path: Path) -> None:
     assert (check.kind, check.subject, check.outcome) == ("signature", PAYMENT_ID, VERIFIED)
     assert (check.detail, check.device) == ("public key from the log", "iPhone")
     assert isinstance(check.signed, ChargeStatement) and check.signed.charge == make_charge()
+
+
+def test_a_signature_on_a_request_somewhere_else_is_rechecked_too(tmp_path: Path) -> None:
+    desk, phone = Requests(tmp_path), SoftwareSigner.generate()
+    Devices(desk.keys, Ledger(desk.ledger_path), desk.clock).enroll(ME, phone.public_jwk(), "iPhone")
+    desk.propose(LOGIN)
+    desk.yes(phone)
+    enrolled, signed = read_entries(desk.ledger_path)
+    (check,) = recheck([enrolled, signed])
+    assert (check.kind, check.outcome, check.device) == ("request_signature", VERIFIED, "iPhone")
+    assert check.subject == check.signed.about and check.signed.says == "Delete the branch feature/login of ada/shop"
+    for changes in ({"request_id": "req_other"}, {"chunk_id": "other"}, {"says": "Say hello"}):
+        (check,) = recheck([enrolled, {**signed, "record": {**signed["record"], **changes}}])
+        assert check.outcome == FAILED and "another request" in check.detail
 
 
 def test_a_record_from_before_passkeys_has_no_scheme_and_is_read_as_a_browser_key_signature(make_statement: Any) -> None:

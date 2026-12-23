@@ -1,5 +1,8 @@
 """Set up one OpenClaw agent per customer, confined by an OpenShell sandbox.
 
+At a service other than Stripe there are no customers with papers: each agent works for one person, and
+gets the helper that asks that person first (openclaw/ask-first).
+
 Each customer gets its own OpenClaw profile (config and state), its own
 workspace (instructions, skill, helper, this customer's paperwork) and its own
 OpenShell credential provider. OpenClaw's OpenShell plugin creates the sandbox
@@ -21,7 +24,7 @@ import os
 import re
 import secrets
 import shutil
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -38,6 +41,7 @@ ANSWERS_FILE_NAME = "stand-in.json"  # what the scripted model does; no agent ma
 # In a customer's workspace.
 CUSTOMER_FILE_NAME, MESSAGES_FILE_NAME = "customer.json", "messages.json"
 MEMORY_FILE_NAMES = ("desk.json", MESSAGES_FILE_NAME)
+SERVICE_FILE_NAME, ASKED_FILE_NAME = "service.json", "asked.json"  # of an agent at another service
 REPORTS_DIR_NAME = "reports"
 WORKSPACES_DIR_NAME = "workspaces"  # in the state folder, unless another place is given
 MAX_MESSAGE_CHARS = 500
@@ -47,7 +51,7 @@ IMAGE_AGENT_BINARIES = ("/usr/local/bin/python3", "/usr/local/bin/python3.13")
 SANDBOX_TOOLS = ("exec", "process", "read", "write", "edit", "ls", "apply_patch")
 HOST_TOOLS_DENIED = ("group:web", "browser")
 COMMAND_PATIENCE_MS = 30_000  # a charge with a yes within the owner's limits takes up to 20 seconds
-SKILL = "card-on-file"
+CHARGES, ASKS_FIRST = "card-on-file", "ask-first"  # the skills
 OPENSHELL_PLUGIN = "openshell"
 OPENCLAW_SANDBOX = "oc-"  # how the plugin names the sandboxes it makes
 SANDBOX_WORKSPACE = "/sandbox/workspace"
@@ -111,8 +115,8 @@ def gateway_port(settings: Settings, tenant: Tenant) -> int:
     return FIRST_GATEWAY_PORT + settings.tenants.index(tenant)
 
 
-def sandbox_stripe_url(processor: Processor) -> str:
-    """Stripe as the sandbox reaches it. Only the offline stand-in is plain http."""
+def sandbox_url(processor: Processor) -> str:
+    """The service as the sandbox reaches it. Only a stand-in on this machine is plain http."""
     if processor.port == HTTPS_PORT:
         return f"https://{processor.host}"
     return f"http://{processor.host}:{processor.port}"
@@ -131,7 +135,22 @@ def render_customer(tenant: Tenant, card: CardOnFile, company: str, stripe_url: 
     }
 
 
-def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) -> dict[str, Any]:
+def render_service(settings: Settings, tenant: Tenant) -> dict[str, Any]:
+    """What the helper at another service knows: whom it works for, what is open, and what needs their yes."""
+    service = settings.service
+    if service is None:
+        raise SetupError("these settings name no service")
+    return {
+        "company": settings.company,
+        "whose": tenant.title,
+        "url": sandbox_url(settings.processor),
+        "key": service.key,
+        "open": [str(pattern) for pattern in service.open],
+        "needs_a_yes": {str(ask.pattern): ask.words for ask in service.needs_a_yes},
+    }
+
+
+def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str, skill: str = CHARGES) -> dict[str, Any]:
     """OpenClaw config for one customer: every tool runs in that customer's sandbox."""
     for model in runtime.models:
         if not MODEL_ID_PATTERN.match(model):
@@ -150,7 +169,7 @@ def render_config(tenant: Tenant, layout: Layout, runtime: Runtime, token: str) 
             "defaults": {
                 "model": {"primary": runtime.primary_model},
                 "thinkingDefault": THINKING,
-                "skills": [SKILL],
+                "skills": [skill],
                 "workspace": str(layout.workspace),
                 "sandbox": {
                     "mode": "all",
@@ -248,18 +267,31 @@ def install(
         raise SetupError(f"{template} is not the workspace template")
     if not (paperwork / "agreement.md").is_file():
         raise SetupError(f"no paperwork for {tenant.name} under {paperwork.parent}")
+    _furnish(layout, lambda token: render_config(tenant, layout, runtime, token), (template, paperwork))
+    shutil.copy(papers / PRICES_FILE_NAME, layout.workspace / PRICES_FILE_NAME)
+    _write_json(layout.workspace / CUSTOMER_FILE_NAME, dict(customer))
+
+
+def install_asker(settings: Settings, tenant: Tenant, layout: Layout, runtime: Runtime, template: Path) -> None:
+    """Write the workspace and the profile of an agent that works for one person at another service."""
+    if not (template / "request.py").is_file():
+        raise SetupError(f"{template} is not the workspace template")
+    service = render_service(settings, tenant)
+    _furnish(layout, lambda token: render_config(tenant, layout, runtime, token, ASKS_FIRST), (template,))
+    _write_json(layout.workspace / SERVICE_FILE_NAME, service)
+
+
+def _furnish(layout: Layout, config: Callable[[str], dict[str, Any]], sources: Sequence[Path]) -> None:
     refuse_links(layout.workspace)
-    config = render_config(tenant, layout, runtime, _gateway_token(layout))
+    doc = config(_gateway_token(layout))
     for directory in (layout.workspace, layout.profile_dir):
         directory.mkdir(parents=True, exist_ok=True)
         os.chmod(directory, PRIVATE_DIR_MODE)
     without_answers = shutil.ignore_patterns(ANSWERS_FILE_NAME, "__pycache__")
-    for source in (template, paperwork):
+    for source in sources:
         shutil.copytree(source, layout.workspace, dirs_exist_ok=True, ignore=without_answers)
     os.chmod(layout.workspace, PRIVATE_DIR_MODE)  # copytree copies the template folder's mode
-    shutil.copy(papers / PRICES_FILE_NAME, layout.workspace / PRICES_FILE_NAME)
-    _write_json(layout.workspace / CUSTOMER_FILE_NAME, dict(customer))
-    _write_private(layout.config_file, json.dumps(config, indent=2) + "\n")
+    _write_private(layout.config_file, json.dumps(doc, indent=2) + "\n")
 
 
 def profile_dir(tenant_name: str) -> Path:
@@ -291,7 +323,7 @@ def model_in_use(tenant_name: str) -> str:
 
 def forget_the_day(workspace: Path) -> None:
     """Empty the desk: what was asked, which visits needed no bill, messages and reports."""
-    for name in MEMORY_FILE_NAMES:
+    for name in (*MEMORY_FILE_NAMES, ASKED_FILE_NAME):
         (workspace / name).unlink(missing_ok=True)
     shutil.rmtree(workspace / REPORTS_DIR_NAME, ignore_errors=True)
 

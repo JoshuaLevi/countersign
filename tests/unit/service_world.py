@@ -22,13 +22,12 @@ from .worlds import CHUNK, NOW, TOKEN, FakeChunks, FakeGateway, FakeScope
 HOST = "api.github.com"
 DELETE_BRANCH = "DELETE /repos/*/*/git/refs/heads/**"
 SAYS = "Delete the branch {3} of {1}/{2}"
-SERVICE = Service.from_dict(
-    {
-        "name": "github", "host": HOST, "port": 443, "key": "GITHUB_TOKEN",
-        "open": ["GET /repos/*/*/branches", "GET /repos/*/*/pulls", "POST /repos/*/*/issues/*/comments"],
-        "needs_a_yes": {DELETE_BRANCH: SAYS},
-    }
-)  # fmt: skip
+AS_SETTINGS = {
+    "name": "github", "host": HOST, "port": 443, "key": "GITHUB_TOKEN",
+    "open": ["GET /repos/*/*/branches", "GET /repos/*/*/pulls", "POST /repos/*/*/issues/*/comments"],
+    "needs_a_yes": {DELETE_BRANCH: SAYS},
+}  # fmt: skip
+SERVICE = Service.from_dict(AS_SETTINGS)
 ME = Tenant("me", "my-agent", "Me", service="github")
 ADA = Tenant("ada", "adas-agent", "Ada", service="github")
 LOGIN, OLD = "/repos/ada/shop/git/refs/heads/feature/login", "/repos/ada/shop/git/refs/heads/old-prices"

@@ -32,6 +32,19 @@ def read_json(path: Path) -> Any | None:
         raise FileError(f"corrupt record {path.name}") from exc
 
 
+def env_line(path: Path, wanted: str) -> str:
+    """The value of one line NAME=... in a file with such lines."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise FileError(f"cannot read {path}: {exc}") from exc
+    for line in lines:
+        name, _, value = line.partition("=")
+        if name.strip() == wanted and (found := value.strip().strip("\"'")):
+            return found
+    raise FileError(f"{path} has no line {wanted}=...")
+
+
 def write_json(path: Path, doc: Any) -> None:
     """Write through a temp file so readers never see a half-written record."""
     temp_name = ""

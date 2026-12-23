@@ -43,7 +43,7 @@ from countersign.openclaw_setup import (
     Runtime,
     install,
     render_customer,
-    sandbox_stripe_url,
+    sandbox_url,
 )
 from countersign.provision import OpenShell
 
@@ -223,7 +223,7 @@ class Spare:
     def set_up(self) -> None:
         settings, tenant = self.settings, self.tenant
         card = CardStore(settings.state_dir).card(tenant.name)
-        customer = render_customer(tenant, card, settings.company, sandbox_stripe_url(settings.processor))
+        customer = render_customer(tenant, card, settings.company, sandbox_url(settings.processor))
         policy = settings.state_dir.absolute() / "openshell" / tenant.name / "policy.yaml"
         runtime = Runtime(Path(OpenShell().binary), PLUGIN_DIR, policy, self.port, self.models)
         layout = Layout(self.folder / "desk", self.config.parent)

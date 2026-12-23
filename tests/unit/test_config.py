@@ -162,6 +162,12 @@ def test_another_service_in_the_place_of_stripe(tmp_path: Path) -> None:
     assert Settings.from_dict(VALID, tmp_path).place == "Stripe"
 
 
+def test_a_stand_in_on_this_machine_can_play_the_service(tmp_path: Path) -> None:
+    stand_in = {"host": "host.openshell.internal", "port": 18990, "local_url": "http://127.0.0.1:18990/"}
+    settings = Settings.from_dict({**GITHUB_AGENT, "service": {**GITHUB_AGENT["service"], **stand_in}}, tmp_path)
+    assert settings.processor.local_url == "http://127.0.0.1:18990" and settings.processor.port == 18990
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -171,6 +177,8 @@ def test_another_service_in_the_place_of_stripe(tmp_path: Path) -> None:
         {"service": {**GITHUB_AGENT["service"], "host": "api.stripe.com"}},
         {"service": {**GITHUB_AGENT["service"], "port": 0}},
         {"service": {**GITHUB_AGENT["service"], "key": ""}},
+        {"service": {**GITHUB_AGENT["service"], "port": 8080}},  # its key would travel in the open
+        {"service": {**GITHUB_AGENT["service"], "local_url": "file:///etc"}},
     ],
 )
 def test_a_service_that_cannot_be_guarded(tmp_path: Path, change: dict[str, Any]) -> None:

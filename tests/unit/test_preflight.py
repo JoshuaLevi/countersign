@@ -11,6 +11,7 @@ import pytest
 
 from countersign import cli_preflight, wiring
 from countersign.boundary import BoundaryError
+from countersign.config import Settings, Tenant
 from countersign.gateway import GatewayAddress, GatewayError
 from countersign.guard.setup import current, set_up
 from countersign.guard.trust import GatewayTrust
@@ -181,16 +182,18 @@ def test_a_certificate_that_can_read_the_key_is_noticed(answer: bool | Exception
 class Host:
     """A set-up machine, with everything outside this process replaced."""
 
-    def __init__(self, folder: Path, patch: pytest.MonkeyPatch) -> None:
+    def __init__(
+        self, folder: Path, patch: pytest.MonkeyPatch, settings: Settings | None = None, whose: Tenant = TENANT_A
+    ) -> None:
         self.config, state = write_settings(folder), folder / "state"
-        settings = make_settings(state)
+        settings, self.whose = settings or make_settings(state), whose
         cards_on_file(folder)
         set_up(settings, "192.0.2.10", TRUST, datetime(2026, 12, 22, tzinfo=UTC))
         guard = GuardEndpoint("charge-guard", "192.0.2.10", 18995, current(settings).tls.ca_cert)
         self.socket, self.toml = (folder / "i.sock").resolve(), folder / "gateway.toml"
         self.toml.write_text(BASE + render_block(self.socket, guard))
         self.trust, self.calls = TRUST, []
-        self.policies = FakePolicies(effective_policy(settings, TENANT_A))
+        self.policies = FakePolicies(effective_policy(settings, whose))
         self.stripe_error: Exception | None = None
         self.hands_out: Any = lambda provider, credential: False
         here = GatewayAddress("127.0.0.1:17670", folder, folder, folder)
@@ -209,7 +212,7 @@ class Host:
         self.profiles = {t.profile: exported(render_profile(settings, t)) for t in settings.tenants}
 
     def sandboxes_of(self, tenant: Any) -> tuple[str, ...]:
-        return ("home-a",) if tenant == TENANT_A else ()
+        return ("home-a",) if tenant == self.whose else ()
 
     def run(self, *args: str, **_: Any) -> str:
         return MAY_ASK if args[0] == "settings" else self.profiles[args[2]]

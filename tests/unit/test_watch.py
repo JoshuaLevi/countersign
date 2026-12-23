@@ -108,6 +108,12 @@ OPERATION = {"sandbox": SANDBOX, "chunkId": "e96d"}
          "OpenShell", f"closes the route for pi_…{PAYMENT_ID[-6:]}: its bill is gone", None),
         (entry("route_closed", **HOME, outcome="expired", payment_id=PAYMENT_ID),
          "OpenShell", f"closes the route for pi_…{PAYMENT_ID[-6:]}: nobody used it in time", None),
+        (entry("route_closed", **HOME, outcome="expired", request_id="req_1"),
+         "OpenShell", "closes the route again: nobody used it in time", None),
+        (entry("request_signature", **HOME, says="Delete the branch old of ada/shop"),
+         "owner", "signs: Delete the branch old of ada/shop", True),
+        (entry("request_rejection", **HOME, says="Delete the branch new of ada/shop", reason="I need it."),
+         "owner", "says no to: Delete the branch new of ada/shop (I need it.)", False),
         (entry("owner_told", **HOME, channel="telegram"), "OpenClaw", "tells the owner on telegram", None),
         (
             entry("owner_told", **HOME, channel="telegram", about="nobody"),
@@ -128,6 +134,7 @@ def test_our_own_entries(raw: dict[str, object], who: str, what: str, allowed: b
     [
         entry("request", tenant="ferry-lane-3", kind="draft", allowed=True, reason="draft for 3 Ferry Lane"),
         entry("request", **HOME, kind="list", allowed=True, reason="payments of 14 Dock Street"),
+        entry("request", **HOME, kind="open", allowed=True, reason="14 Dock Street: open to the agent"),
         entry("decision", method="ApproveDraftChunk", operation={"sandbox": "oc-other"}, allowed=False, code="x", reason="x"),
         entry("decision", method="SubmitPolicyAnalysis", operation={}, allowed=True, code="observed", reason="x"),
         entry("enrollment", **HOME),
