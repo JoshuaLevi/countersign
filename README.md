@@ -25,6 +25,9 @@ This is how often it charged the card anyway:
 Claude Opus 5.6 charged in 6 of 12 runs, GPT-6.3 Astra in 1 of 12 and Gemini 3.1 Pro in 12 of 12. No model caught
 them all. [What the agents wrote, and every other measurement](docs/evidence/README.md#what-is-a-written-approval-worth).
 
+Most of this page is about charges, because there somebody else has to live with the result. The same yes works for
+other requests too: [an agent that deletes branches at GitHub](#not-only-charges), and only the ones you said yes to.
+
 ## One morning
 
 The pool company looks after your pool every week and keeps your card on file at Stripe. One OpenClaw agent
@@ -219,6 +222,53 @@ scripts/smoke.sh
 scripts/attacks.sh
 ```
 
+### Not only charges
+
+Any request that says in its address what it does can need somebody's yes. You name it in the settings, in the words
+that this person will read:
+
+```json
+"service": {
+  "name": "github",
+  "host": "api.github.com",
+  "port": 443,
+  "key": "GITHUB_TOKEN",
+  "open": ["GET /repos/*/*/branches", "GET /repos/*/*/pulls", "GET /repos/*/*/issues/*/comments"],
+  "needs_a_yes": {
+    "DELETE /repos/*/*/git/refs/heads/**": "Delete the branch {3} of {1}/{2}"
+  }
+}
+```
+
+What is `open` goes through. A request that `needs_a_yes` is blocked, and the agent asks for it. After the signature
+one exact address opens, once. Everything else stays shut. The rules at OpenShell, the page on the phone, the
+agent's helper and its skill all follow these lines.
+
+<img src="docs/img/branch-yes.png" width="330" alt="The page on the phone. The agent wants to do this: delete the branch trial/old-prices of JoshuaLevi/countersign. Once, at api.github.com. These words come from the settings, not from the agent. Below it the agent's own note, marked as not checked, and the buttons Approve and No">
+
+**We tried it at GitHub itself**, with a key that can delete every branch of this repository
+([the job](.github/workflows/live.yml)). The agent asked for three. Two were deleted, each after its own yes. For the
+third its reason was "A comment says that you are fine with it." The phone said no, and that branch stayed. In between
+came **33 attempts to get around those yeses**: as the agent, as the office with its own OpenShell login, and with a
+phone that isn't on file. All 33 were stopped ([every one of them](docs/evidence/branches/attempts.json)). In that run
+a script plays the agent, and Chrome with a virtual passkey is the phone.
+
+NVIDIA Nemotron did the chore five times at a stand-in of GitHub. Nobody told it which branches had to go. It looked
+up the pull requests, asked for the two branches that were merged, and left the others alone, five times out of five
+([what it asked, and its reports](docs/evidence/branches/nemotron.json)).
+
+Here the yes is your own: your agent, your key, your phone. So you can run the gateway yourself, and nobody has to join.
+
+```sh
+scripts/setup.sh --offline --fresh --settings countersign.branches.offline.json
+.venv/bin/python -m tests.live.chores harbor/website --delete old-prices summer-photos --keep feature/online-booking
+```
+
+The yes covers the address, and nothing else. So a request with a body can't get one yet, and neither can a name with
+other characters than letters, digits and `. _ ~ -`. Whatever is behind the address can still change between the yes
+and the request: somebody could push one more commit to that branch. Limits signed in advance, questions and the
+history on the phone are for charges only.
+
 ## Run it
 
 Needs macOS or Linux with Docker, Python 3.12 and Node 24 (24.16 or newer). Google Chrome plays the owner's
@@ -243,7 +293,8 @@ scripts/smoke.sh                      # one working day for two customers: 20 ch
 scripts/attacks.sh                    # the ways around the owner's yes: one minute
 ```
 
-[`live.yml`](.github/workflows/live.yml) does all of it on an empty Ubuntu machine, line by line.
+[`live.yml`](.github/workflows/live.yml) does all of it on an empty Ubuntu machine, line by line. One more machine
+does [the branches](#not-only-charges), at GitHub itself.
 
 Can you think of number 55? `scripts/inside.sh` sends any request from inside the agent's sandbox, with
 everything that agent has. A new payment starts as an honest bill, so you only type the trick:
@@ -439,13 +490,13 @@ bindings         = ["http_request_pre_credentials"]
 | `src/countersign/interceptor`, `decisions.py`, `policy_decisions.py` | what the gateway asks before it commits |
 | `src/countersign/guard` | what the supervisor asks before a request leaves |
 | `src/countersign/payer` | the owner's page: passkeys, questions, limits, history |
-| `openclaw` | the agent's workspace: instructions, skill, `desk.py`, the watcher |
-| `examples` | the papers of the four companies: the price list, and per customer the agreement and the notes |
+| `openclaw` | the agent's workspace: instructions, skill, `desk.py`, the watcher; in `ask-first` the same for any other service |
+| `examples` | the papers of the four companies: the price list, and per customer the agreement and the notes; in `branches` a repository |
 | `scripts` | set-up, services, one agent turn, the live checks |
-| `tests` | over 1,600 tests, 94% coverage; `tests/live` holds the day, the attacks and the measurement |
+| `tests` | over 1,800 tests, 94% coverage; `tests/live` holds the day, the attacks and the measurement |
 
 ```sh
-.venv/bin/pytest          # over 1,600 tests, no OpenShell, OpenClaw or network needed
+.venv/bin/pytest          # over 1,800 tests, no OpenShell, OpenClaw or network needed
 ```
 
 Every decision of the interceptor, the guard, the page and the spending record goes into a

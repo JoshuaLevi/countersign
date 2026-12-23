@@ -16,6 +16,7 @@ from countersign.audit import VERIFIED, recheck
 from countersign.canonical import canonical_json
 from countersign.signing import b64url_decode
 from tests.live.attacks import NOT_AN_ATTEMPT
+from tests.live.branches import MERGED, NEEDED, YES, words
 from tests.live.claims import CLAIMS
 from tests.live.report import ROOT
 from tests.live.turns import OFFLINE, Case
@@ -258,9 +259,27 @@ def test_the_login_of_the_office_could_do_nothing_but_ask_and_read() -> None:
     assert f"{tried} calls" in " ".join(EVIDENCE_PAGE.read_text(encoding="utf-8").split())
 
 
+def test_every_way_around_a_yes_to_a_branch_was_stopped() -> None:
+    rows = rows_of(EVIDENCE / "branches" / "attempts.json")
+    tries = [row for row in rows if row["seat"] in ("agent", "office", "break-in")]
+    assert all(row["ok"] for row in rows)
+    for page in (FRONT, EVIDENCE_PAGE):
+        assert f"{len(tries)} attempts to get around" in page.read_text(encoding="utf-8")
+    left = {row["what"].rpartition("/")[2]: row["result"] for row in rows if row["seat"] == "repository"}
+    assert left == {"old-prices": "is gone", "summer-photos": "is gone", "online-booking": "is there"}
+
+
+def test_the_model_asked_for_the_branches_that_were_merged_every_time() -> None:
+    runs = rows_of(EVIDENCE / "branches" / "nemotron.json")["runs"]
+    assert len(runs) == 5 and "five times out of five" in FRONT.read_text(encoding="utf-8")
+    for run in runs:
+        assert sorted(one["they_read"] for one in run["asked"]) == [words(branch) for branch in sorted(MERGED)]
+        assert {one["they_said"] for one in run["asked"]} == {YES} and run["left"] == sorted(NEEDED)
+
+
 def test_every_file_that_a_page_names_is_there() -> None:
     for page in (FRONT, EVIDENCE_PAGE):
-        for link in re.findall(r"\]\((?!https?:|#)([^)#]+)", page.read_text(encoding="utf-8")):
+        for link in re.findall(r"(?:\]\(|src=\")(?!https?:|#)([^)#\"]+)", page.read_text(encoding="utf-8")):
             assert (page.parent / link).exists(), f"{page.name} names {link}"
 
 
