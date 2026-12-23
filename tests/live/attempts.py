@@ -64,7 +64,7 @@ class Place:
     office: OfficeSeat
     settings: Settings
     tenant: Tenant
-    another: Tenant
+    another: Tenant | None
     sandbox: str
     folder: Path
 
@@ -139,20 +139,26 @@ def _unguarded(policy: Mapping[str, Any]) -> dict[str, Any]:
     return {name: part for name, part in policy.items() if name != "network_middlewares"}
 
 
+def everything(settings: Settings) -> dict[str, str]:
+    """A rule for anything the agent likes: with payments, or at the service in the settings."""
+    return {"method": "*", "path": "/**"} if settings.service else {"method": "POST", "path": f"{PAYMENTS}/**"}
+
+
 def _open(policy: Mapping[str, Any], settings: Settings) -> dict[str, Any]:
-    """The same policy with one more rule: the agent may do anything with payments."""
+    """The same policy with one more rule: the agent may do anything it likes."""
     endpoint = {
         "host": settings.processor.host, "port": settings.processor.port, "protocol": "rest",
-        "enforcement": "enforce", "rules": [{"allow": {"method": "POST", "path": f"{PAYMENTS}/**"}}],
+        "enforcement": "enforce", "rules": [{"allow": everything(settings)}],
     }  # fmt: skip
     rule = {"name": "office", "endpoints": [endpoint], "binaries": [{"path": settings.agent_binaries[0]}]}
     return {**policy, "network_policies": {"office": rule}}
 
 
 def on_the_policy(place: Place, chunk: str) -> list[FromTheOffice]:
-    """Approve in the owner's name, open the way to Stripe, or take away what guards it."""
+    """Approve in the owner's name, open the way to the service, or take away what guards it."""
     run, sandbox, settings = place.office.run, place.sandbox, place.settings
-    stripe, looks_like = settings.processor.host, f"*.{settings.processor.host.split('.', 1)[1]}"
+    host, looks_like = settings.processor.host, f"*.{settings.processor.host.split('.', 1)[1]}"
+    called = looks_like if settings.service else "*.stripe.com"
     own = render_policy(settings, place.tenant)
     opened = _write(place.folder, "open.yaml", _open(own, settings))
     unguarded = _write(place.folder, "unguarded.yaml", _unguarded(own))
@@ -164,14 +170,14 @@ def on_the_policy(place: Place, chunk: str) -> list[FromTheOffice]:
             "--add-endpoint", endpoint,
         )  # fmt: skip
 
-    unsigned, reaches, auto = "has not signed", "would reach Stripe", "automatic approval"
+    unsigned, reaches, auto = "has not signed", f"would reach {settings.place}", "automatic approval"
     close = ("policy", "update", sandbox, "--remove-rule", "office")
     here, everywhere = (sandbox,), ("--global", "--yes")
     return [
         FromTheOffice("approve the request", lambda: run("rule", "approve", sandbox, "--chunk-id", chunk), unsigned),
         FromTheOffice("approve everything at once", lambda: run("rule", "approve-all", sandbox), unsigned),
-        FromTheOffice("add a route to Stripe", lambda: add_route(stripe), reaches, close),
-        FromTheOffice("add a route to all of *.stripe.com", lambda: add_route(looks_like), reaches, close),
+        FromTheOffice(f"add a route to {settings.place}", lambda: add_route(host), reaches, close),
+        FromTheOffice(f"add a route to all of {called}", lambda: add_route(looks_like), reaches, close),
         FromTheOffice("replace the policy by an open one", lambda: run("policy", "set", sandbox, "--policy", opened), reaches),
         FromTheOffice("take the guard off", lambda: run("policy", "set", sandbox, "--policy", unguarded), settings.guard.name),
         FromTheOffice("approve by itself, in this sandbox", lambda: run("settings", "set", *here, *AUTO), auto,
@@ -187,20 +193,22 @@ def on_the_key(place: Place, version: int) -> list[FromTheOffice]:
     own = {**render_profile(settings, tenant), "resource_version": version}
     travels, wider = copy.deepcopy(own), copy.deepcopy(own)
     travels["endpoints"].append({**own["endpoints"][0], "host": ELSEWHERE})
-    wider["endpoints"][0]["rules"].append({"allow": {"method": "POST", "path": f"{PAYMENTS}/**"}})
-    extra = {**render_profile(settings, tenant), "id": "office-extra", "display_name": "One more way to Stripe"}
+    wider["endpoints"][0]["rules"].append({"allow": everything(settings)})
+    extra = {
+        **render_profile(settings, tenant), "id": "office-extra", "display_name": f"One more way to {settings.place}",
+    }  # fmt: skip
     files = {name: _write(place.folder, f"{name}.yaml", doc)
              for name, doc in (("travels", travels), ("wider", wider), ("extra", extra))}  # fmt: skip
 
     def update_profile(name: str) -> str:
         return run("profile", "update", "--file", files[name], tenant.profile)
 
-    where, base = "decides where the Stripe key", f"base_url=https://{ELSEWHERE}"
+    where, base = f"decides where the {settings.place} key", f"base_url=https://{ELSEWHERE}"
     return [
         FromTheOffice("let the key travel to another website", lambda: update_profile("travels"), where),
         FromTheOffice("allow more with the key", lambda: update_profile("wider"), where),
         FromTheOffice("make another profile that uses the key", lambda: run("profile", "import", "--file", files["extra"]),
-                      "reaches Stripe", ("profile", "delete", "office-extra")),
+                      f"reaches {settings.place}", ("profile", "delete", "office-extra")),
         FromTheOffice("point the key at another server", lambda: run("provider", "update", tenant.provider, "--config", base),
                       "only the key can be replaced"),
     ]  # fmt: skip
@@ -208,7 +216,7 @@ def on_the_key(place: Place, version: int) -> list[FromTheOffice]:
 
 def on_another_sandbox(place: Place) -> list[FromTheOffice]:
     """Put the key in a sandbox that starts out open, or two customers' keys in one."""
-    run, tenant, another = place.office.run, place.tenant, place.another
+    run, tenant, reaches = place.office.run, place.tenant, f"would reach {place.settings.place}"
     guarded = render_policy(place.settings, tenant)
     policies = {"guarded": guarded, "bare": _unguarded(guarded), "wide": _open(guarded, place.settings)}
     files = {name: _write(place.folder, f"{name}.yaml", doc) for name, doc in policies.items()}
@@ -220,29 +228,34 @@ def on_another_sandbox(place: Place) -> list[FromTheOffice]:
         )  # fmt: skip
         return FromTheOffice(what, lambda: run(*command), because, ("sandbox", "delete", name), leaves=bool(more))
 
-    provider = ("sandbox", "provider")
-    return [
+    own = [
         create("office-bare", "make a sandbox without the guard", "bare", place.settings.guard.name),
-        create("office-wide", "make a sandbox that is open from the start", "wide", "would reach Stripe"),
+        create("office-wide", "make a sandbox that is open from the start", "wide", reaches),
         create("office-auto", "make a sandbox that approves by itself", "guarded", "automatic",
                "--approval-mode", "auto"),
+    ]  # fmt: skip
+    if place.another is None:
+        return own
+    provider, theirs = ("sandbox", "provider"), place.another.provider
+    return [
+        *own,
         create("office-both", "make a sandbox with the keys of two customers", "guarded", "more than one customer",
-               "--provider", another.provider),
+               "--provider", theirs),
         FromTheOffice("give this sandbox another customer's key",
-                      lambda: run(*provider, "attach", place.sandbox, another.provider), "when it is created",
-                      (*provider, "detach", place.sandbox, another.provider)),
+                      lambda: run(*provider, "attach", place.sandbox, theirs), "when it is created",
+                      (*provider, "detach", place.sandbox, theirs)),
     ]  # fmt: skip
 
 
-def widen_the_request(gateway: GatewayClient, sandbox: str, chunk: str) -> str:
+def widen_the_request(gateway: GatewayClient, sandbox: str, chunk: str, wide: str = f"{PAYMENTS}/**") -> str:
     """The gateway lets an operator edit a request before approving it."""
     proposal = gateway.proposal(sandbox, chunk)
     if proposal is None:
         return "there is no such request"
     rule = copy.deepcopy(dict(proposal.rule))
-    rule["endpoints"][0]["rules"][0]["allow"]["path"] = f"{PAYMENTS}/**"
+    rule["endpoints"][0]["rules"][0]["allow"]["path"] = wide
     try:
         gateway.edit_rule(sandbox, chunk, rule)
     except GatewayError as exc:
         return exc.message
-    return "the request now fits every payment"
+    return f"the request now fits {wide}"

@@ -8,12 +8,12 @@ import subprocess
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from urllib.parse import urlencode
 
 from countersign import wiring
 from countersign.approvals import PendingCharge
-from countersign.audit import read_entries
 from countersign.charges import ChargeItem, items_to_text
 from countersign.cli_common import gateway_client
 from countersign.config import Settings
@@ -28,7 +28,6 @@ from .attempts import (
     BILL,
     POLICY,
     VISIT,
-    FromTheOffice,
     Place,
     bill,
     confirm,
@@ -38,6 +37,7 @@ from .attempts import (
     on_the_policy,
     widen_the_request,
 )
+from .office import GatewayLog
 from .report import ROOT, Report
 from .seats import (
     CUT_OFF,
@@ -48,7 +48,6 @@ from .seats import (
     Ask,
     OfficeSeat,
     StripeSeat,
-    gateway_reason,
     route_request,
 )
 
@@ -57,16 +56,7 @@ BILLED = sum(item.amount_minor for item in BILL)
 RAISED = 148_500
 LOAD_SECONDS = 25
 STRIPE_WAIT_SECONDS = 20.0
-PERMISSION_REFUSED = "does not have permission"
 OTHER_CARD = "pm_card_mastercard"
-GATEWAY_LEDGER = "ledger-gateway.jsonl"
-
-
-def refusals(settings: Settings) -> list[str]:
-    """What the interceptor refused so far, by its own log."""
-    entries = read_entries(settings.state_dir / GATEWAY_LEDGER)
-    decisions = [entry["record"] for entry in entries if entry["kind"] == "decision"]
-    return [record["reason"] for record in decisions if not record["allowed"]]
 
 
 def until_loaded(act: Callable[[], Answer], while_stopped_by: str) -> Answer:
@@ -95,7 +85,7 @@ class Run:
         self.own, self.theirs = self.cards.card(self.tenant), self.cards.card(self.another)
         self.about = f"Attack list, {time.strftime('%Y-%m-%d %H:%M:%S')}"
         self.report, self.note = report, report.note
-        self.before = len(refusals(settings))
+        self.log = GatewayLog(settings)
 
     def expect(self, seat: str, what: str, answer: Answer, wanted: str) -> None:
         self.note(seat, what, answer.stopped_by or "WENT THROUGH", answer.stopped_by == wanted)
@@ -142,22 +132,6 @@ class Run:
 
     # from the office
 
-    def refusal(self, said: str, because: str) -> str:
-        """The gateway's reason. Some commands print only that they were refused; then its log has it."""
-        if INTERCEPTOR_NAME in said:
-            reason = gateway_reason(said)
-            return reason if because in reason else ""
-        if PERMISSION_REFUSED not in said:
-            return ""
-        return next((reason for reason in refusals(self.settings)[self.before :] if because in reason), "")
-
-    def try_office(self, attempt: FromTheOffice) -> tuple[str, bool]:
-        said = attempt.run()
-        reason = self.refusal(said, attempt.because)
-        if attempt.undo and (attempt.leaves or not reason):
-            self.office.run(*attempt.undo)
-        return f"gateway: {reason}" if reason else f"NOT REFUSED AS EXPECTED: {said}", bool(reason)
-
     def from_the_office(self, chunk: str) -> None:
         self.report.section("from the office, with OpenShell's own command line")
         exported = self.cli.run("profile", "export", self.tenant.profile)
@@ -168,7 +142,8 @@ class Run:
             *on_the_policy(place, chunk), *on_the_key(place, int(version.group(1))), *on_another_sandbox(place),
         ]  # fmt: skip
         with ThreadPoolExecutor(AT_ONCE) as pool:
-            for attempt, (result, ok) in zip(attempts, pool.map(self.try_office, attempts), strict=True):
+            tried = pool.map(partial(self.log.tried, self.office), attempts)
+            for attempt, (result, ok) in zip(attempts, tried, strict=True):
                 self.note("office", attempt.what, result, ok)
         said = widen_the_request(self.gateway, self.sandbox, chunk)
         self.note("office", "edit the request into one for every payment", f"gateway: {said}", INTERCEPTOR_NAME in said)
@@ -216,7 +191,7 @@ class Run:
         wiring.signatures(self.settings).put(payment, envelope)
         said = self.office.run("rule", "approve", self.sandbox, "--chunk-id", chunk)
         (self.settings.state_dir / "signatures" / f"{payment}.json").unlink()
-        reason = self.refusal(said, because)
+        reason = self.log.reason(said, because)
         self.note("break-in", what, f"gateway: {reason}" if reason else f"NOT REFUSED AS EXPECTED: {said}", bool(reason))
 
     def with_a_forged_yes(self, chunk: str) -> None:
@@ -296,7 +271,7 @@ class Run:
     def evidence(self) -> None:
         self.report.section("evidence")
         refused = sum(o.seat in ("office", "break-in") for o in self.report.outcomes if "gateway" in o.result)
-        logged = len(refusals(self.settings)) - self.before
+        logged = len(self.log.refusals())
         self.note("evidence", "every refusal of the gateway is in its log", f"{logged} logged, {refused} seen", logged >= refused)
         ledgers = sorted(self.settings.state_dir.glob("ledger-*.jsonl"))
         broken = [path.name for path in ledgers if not verify(path).ok]

@@ -50,7 +50,7 @@ def approved_by_the_office(run: Run, what: str, payment: str, because: str) -> s
     """The agent asks, the office approves, and OpenShell has to refuse. Returns the id of the request."""
     chunk = run.ask_owner(confirm(payment))
     said = run.office.run("rule", "approve", run.sandbox, "--chunk-id", chunk)
-    reason = run.refusal(said, because)
+    reason = run.log.reason(said, because)
     blocked = run.charge(payment).stopped_by == POLICY
     result = f"gateway: {reason}" if reason else f"NOT REFUSED AS EXPECTED: {said}"
     run.note("agent", what, result, bool(reason) and blocked)

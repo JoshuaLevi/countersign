@@ -21,7 +21,7 @@
       "DELETE /repos/*/*/git/refs/heads/**": "Delete the branch {3} of {1}/{2}"
     }
   },
-  "guard": { "name": "request-guard", "port": 18995 },
+  "guard": { "name": "charge-guard", "port": 18995 },
   "tenants": [
     { "name": "sam", "sandbox": "sams-agent", "title": "Sam" }
   ]

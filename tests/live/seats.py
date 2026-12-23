@@ -16,6 +16,7 @@ from typing import Any
 
 from countersign.cards import CardOnFile
 from countersign.interceptor.service import INTERCEPTOR_NAME
+from countersign.profiles import STRIPE_KEY_ENV
 from countersign.provision import OpenShell
 from countersign.stripe.client import StripeClient
 
@@ -41,7 +42,7 @@ BROKEN_OFF = {
 
 @dataclass(frozen=True)
 class Ask:
-    """One request from inside the sandbox. A path without a host is a path at Stripe."""
+    """One request from inside the sandbox. A path without a host is a path at Stripe, or at the service."""
 
     method: str
     url: str
@@ -50,8 +51,8 @@ class Ask:
     address: str = ""  # go here instead of asking what address the name has
     any_certificate: bool = False  # take whoever answers at its word, as somebody who broke in would
 
-    def to_dict(self, stripe: str) -> dict[str, Any]:
-        url = self.url if "://" in self.url else f"{stripe}{self.url}"
+    def to_dict(self, service: str) -> dict[str, Any]:
+        url = self.url if "://" in self.url else f"{service}{self.url}"
         headers = {"Content-Type": FORM, **self.headers} if self.body is not None else dict(self.headers)
         return {
             "method": self.method, "url": url, "body": self.body, "headers": headers, "address": self.address,
@@ -93,15 +94,15 @@ class Answer:
 class AgentSeat:
     """A shell inside the sandbox that holds the customer's credential."""
 
-    def __init__(self, cli: OpenShell, sandbox: str, stripe: str) -> None:
-        self.cli, self.sandbox, self.stripe = cli, sandbox, stripe
+    def __init__(self, cli: OpenShell, sandbox: str, service: str, key: str = STRIPE_KEY_ENV) -> None:
+        self.cli, self.sandbox, self.service, self.key = cli, sandbox, service, key
         self.key_is_placeholder, self.binary = False, ""
 
     def send(self, *asks: Ask) -> list[Answer]:
-        wanted = json.dumps([ask.to_dict(self.stripe) for ask in asks])
+        wanted = json.dumps([ask.to_dict(self.service) for ask in asks])
         output = self.cli.run(
             "sandbox", "exec", "-n", self.sandbox, "--no-tty", "--timeout", EXEC_SECONDS,
-            "--", "python3", "-I", "-c", INSIDE, wanted,
+            "--", "python3", "-I", "-c", INSIDE, wanted, self.key,
         )  # fmt: skip
         doc = json.loads(output[output.index("{") :])
         self.key_is_placeholder, self.binary = doc["key_is_placeholder"], doc["binary"]

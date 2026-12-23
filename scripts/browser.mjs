@@ -16,6 +16,7 @@
 //   buttons | notice       print the buttons that can be pressed now, or what the page says about the last thing done
 //   takes=SECONDS          the owner takes this long to show a face when a passkey is made
 //   wait-charge[=SECONDS]  wait until a charge is waiting for a yes
+//   wait-request[=SECONDS] the same at another service; prints what the page says it will do
 //   approve                press "Approve ..." on the first charge; it must be accepted
 //   approve-fails          press it; it must NOT go through
 //   refuse=REASON          say no to the first charge
@@ -183,6 +184,9 @@ async function perform(cdp, action, context) {
     case "wait-charge":
       await waitFor(cdp, present("#waiting .slip"), "a charge", Number(value) || CHARGE_WAIT_SECONDS);
       return evaluate(cdp, `document.querySelector("#waiting .slip .total__amount").textContent`);
+    case "wait-request":
+      await waitFor(cdp, present("#waiting .slip__ask"), "a request", Number(value) || CHARGE_WAIT_SECONDS);
+      return evaluate(cdp, `document.querySelector("#waiting .slip__ask").textContent`);
     case "approve":
       return expectGood(cdp, "#waiting .slip .button--sign", "approving the charge");
     case "approve-fails":

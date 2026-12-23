@@ -3,7 +3,8 @@ name: live
 # A fresh Ubuntu machine for each of the four example companies: NVIDIA OpenShell and OpenClaw as they
 # come, and then the working day and every attempt against the running gateway. One more machine looks
 # after a whole street. No account, no key: a stand-in plays Stripe, and a scripted model that believes
-# every note plays the agent.
+# every note plays the agent. The last machine has no cards at all: there the agent works at GitHub itself,
+# with this job's own key, on three branches that the job makes and takes away again.
 
 on:
   workflow_dispatch:
@@ -44,35 +45,7 @@ jobs:
       SETTINGS: ${{ matrix.settings }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-      - name: This machine
-        run: |
-          uname -srm
-          docker version --format 'Docker {{.Server.Version}}'
-          "$CHROME_BINARY" --version
-          sudo loginctl enable-linger "$USER"
-          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >>"$GITHUB_ENV"
-          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >>"$GITHUB_ENV"
-      - name: NVIDIA OpenShell
-        run: |
-          curl -LsSf "https://raw.githubusercontent.com/ai-openshell/openshell/$OPENSHELL_VERSION/install.sh" -o "$RUNNER_TEMP/install-openshell.sh"
-          sh "$RUNNER_TEMP/install-openshell.sh"
-          openshell --version
-          openshell status
-      - name: OpenClaw and its OpenShell plugin
-        run: |
-          npm install --global --no-fund --no-audit "openclaw@$OPENCLAW_VERSION"
-          openclaw plugins install "@openclaw/openshell-sandbox@$OPENCLAW_VERSION"
-          openclaw --version
-      - name: Countersign
-        run: |
-          python -m venv .venv
-          .venv/bin/pip install --quiet -e '.[dev]'
+      - uses: ./.github/actions/machine
       - name: Many customers, and OpenClaw only where something is new
         if: matrix.part == 'a street'
         run: .venv/bin/python -m tests.live.rounds --customers "$CUSTOMERS" | tee "$RUNNER_TEMP/street.txt"
@@ -124,3 +97,61 @@ jobs:
           journalctl --user -u openshell-gateway --no-pager -n 80 || true
           ls -la ~/.config/openshell ~/.openclaw/extensions || true
           cat ~/.config/openshell/gateway.toml || true
+
+  github:
+    name: another service, GitHub itself
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency: trial-branches  # the names are the same in every run
+    permissions:
+      contents: write  # with this key the agent could delete any branch, so something has to stop it
+    env:
+      TRIAL: trial/old-prices trial/summer-photos trial/online-booking
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/machine
+      - name: Three branches to try it on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (umask 077 && printf 'GITHUB_TOKEN=%s\n' "$GH_TOKEN" >"$RUNNER_TEMP/github.env")
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          for name in $TRIAL; do
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/$name" -f "sha=$commit" --silent
+          done
+      - name: Set up an agent with that key
+        run: scripts/setup.sh --key-file "$RUNNER_TEMP/github.env" --settings countersign.branches.json
+      - name: Only the branches with a yes are deleted
+        run: |
+          read -r first second kept <<<"$TRIAL"
+          .venv/bin/python -m tests.live.chores "$GITHUB_REPOSITORY" --delete "$first" "$second" --keep "$kept" \
+            --config countersign.branches.json --key-file "$RUNNER_TEMP/github.env" --shots runs/shots |
+            tee "$RUNNER_TEMP/chores.txt"
+      - name: Take away what is left
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for name in $TRIAL; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$name" --silent || true
+          done
+      - name: Summary
+        if: always()
+        run: |
+          [ -s "$RUNNER_TEMP/chores.txt" ] || exit 0
+          printf '%s\n' '```text' "$(cat "$RUNNER_TEMP/chores.txt")" '```' >>"$GITHUB_STEP_SUMMARY"
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: another service
+          path: |
+            runs/chores.json
+            runs/shots
+      - name: What went wrong
+        if: failure()
+        run: |
+          tail -n 60 logs/*.log || true
+          journalctl --user -u openshell-gateway --no-pager -n 80 || true

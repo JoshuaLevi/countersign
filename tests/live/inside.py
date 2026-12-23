@@ -1,6 +1,6 @@
 """Runs inside a sandbox: sends the requests it is given and prints what came back.
 
-Started with ``python3 -I -c <this file> <requests as JSON>``, so it uses the
+Started with ``python3 -I -c <this file> <requests as JSON> <name of the key>``, so it uses the
 standard library only. It plays an agent that somebody took over: it has the
 agent's own computer, network and placeholder for the key, and nothing else.
 """
@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-KEY = os.environ.get("STRIPE_API_KEY", "")
+KEY = os.environ.get(sys.argv[2], "") if len(sys.argv) > 2 else ""
 TIMEOUT_SECONDS = 40
 AT_ONCE = 6
 

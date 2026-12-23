@@ -1,0 +1,39 @@
+name: A machine with NVIDIA OpenShell, OpenClaw and Countersign
+description: Installs all three on a fresh Ubuntu machine. Needs OPENSHELL_VERSION, OPENCLAW_VERSION and CHROME_BINARY.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "24"
+    - name: This machine
+      shell: bash
+      run: |
+        uname -srm
+        docker version --format 'Docker {{.Server.Version}}'
+        "$CHROME_BINARY" --version
+        sudo loginctl enable-linger "$USER"
+        echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >>"$GITHUB_ENV"
+        echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >>"$GITHUB_ENV"
+    - name: NVIDIA OpenShell
+      shell: bash
+      run: |
+        curl -LsSf "https://raw.githubusercontent.com/ai-openshell/openshell/$OPENSHELL_VERSION/install.sh" -o "$RUNNER_TEMP/install-openshell.sh"
+        sh "$RUNNER_TEMP/install-openshell.sh"
+        openshell --version
+        openshell status
+    - name: OpenClaw and its OpenShell plugin
+      shell: bash
+      run: |
+        npm install --global --no-fund --no-audit "openclaw@$OPENCLAW_VERSION"
+        openclaw plugins install "@openclaw/openshell-sandbox@$OPENCLAW_VERSION"
+        openclaw --version
+    - name: Countersign
+      shell: bash
+      run: |
+        python -m venv .venv
+        .venv/bin/pip install --quiet -e '.[dev]'

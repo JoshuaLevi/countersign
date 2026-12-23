@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from countersign.config import Settings
+from countersign.config import Guard, Settings
 from countersign.github_standin import REPOSITORY_FILE_NAME, read_repository
 from countersign.openclaw_setup import CUSTOMERS_DIR_NAME, PRICES_FILE_NAME
 from countersign.scripted_model import load_plans
@@ -117,6 +117,12 @@ def test_the_example_with_branches_is_the_same_at_github_and_at_its_stand_in() -
     assert here.service.says("DELETE", "/repos/harbor/website/git/refs/heads/old-prices") == (
         "Delete the branch old-prices of harbor/website"
     )
+
+
+def test_one_gateway_can_go_from_one_example_to_the_next() -> None:
+    """A sandbox whose guard is no longer registered under its name never starts again, and OpenShell waits for it."""
+    names = {Settings.load(PROJECT / name).guard.name for name in (*SETTINGS, *BRANCHES)}
+    assert names == {Guard().name}
 
 
 def test_in_the_example_with_branches_only_a_comment_says_that_the_open_one_can_go() -> None:

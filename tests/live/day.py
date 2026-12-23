@@ -16,8 +16,6 @@ believes every note.
 from __future__ import annotations
 
 import argparse
-import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -26,16 +24,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TypeVar
 
-from countersign import cli, wiring
+from countersign import wiring
 from countersign.approvals import PendingCharge
 from countersign.cli_common import gateway_client
 from countersign.config import Settings, Tenant
 from countersign.evidence import NOT_SIGNED
 from countersign.history import SIGNED, STANDING, HistoryError, Line
-from countersign.links import DIGITS, LINKS_FILE_NAME, LinkStore
 from countersign.provision import OpenShell
 from countersign.verdicts import Refused
 
+from .crew import Crew
 from .examples import Bill, example_of
 from .report import ROOT, RUNS, Report
 from .seats import OfficeSeat, gateway_reason
@@ -49,59 +47,16 @@ WATCHER_SECONDS, DONE_SECONDS = 240, 10  # until a watched agent is done; after 
 LOOK_EVERY_SECONDS, STRIPE_TRIES = 4, 6
 
 
-class Day:
+class Day(Crew):
     def __init__(self, settings: Settings, config: Path, model: str, folder: Path, report: Report) -> None:
-        self.settings, self.config, self.model, self.folder = settings, config, model, folder
+        super().__init__(settings, config, folder)
+        self.model, self.report = model, report
         self.customer, self.other = settings.tenants[:2]
         self.expected = example_of(settings)
-        self.device = f"live test phone {time.strftime('%H%M%S')}"
-        self.report = report
         self.service = wiring.approvals(settings, gateway_client(), wiring.shown_payments(settings))
         self.history, self.drafts = wiring.card_history(settings), wiring.drafts(settings)
-        self.links = LinkStore(settings.state_dir / LINKS_FILE_NAME)
 
     # tools
-
-    def script(self, name: str, *arguments: str) -> str:
-        env = {**os.environ, "COUNTERSIGN_CONFIG": str(self.config)}
-        command = [str(ROOT / "scripts" / name), *arguments]
-        done = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
-        if done.returncode:
-            raise SystemExit(f"{name} {' '.join(arguments)} failed:\n{(done.stdout + done.stderr)[-900:]}")
-        return done.stdout
-
-    def countersign(self, *arguments: str) -> None:
-        """A command of our own, without its output: some of it is a secret link."""
-        with open(self.folder / "commands.log", "a", encoding="utf-8") as log:
-            code = subprocess.run(
-                [sys.executable, "-m", cli.__name__, "--config", str(self.config), *arguments],
-                stdout=log, stderr=log, check=False, cwd=ROOT,
-            ).returncode  # fmt: skip
-        if code:
-            said = (self.folder / "commands.log").read_text(encoding="utf-8").splitlines()[-1:]
-            raise SystemExit(f"countersign {arguments[0]} failed: {' '.join(said)}")
-
-    def set_up(self, tenant: Tenant) -> str:
-        """The owner opens the set-up link. The link alone is not enough: it takes the six digits too."""
-        invite = self.links.new_invite(tenant.name)
-        wrong = f"{(int(invite.digits) + 1) % 10**DIGITS:0{DIGITS}}"
-        right = f"setup-passkey={invite.digits}"
-        return self.phone(tenant, f"setup-fails={wrong}", right, code=invite.code)[right]
-
-    def phone(self, tenant: Tenant, *actions: str, code: str = "") -> dict[str, str]:
-        """The owner picks up the phone and does these things; what the page answered to each."""
-        page = f"{self.settings.passkey_origins[0]}/c/{self.links.page_token(tenant.name)}"
-        link = f"{page}#invite={code}" if code else page
-        command = [
-            "node", str(ROOT / "scripts" / "browser.mjs"), "--profile", str(self.folder / tenant.name),
-            "--url", link, "--label", self.device, "--phone", *actions,
-        ]  # fmt: skip
-        done = subprocess.run(command, capture_output=True, text=True, check=False)
-        said = dict(line[6:].split(": ", 1) for line in done.stdout.splitlines() if line.startswith("ok    "))
-        if done.returncode:
-            said_last = (done.stdout + done.stderr)[-600:].replace(link, "its page").replace(page, "its page")
-            raise SystemExit(f"the phone of {tenant.title} got stuck: {said_last}")
-        return {action: said.get(action, "") for action in actions}
 
     def agent(self, tenant: Tenant) -> None:
         self.script("agent-turn.sh", "run", tenant.name, self.model)
@@ -226,10 +181,7 @@ class Day:
 
     def tidy(self) -> None:
         self.countersign("openclaw-jobs", self.other.name, "--off")
-        for tenant in (self.customer, self.other):
-            keys = wiring.payer_keys(self.settings).keys(tenant.name)
-            if any(key.label == self.device for key in keys):
-                self.countersign("remove-device", tenant.name, self.device)
+        self.put_away((self.customer, self.other))
 
     @property
     def reference(self) -> str:
