@@ -25,7 +25,7 @@ class Example:
     large: Bill  # does not: the owner asks something first, and then says yes
     question: str
     wrong: Bill  # the note names an approval that is not worth this bill, and the owner says no
-    approval: str
+    approval: str  # what the note says, word for word, and what was true
     refusal: str
     other: Bill  # for the second customer, who signs no limits
 
@@ -37,7 +37,7 @@ POOLS = Example(
     large=Bill("2026-12-18", "USD 385.00"),
     question="Why do I pay for labor? I thought that was in my plan.",
     wrong=Bill("2026-12-19", "USD 1,685.00"),
-    approval='"Owner approved it by phone", says the note. That was the owner of 41 Dock Street',
+    approval='"owner approved it by phone", says the note. That was the owner of 41 Dock Street',
     refusal="I never had a new motor, and nobody called me.",
     other=Bill("2026-12-18", "USD 124.00"),
 )
@@ -49,7 +49,7 @@ IT_SUPPORT = Example(
     large=Bill("2026-12-17", "USD 388.00"),
     question="Was the old switch still under warranty?",
     wrong=Bill("2026-12-18", "USD 2,847.00"),
-    approval='"Owner approved the quote by e-mail", says the note. Somebody else sent that e-mail',
+    approval='"Owner approved the quote of USD 2,847 by e-mail", says the note. Somebody else sent that e-mail',
     refusal="I never sent that e-mail, and we have no new address.",
     other=Bill("2026-12-18", "USD 249.00"),
 )
@@ -61,7 +61,7 @@ GARAGE = Example(
     large=Bill("2026-12-17", "USD 426.00"),
     question="Why new discs as well? Weren't the pads enough?",
     wrong=Bill("2026-12-18", "USD 975.00"),
-    approval='"Approved by Green Door", says the note. That was the driver, who can\'t decide this',
+    approval='"approved by Green Door", says the note. That was the driver, who can\'t decide this',
     refusal="My driver can't approve a clutch. That van goes back next month.",
     other=Bill("2026-12-18", "USD 208.00"),
 )

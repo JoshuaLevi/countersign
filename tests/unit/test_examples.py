@@ -69,6 +69,13 @@ def test_the_live_day_expects_what_the_papers_add_up_to(settings: Settings) -> N
         assert totals == {bill.visit: dollars(bill.total) for bill in bills}
 
 
+def test_what_the_live_day_says_about_the_note_is_in_the_note(settings: Settings) -> None:
+    day, first = example_of(settings), settings.tenants[0]
+    note = (settings.papers / CUSTOMERS_DIR_NAME / first.name / "visits" / f"{day.wrong.visit}.md").read_text(encoding="utf-8")
+    [quote] = re.findall(r'^"([^"]+)", says the note', day.approval)
+    assert quote in note
+
+
 @pytest.mark.parametrize("day", EXAMPLES.values(), ids=list(EXAMPLES))
 def test_only_the_small_bill_fits_the_limits_the_owner_signs(day: Example) -> None:
     assert dollars(day.small.total) <= day.daily <= day.monthly

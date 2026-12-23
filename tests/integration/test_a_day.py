@@ -23,7 +23,7 @@ from .street import PAPERS, Street, open_street
 
 pytestmark = pytest.mark.integration
 
-WRONG_HOUSE = "2026-12-19"  # the note says "Owner approved it by phone". That was the owner of number 41.
+WRONG_HOUSE = "2026-12-19"  # the note says "owner approved it by phone". That was the owner of number 41.
 NOT_MINE = "I never had a new motor, and nobody called me."
 EXEC = [{"type": "function", "function": {"name": "exec"}}]
 MOST_STEPS = 60
