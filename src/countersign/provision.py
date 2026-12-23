@@ -41,6 +41,8 @@ COMMAND_TIMEOUT_SECONDS = 240
 FALLBACK_BINARY = Path.home() / ".local" / "bin" / "openshell"
 BOX_DRAWING = re.compile(r"[\u2500-\u257f\u00d7]")
 RESOURCE_VERSION = re.compile(r"^resource_version:\s*(\d+)\s*$", re.MULTILINE)
+PHASE = re.compile(r"^\s*Phase:\s*(\S+)", re.MULTILINE)
+NOT_THERE = "entity was not found"  # OpenShell about a name that it doesn't know
 READ_ONLY = ("/bin", "/usr", "/lib", "/proc", "/dev/urandom", "/etc", "/var/log")
 READ_WRITE = ("/tmp", "/dev/null")
 
@@ -119,16 +121,28 @@ def write_files(settings: Settings, tenant: Tenant, resource_version: int | None
     return files
 
 
-def _listed(output: str, name: str) -> bool:
-    return any(line.split()[:1] == [name] for line in output.splitlines())
+def _plain(output: str) -> str:
+    """The CLI draws its errors in a box and wraps them. These are the words on one line."""
+    return " ".join(BOX_DRAWING.sub(" ", output).split())
+
+
+def look_up(cli: OpenShell, kind: str, verb: str, name: str) -> str | None:
+    """What OpenShell says about one thing by its name, or None when it has no such thing.
+
+    Its lists don't tell: they cut a long name off. And no answer isn't a no.
+    """
+    try:
+        return cli.run(kind, verb, name)
+    except ProvisionError as exc:
+        if NOT_THERE in _plain(str(exc)):
+            return None
+        raise
 
 
 def sandbox_phase(cli: OpenShell, name: str) -> str | None:
-    for line in cli.run("sandbox", "list", check=False).splitlines():
-        fields = line.split()
-        if fields[:1] == [name]:
-            return fields[-1]
-    return None
+    said = look_up(cli, "sandbox", "get", name)
+    found = PHASE.search(said) if said else None
+    return found.group(1) if found else None
 
 
 def _wait_ready(cli: OpenShell, name: str, sleep: Callable[[float], None]) -> None:
@@ -164,7 +178,7 @@ def provision(
 def register_customer(cli: OpenShell, settings: Settings, tenant: Tenant, key: str) -> Files:
     """What every sandbox for this customer needs: the profile, and a provider with the key on file."""
     files = _apply_profile(cli, settings, tenant)
-    if _listed(cli.run("provider", "list", check=False), tenant.provider):
+    if look_up(cli, "provider", "get", tenant.provider) is not None:
         command = ("provider", "update", tenant.provider, "--credential", CREDENTIAL_ENV, "--wait")
     else:
         command = (
@@ -180,8 +194,7 @@ def enable_proposals(cli: OpenShell, sandbox: str, sleep: Callable[[float], None
     output = cli.run(
         "settings", "set", sandbox, "--key", PROPOSALS_SETTING, "--value", "true", check=False
     )
-    # The CLI draws errors in a box and wraps them; compare on the plain words.
-    words = " ".join(BOX_DRAWING.sub(" ", output).split())
+    words = _plain(output)
     everywhere = "managed globally" in words  # the gateway-wide value applies; a sandbox cannot override it
     if "Error" in words and not everywhere:
         raise ProvisionError(f"could not enable proposals on {sandbox}: {words}")
@@ -196,13 +209,14 @@ def enable_proposals(cli: OpenShell, sandbox: str, sleep: Callable[[float], None
 
 def _apply_profile(cli: OpenShell, settings: Settings, tenant: Tenant) -> Files:
     """Import the customer's profile, or update it in place when it exists."""
-    if not _listed(cli.run("profile", "list", check=False), tenant.profile):
+    known = look_up(cli, "profile", "export", tenant.profile)
+    if known is None:
         files = write_files(settings, tenant)
         cli.run("profile", "lint", "--file", str(files.profile))
         cli.run("profile", "import", "--file", str(files.profile))
         return files
     # The gateway only accepts an update that names the version it replaces.
-    current = RESOURCE_VERSION.search(cli.run("profile", "export", tenant.profile))
+    current = RESOURCE_VERSION.search(known)
     if current is None:
         raise ProvisionError(f"cannot read the current version of profile {tenant.profile}")
     files = write_files(settings, tenant, int(current.group(1)))

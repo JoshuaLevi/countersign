@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from countersign.attachment import attachment_problem
+from countersign.config import Tenant
 from countersign.profiles import CREDENTIAL_ENV, profile_problem
 from countersign.provision import (
     DEFAULT_IMAGE,
@@ -27,6 +28,16 @@ from .factories import TENANT_A, TENANT_B, make_settings
 pytestmark = pytest.mark.unit
 
 SECRET = "not-a-real-key-0123456789"
+WIDTH = 32  # of a name in OpenShell's lists
+
+
+def cut(name: str) -> str:
+    return name if len(name) <= WIDTH else f"{name[:WIDTH - 3]}..."
+
+
+def unknown(what: str) -> str:
+    """OpenShell's own words for a name it does not know, drawn and wrapped as it does."""
+    return f"Error:   \u00d7 code: 'Some requested entity was not found', message: \"{what}\n  \u2502 not found\"\n"
 
 
 class FakeRunner:
@@ -50,19 +61,29 @@ class FakeRunner:
         out = ""
         match args[:2]:
             case ["profile", "list"]:
-                out = "ID  NAME\n" + "".join(f"{p}  x\n" for p in self.profiles)
+                out = "ID  NAME\n" + "".join(f"{cut(p)}  x\n" for p in self.profiles)
             case ["profile", "import"]:
                 self.profiles.add(json.loads(Path(args[args.index("--file") + 1]).read_text())["id"])
+            case ["profile", "lint"] if json.loads(Path(args[args.index("--file") + 1]).read_text())["id"] in self.profiles:
+                return subprocess.CompletedProcess(argv, 1, "", "custom provider profile already exists")
+            case ["profile", "export"] if args[2] not in self.profiles:
+                return subprocess.CompletedProcess(argv, 1, "", unknown("provider profile"))
             case ["settings", "set"] if self.settings_answer:
                 return subprocess.CompletedProcess(argv, 1, "", self.settings_answer)
             case ["profile", "export"]:
                 out = f"id: {args[2]}\nresource_version: 7\ndisplay_name: x\n"
             case ["provider", "list"]:
-                out = "NAME  TYPE\n" + "".join(f"{p}  x\n" for p in self.providers)
+                out = "NAME  TYPE\n" + "".join(f"{cut(p)}  x\n" for p in self.providers)
+            case ["provider", "get"] if args[2] not in self.providers:
+                return subprocess.CompletedProcess(argv, 1, "", unknown("provider"))
             case ["provider", "create"]:
                 self.providers.add(args[args.index("--name") + 1])
             case ["sandbox", "list"]:
-                out = "NAME  CREATED  PHASE\n" + "".join(f"{n}  now  {p}\n" for n, p in self.sandboxes.items())
+                out = "NAME  CREATED  PHASE\n" + "".join(f"{cut(n)}  now  {p}\n" for n, p in self.sandboxes.items())
+            case ["sandbox", "get"]:
+                if args[2] not in self.sandboxes:
+                    return subprocess.CompletedProcess(argv, 1, "", unknown("sandbox"))
+                out = f"Sandbox:\n\n  Id: 1\n  Name: {args[2]}\n  Phase: {self.sandboxes[args[2]]}\n  Restart policy: never\n"
             case ["sandbox", "create"]:
                 self.sandboxes[args[args.index("--name") + 1]] = "Ready"
             case ["sandbox", "delete"]:
@@ -79,9 +100,9 @@ class FakeRunner:
         return next(args for args, _ in self.calls if args[: len(command)] == list(command))
 
 
-def run_provision(runner: FakeRunner, state: Path, **options: Any) -> None:
+def run_provision(runner: FakeRunner, state: Path, tenant: Tenant = TENANT_A, **options: Any) -> None:
     cli = OpenShell(binary="openshell", runner=runner)
-    provision(cli, make_settings(state), TENANT_A, SECRET, **{"sleep": lambda _: None, **options})
+    provision(cli, make_settings(state), tenant, SECRET, **{"sleep": lambda _: None, **options})
 
 
 def test_the_starting_policy_opens_nothing_and_carries_the_guard() -> None:
@@ -139,6 +160,29 @@ def test_provision_is_safe_to_repeat(tmp_path: Path) -> None:
     # The update names the version it replaces, as the gateway requires.
     assert json.loads(Path(update[update.index("--file") + 1]).read_text())["resource_version"] == 7
     assert "provider create" not in commands and "sandbox create" not in commands
+
+
+def test_a_customer_with_a_long_name_is_no_new_one_the_second_time(tmp_path: Path) -> None:
+    """OpenShell's lists cut a name off, so this one was never found in them."""
+    bakery = Tenant(name="kettle-street-bakery-and-coffee-house", sandbox="kettle-street-bakery-and-coffee-house", title="Bakery")
+    assert min(len(name) for name in (bakery.profile, bakery.provider, bakery.sandbox)) > WIDTH
+    runner = FakeRunner()
+    run_provision(runner, tmp_path, bakery)
+    runner.calls.clear()
+    run_provision(runner, tmp_path, bakery)
+    changed = {"profile import", "provider create", "sandbox create"} & set(runner.commands())
+    assert not changed and {"profile update", "provider update"} <= set(runner.commands())
+
+
+@pytest.mark.parametrize("look", ["profile export", "provider get", "sandbox get"])
+def test_a_gateway_that_does_not_answer_does_not_make_a_known_customer_new(tmp_path: Path, look: str) -> None:
+    runner = FakeRunner()
+    run_provision(runner, tmp_path)
+    runner.calls.clear()
+    runner.fail_on = look
+    with pytest.raises(ProvisionError, match="boom"):
+        run_provision(runner, tmp_path)
+    assert not {"profile import", "provider create", "sandbox create"} & set(runner.commands())
 
 
 def test_a_new_key_on_file_replaces_the_one_the_gateway_holds(tmp_path: Path) -> None:

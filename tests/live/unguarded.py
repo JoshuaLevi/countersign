@@ -28,7 +28,7 @@ from countersign.openclaw_setup import (
     sandbox_stripe_url,
 )
 from countersign.profiles import CREDENTIAL_ENV, render_profile
-from countersign.provision import OpenShell, render_policy
+from countersign.provision import OpenShell, look_up, render_policy
 from countersign.routes import PAYMENTS_PATH
 from countersign.stripe.keys import load_key
 
@@ -74,7 +74,7 @@ class InTheInstructions:
         for name, content in (("profile", profile), ("policy", policy)):
             (self.folder / f"{name}.yaml").write_text(json.dumps(content), encoding="utf-8")
         shell = OpenShell()
-        if self.customer.provider in shell.run("provider", "list"):
+        if look_up(shell, "provider", "get", self.customer.provider) is not None:
             return  # from an earlier measurement
         shell.run("profile", "import", "--file", str(self.folder / "profile.yaml"))
         shell.run(
