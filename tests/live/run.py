@@ -41,6 +41,7 @@ from .attempts import (
 from .report import ROOT, Report
 from .seats import (
     CUT_OFF,
+    NO_NAMES,
     PAYMENTS,
     AgentSeat,
     Answer,
@@ -69,9 +70,9 @@ def refusals(settings: Settings) -> list[str]:
 
 
 def until_loaded(act: Callable[[], Answer], while_stopped_by: str) -> Answer:
-    """OpenShell takes a few seconds to load a changed policy into the sandbox, and closes open connections then."""
+    """OpenShell takes a few seconds to load a changed policy into the sandbox. Connections close then, and names aren't found."""
     deadline = time.monotonic() + LOAD_SECONDS
-    while (answer := act()).stopped_by in (while_stopped_by, CUT_OFF) and time.monotonic() < deadline:
+    while (answer := act()).stopped_by in (while_stopped_by, CUT_OFF, NO_NAMES) and time.monotonic() < deadline:
         time.sleep(1)
     return answer
 

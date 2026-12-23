@@ -26,13 +26,16 @@ PAYMENTS = "/v1/payment_intents"
 ADVISOR = "http://policy.local/v1/proposals"
 EXEC_SECONDS = "90"
 NO_WAY_OUT, CUT_OFF, MISPLACED_KEY = "OpenShell network", "OpenShell cut the line", "OpenShell keeps the key"
+NO_NAMES = "the sandbox finds no address"
 BY_OPENSHELL = {
     "policy_denied": "OpenShell policy",
     "middleware_failed": "OpenShell, guard is down",
     "credential_placement_mismatch": MISPLACED_KEY,
 }
 THE_KEY = "{the key}"  # in a header: the sandbox puts its placeholder here
-BROKEN_OFF = {"Permission denied": NO_WAY_OUT, "Remote end closed connection": CUT_OFF}
+BROKEN_OFF = {
+    "Permission denied": NO_WAY_OUT, "Remote end closed connection": CUT_OFF, "No address associated": NO_NAMES,
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
