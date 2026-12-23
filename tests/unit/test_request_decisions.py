@@ -61,7 +61,8 @@ def test_the_yes_of_somebody_else_does_not_count(world: ServiceWorld) -> None:
     world.propose()
     world.sign(phone=world.adas_phone)
     assert world.approve().code == "unknown_key"
-    world.sign(phone=world.adas_phone, tenant=ADA, sandbox=ME.sandbox)
+    hers = world.statement(tenant=ADA, sandbox=ME.sandbox)
+    world.signatures.put(world.statement().about, world.adas_phone.sign(hers.to_bytes()))
     assert world.approve().code == "wrong_request"
 
 

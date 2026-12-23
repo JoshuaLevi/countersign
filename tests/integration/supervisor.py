@@ -153,7 +153,7 @@ class Supervisor:
         request.add_header("Authorization", f"Bearer {self.stripe_key}")  # only now, outside the sandbox
         try:
             with urllib.request.urlopen(request, timeout=5) as response:
-                return Answer(response.status, json.loads(response.read()))
+                return Answer(response.status, json.loads(response.read() or b"{}"))
         except urllib.error.HTTPError as exc:
             return Answer(exc.code, json.loads(exc.read()))
 

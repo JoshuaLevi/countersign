@@ -151,7 +151,7 @@ def test_the_page_sees_the_draft_and_then_what_is_left_this_month(desk: Office) 
     desk.propose(make_charge(FILTER))
     ((approved),) = desk.office.approve_inside(TENANT_A)
     active = desk.office.view(TENANT_A)["active"]
-    assert approved.payment_id == PAYMENT_ID
+    assert approved.about == PAYMENT_ID
     assert (active["used"], active["left"], active["monthly"]) == ("USD 64.00", "USD 186.00", "USD 250.00")
     assert (active["daily"], active["expired"]) == ("USD 100.00", False)
     assert [item["total"] for item in active["charges"]] == ["USD 64.00"]
@@ -178,7 +178,7 @@ def test_a_bill_that_does_not_fit_today_goes_through_tomorrow_unless_the_owner_s
     ]
     desk.now += timedelta(days=1)
     (approved,) = desk.office.approve_inside(TENANT_A)
-    assert approved.payment_id == OTHER_PAYMENT_ID and approved.today_only
+    assert approved.about == OTHER_PAYMENT_ID and approved.today_only
 
 
 def test_a_permission_that_ran_out_before_it_was_signed_is_not_put_in_force(desk: Office) -> None:
@@ -223,7 +223,7 @@ def test_the_clerk_asks_the_gateway_only_for_charges_that_fit(desk: Office) -> N
     desk.propose(make_charge(IGNITER, payment_id=OTHER_PAYMENT_ID), chunk_id="chunk-2", program="/usr/bin/curl")
     (approved,) = desk.office.approve_inside(TENANT_A)
     assert desk.gateway.approved == [(TENANT_A.sandbox, CHUNK, TOKEN)]
-    assert (approved.chunk_id, approved.payment_id, approved.policy_version) == (CHUNK, PAYMENT_ID, 7)
+    assert (approved.chunk_id, approved.about, approved.policy_version) == (CHUNK, PAYMENT_ID, 7)
     assert desk.records()[-1][0] == "mandate_charge" and desk.records()[-1][1]["total"] == "USD 64.00"
 
 
@@ -240,7 +240,7 @@ def test_the_clerk_reads_a_charge_outside_the_limits_once_until_something_can_ha
     assert desk.payments.asked == 2
     desk.office.withdraw(TENANT_A)
     desk.in_force(daily_minor=50_000, monthly_minor=50_000)
-    assert [approved.payment_id for approved in desk.office.approve_inside(TENANT_A)] == [PAYMENT_ID]
+    assert [approved.about for approved in desk.office.approve_inside(TENANT_A)] == [PAYMENT_ID]
 
 
 def test_trouble_with_the_records_is_not_remembered_as_outside_the_limits(desk: Office) -> None:
@@ -250,7 +250,7 @@ def test_trouble_with_the_records_is_not_remembered_as_outside_the_limits(desk: 
     spend.write_text("not a record\n")
     assert desk.office.approve_inside(TENANT_A) == ()
     spend.unlink()
-    assert [approved.payment_id for approved in desk.office.approve_inside(TENANT_A)] == [PAYMENT_ID]
+    assert [approved.about for approved in desk.office.approve_inside(TENANT_A)] == [PAYMENT_ID]
 
 
 def test_after_a_refusal_the_clerk_asks_again_only_once_the_sandbox_has_changed(desk: Office) -> None:

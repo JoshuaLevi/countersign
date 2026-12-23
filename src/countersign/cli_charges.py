@@ -10,7 +10,7 @@ import argparse
 import json
 
 from countersign import wiring
-from countersign.approvals import PendingCharge, Unpayable
+from countersign.approvals import PendingCharge, Unsignable
 from countersign.charges import format_money
 from countersign.cli_common import (
     CliError,
@@ -47,7 +47,7 @@ def _show_charge(item: PendingCharge) -> None:
     print(f"    {charge.description}")
 
 
-def _show_refused(item: Unpayable) -> None:
+def _show_refused(item: Unsignable) -> None:
     print(f"  chunk {item.proposal.chunk_id}: REFUSED, {item.reason}")
 
 

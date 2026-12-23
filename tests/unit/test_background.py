@@ -30,7 +30,7 @@ class Routes:
     def close_route(self, tenant: Any, approved: Approved) -> str:
         if self.problem:
             raise ApprovalError(self.problem)
-        self.closed.append((tenant.name, approved.payment_id))
+        self.closed.append((tenant.name, approved.about))
         return "used"
 
 
@@ -54,7 +54,7 @@ def test_the_clerk_uses_the_permission_and_closes_each_route(tmp_path: Path) -> 
     desk.propose(make_charge(FILTER))
     closed: list[tuple[str, str]] = []
     said: list[str] = []
-    clerk = Clerk(desk.office, desk.settings.tenants, lambda t, a: closed.append((t.name, a.payment_id)), said.append)
+    clerk = Clerk(desk.office, desk.settings.tenants, lambda t, a: closed.append((t.name, a.about)), said.append)
     clerk.round()
     clerk.round()
     assert closed == [(TENANT_A.name, PAYMENT_ID)]
@@ -112,7 +112,7 @@ def test_a_route_left_open_by_a_stopped_page_is_found_again(tmp_path: Path) -> N
     rules = {**desk.policies.policy[RULES], "charge_f8hxJH": charge_rule()}
     desk.policies.policy = {**desk.policies.policy, RULES: rules}
     (found,) = leftover_routes(desk.settings, desk.policies, (TENANT_A.sandbox,))
-    assert (found.sandbox, found.rule_name, found.payment_id) == (TENANT_A.sandbox, "charge_f8hxJH", PAYMENT_ID)
+    assert (found.sandbox, found.rule_name, found.about) == (TENANT_A.sandbox, "charge_f8hxJH", PAYMENT_ID)
 
 
 class Open:

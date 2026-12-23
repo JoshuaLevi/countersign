@@ -48,7 +48,7 @@ class Page(Office):
                 deliver=lambda tenant, visit, text: self.delivered.append((visit, text)),
                 ledger=Ledger(self.ledger_path), clock=self.clock,
             ),
-            close_route=lambda tenant, approved: self.closed.append((tenant.name, approved.payment_id)),
+            close_route=lambda tenant, approved: self.closed.append((tenant.name, approved.about)),
         )
 
     def visited(self, line: Mapping[str, Any]) -> None:

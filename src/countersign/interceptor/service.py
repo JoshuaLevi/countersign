@@ -17,7 +17,7 @@ import grpc
 from google.protobuf import json_format
 
 from countersign import protos
-from countersign.decisions import Authority
+from countersign.decisions import Grounds
 from countersign.grpc_server import new_server
 from countersign.interceptor.dispatch import BINDINGS, evaluate
 from countersign.ledger import Ledger
@@ -86,7 +86,7 @@ def _payload(request: Any, phase: str | None) -> dict[str, Any]:
 class PayerSignatureInterceptor(protos.interceptor_grpc.GatewayInterceptorServicer):
     def __init__(
         self,
-        authority: Authority,
+        authority: Grounds,
         ledger: Ledger,
         version: str,
         trace: Callable[[str, str, Mapping[str, Any]], None] | None = None,
@@ -164,7 +164,7 @@ class PayerSignatureInterceptor(protos.interceptor_grpc.GatewayInterceptorServic
 
 def serve(
     listen: str,
-    authority: Authority,
+    authority: Grounds,
     ledger: Ledger,
     version: str,
     trace: Callable[[str, str, Mapping[str, Any]], None] | None = None,

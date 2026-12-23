@@ -34,7 +34,7 @@ START_ERRORS = (
 def _service(settings: Settings, gateway: GatewayClient) -> GuardService:
     return GuardService(
         settings,
-        wiring.charge_guard(settings),
+        wiring.judge(settings),
         GatewayScope(settings, gateway),
         TokenCheck(load_trust(settings.state_dir), settings.guard.name),
         Ledger(settings.state_dir / LEDGER_NAME),

@@ -158,7 +158,7 @@ class Street(Desk):
         return done.returncode, json.loads(done.stdout)
 
     def says_yes(self) -> str:
-        return self.yes().payment_id
+        return self.yes().about
 
     def says_no(self, reason: str) -> None:
         self.service.reject(TENANT_A, self.waiting().proposal.chunk_id, reason)

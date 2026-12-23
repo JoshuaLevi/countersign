@@ -69,10 +69,10 @@ class RouteCloser:
         try:
             outcome = self.service.close_route(tenant, approved)
         except ApprovalError as exc:
-            self.report(f"route for {approved.payment_id} is STILL OPEN: {exc}")
+            self.report(f"route for {approved.about} is STILL OPEN: {exc}")
         else:
             self.look_again()
-            self.report(f"route for {approved.payment_id} closed ({outcome})")
+            self.report(f"route for {approved.about} closed ({outcome})")
         finally:
             self._busy.discard(_place(approved))
 
@@ -139,7 +139,7 @@ class Clerk:
             trouble = ""
             try:
                 for approved in self.office.approve_inside(tenant):
-                    self.report(f"{approved.payment_id} approved inside the standing permission of {tenant.title}")
+                    self.report(f"{approved.about} approved inside the standing permission of {tenant.title}")
                     self.close(tenant, approved)
             except Exception as exc:  # noqa: BLE001 - one customer's trouble must not stop the others
                 trouble = str(exc)

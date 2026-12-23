@@ -9,18 +9,20 @@ from __future__ import annotations
 
 from functools import partial
 
-from countersign.approvals import ApprovalService
+from countersign.approvals import ApprovalService, Counter
 from countersign.boundary import PolicyReader, Prover
 from countersign.cards import CardStore
 from countersign.config import Settings, Tenant
-from countersign.decisions import Authority
+from countersign.decisions import Authority, Grounds
 from countersign.drafts import Drafts
 from countersign.enrolment import Devices
 from countersign.evidence import Evidence, charge_evidence
 from countersign.gateway import GatewayClient
 from countersign.guard import log as guard_log
 from countersign.guard.judge import ChargeGuard
+from countersign.guard.request_judge import RequestGuard
 from countersign.guard.service import LEDGER_NAME as GUARD_LEDGER_NAME
+from countersign.guard.service import Judge
 from countersign.history import CardHistory
 from countersign.ledger import Ledger
 from countersign.mandate_decisions import MandateGate
@@ -28,6 +30,9 @@ from countersign.mandate_office import MandateOffice
 from countersign.moments import now_utc
 from countersign.openclaw_setup import SetupError, add_message, workspace_in_use
 from countersign.questions import Deliver, QuestionDesk, QuestionError
+from countersign.request_approvals import RequestApprovals
+from countersign.request_decisions import RequestAuthority
+from countersign.request_statements import RequestStatement
 from countersign.scope import GatewayScope
 from countersign.spend import SPEND_LEDGER_NAME, SpendBook
 from countersign.standing import Standing
@@ -39,6 +44,7 @@ from countersign.storage import (
     RefusalStore,
     SignatureStore,
     StorageError,
+    UsedStore,
 )
 from countersign.stripe.client import StripeClient
 from countersign.stripe.keys import load_key
@@ -94,7 +100,24 @@ def mandate_gate(settings: Settings) -> MandateGate:
     return MandateGate(settings, standing(settings), PolicyReader(), Prover())
 
 
-def authority(settings: Settings, gateway: GatewayClient) -> Authority:
+def used(settings: Settings) -> UsedStore:
+    return UsedStore(settings.state_dir / "used")
+
+
+def request_evidence(settings: Settings) -> Evidence[RequestStatement]:
+    return Evidence(payer_keys(settings), signatures(settings), now_utc, RequestStatement.from_bytes, "request")
+
+
+def authority(settings: Settings, gateway: GatewayClient) -> Grounds:
+    """What the interceptor consults: about charges, or about requests at the service in the settings."""
+    if settings.service:
+        return RequestAuthority(
+            settings=settings,
+            chunks=gateway,
+            scope=GatewayScope(settings, gateway),
+            evidence=request_evidence(settings),
+            used=used(settings),
+        )
     return Authority(
         settings=settings,
         evidence=evidence(settings),
@@ -105,7 +128,10 @@ def authority(settings: Settings, gateway: GatewayClient) -> Authority:
     )
 
 
-def charge_guard(settings: Settings) -> ChargeGuard:
+def judge(settings: Settings) -> Judge:
+    """What the guard asks about each request to Stripe, or to the service in the settings."""
+    if settings.service:
+        return RequestGuard(settings, request_evidence(settings), used(settings))
     return ChargeGuard(drafts(settings), evidence(settings), standing(settings))
 
 
@@ -123,19 +149,37 @@ def roster(settings: Settings, gateway: GatewayClient) -> GatewayScope:
     return GatewayScope(settings, gateway)
 
 
-def approvals(settings: Settings, gateway: GatewayClient, stripe: Stripe | None = None) -> ApprovalService:
-    return ApprovalService(
+def counter(settings: Settings, gateway: GatewayClient) -> Counter:
+    return Counter(
         settings=settings,
         gateway=gateway,
-        drafts=drafts(settings, stripe),
         keys=payer_keys(settings),
         signatures=signatures(settings),
-        refusals=refusals(settings),
         ledger=payer_ledger(settings),
         sandboxes_of=roster(settings, gateway).sandboxes_of,
         clock=now_utc,
+    )
+
+
+def approvals(settings: Settings, gateway: GatewayClient, stripe: Stripe | None = None) -> ApprovalService:
+    return ApprovalService(
+        counter(settings, gateway),
+        drafts=drafts(settings, stripe),
+        refusals=refusals(settings),
         let_through=partial(guard_log.let_through, settings.state_dir / GUARD_LEDGER_NAME),
     )
+
+
+def request_approvals(settings: Settings, gateway: GatewayClient) -> RequestApprovals:
+    log = settings.state_dir / GUARD_LEDGER_NAME
+    return RequestApprovals(
+        counter(settings, gateway), let_through=partial(guard_log.request_let_through, log, settings.processor)
+    )
+
+
+def desk(settings: Settings, gateway: GatewayClient) -> ApprovalService | RequestApprovals:
+    """Where the terminal signs or refuses what waits."""
+    return request_approvals(settings, gateway) if settings.service else approvals(settings, gateway)
 
 
 def _to_the_agent(settings: Settings) -> Deliver:

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from countersign.approvals import PendingCharge, Unpayable
+from countersign.approvals import PendingCharge, Unsignable
 from countersign.config import Tenant
 from countersign.ledger import Ledger
 from countersign.moments import format_time
@@ -24,7 +24,7 @@ from countersign.storage import Question, QuestionStore, StorageError
 MOST_QUESTIONS = 3
 FROM_OWNER = "Question from the owner, on their phone: "
 
-Pending = Callable[[Tenant], tuple[Sequence[PendingCharge], Sequence[Unpayable]]]
+Pending = Callable[[Tenant], tuple[Sequence[PendingCharge], Sequence[Unsignable]]]
 Deliver = Callable[[Tenant, str, str], None]  # (customer, visit, message)
 
 

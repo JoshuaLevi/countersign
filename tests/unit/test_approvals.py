@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from countersign.approvals import ApprovalError, ApprovalService, Approved, PendingCharge
+from countersign.approvals import ApprovalError, ApprovalService, Approved, Counter, PendingCharge
 from countersign.gateway import GatewayError
 from countersign.ledger import Ledger, verify
 from countersign.signing import SoftwareSigner, b64url_decode, payer_key_from_jwk
@@ -47,11 +47,13 @@ class Desk(World):
         self.ledger_path = state / "ledger-payer.jsonl"
         self.waits: list[float] = []
         self.let_through = ""  # when the guard last let the charge out, as its log says
-        self.service = ApprovalService(
-            settings=self.settings, gateway=self.gateway, drafts=self.drafts, keys=self.keys,
-            signatures=self.signatures, ledger=Ledger(self.ledger_path), sandboxes_of=self.sandboxes_of,
-            clock=self.clock, sleep=self.pause, let_through=lambda _: self.let_through, refusals=self.refusals,
+        counter = Counter(
+            settings=self.settings, gateway=self.gateway, keys=self.keys, signatures=self.signatures,
+            ledger=Ledger(self.ledger_path), sandboxes_of=self.sandboxes_of, clock=self.clock, sleep=self.pause,
         )  # fmt: skip
+        self.service = ApprovalService(
+            counter, drafts=self.drafts, refusals=self.refusals, let_through=lambda _: self.let_through
+        )
 
     def pause(self, seconds: float) -> None:
         self.waits.append(seconds)
@@ -147,7 +149,7 @@ def test_only_an_enrolled_device_of_this_customer_can_sign(desk: Desk) -> None:
     signed = desk.phone_a.sign(desk.waiting().statement.to_bytes())
     both = payer_key_from_jwk(desk.phone_a.public_jwk(), label="same phone", enrolled_at="t")
     desk.keys.enroll(TENANT_B.name, both)
-    with pytest.raises(ApprovalError, match="another customer"):
+    with pytest.raises(ApprovalError, match="someone else"):
         desk.service.submit(TENANT_B, signed)
     assert desk.gateway.approved == [] and desk.signatures.get(PAYMENT_ID) is None
 

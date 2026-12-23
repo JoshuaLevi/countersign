@@ -104,13 +104,17 @@ class UsedStore:
 
     def use(self, statement: bytes) -> bool:
         """True for the first who asks and never again, also when two ask at the same moment."""
+        problem = "cannot write down that a signature was used"
         try:
             self._directory.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise StorageError(f"{problem}: {exc}") from exc
+        try:
             os.close(os.open(self._file(statement), os.O_CREAT | os.O_EXCL | os.O_WRONLY, FILE_MODE))
         except FileExistsError:
             return False
         except OSError as exc:
-            raise StorageError(f"cannot write down that a signature was used: {exc}") from exc
+            raise StorageError(f"{problem}: {exc}") from exc
         return True
 
 

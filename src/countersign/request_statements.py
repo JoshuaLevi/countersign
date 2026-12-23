@@ -43,14 +43,14 @@ class RequestStatement:
         check_times(self.issued_at, self.expires_at)
 
     @staticmethod
-    def name_of(route: RouteGrant) -> str:
-        """One name for one exact request."""
-        return f"req_{digest_of(route.to_dict())}"
+    def name_of(tenant: str, route: RouteGrant) -> str:
+        """One name for one exact request of one person's agent. Two people can be asked the same thing."""
+        return f"req_{digest_of({'tenant': tenant, 'route': route.to_dict()})}"
 
     @property
     def about(self) -> str:
         """What the signature is filed under."""
-        return self.name_of(self.route)
+        return self.name_of(self.tenant, self.route)
 
     def to_dict(self) -> dict[str, Any]:
         return {

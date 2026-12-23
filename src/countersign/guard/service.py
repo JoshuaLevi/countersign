@@ -22,7 +22,6 @@ from countersign.config import Settings, Tenant
 from countersign.grpc_server import new_server
 from countersign.guard.auth import GATEWAY, SUPERVISOR, Caller, NotTrusted, TokenCheck
 from countersign.guard.certs import Certificates
-from countersign.guard.judge import ChargeGuard
 from countersign.guard.requests import Asked, Forward
 from countersign.ledger import Ledger
 from countersign.scope import ScopeError, Seat
@@ -42,6 +41,12 @@ class Roster(Protocol):
     """The gateway's record of its sandboxes."""
 
     def seat(self, sandbox_id: str) -> Seat: ...
+
+
+class Judge(Protocol):
+    """Says what goes out instead of a request, or raises ``Refused``: for charges, or for another service."""
+
+    def judge(self, tenant: Tenant, sandbox: str, asked: Asked) -> Forward: ...
 
 
 @dataclass(frozen=True)
@@ -112,7 +117,7 @@ def _next(events: Iterator[Any], wanted: str) -> Any:
 
 class GuardService(protos.middleware_grpc.SupervisorMiddlewareServicer, protos.middleware_grpc.HttpHooksServicer):
     def __init__(
-        self, settings: Settings, guard: ChargeGuard, roster: Roster, tokens: TokenCheck,
+        self, settings: Settings, guard: Judge, roster: Roster, tokens: TokenCheck,
         ledger: Ledger, version: str,
     ) -> None:  # fmt: skip
         self._settings = settings
@@ -162,7 +167,7 @@ class GuardService(protos.middleware_grpc.SupervisorMiddlewareServicer, protos.m
             yield _read_the_body()
             whole = _next(events, "whole_body")
             if whole.trailers:
-                raise Refused("trailers_not_allowed", "a request to Stripe has no trailers")
+                raise Refused("trailers_not_allowed", f"a request to {self._settings.place} has no trailers")
             headers = tuple((header.name.lower(), header.value) for header in first.request.headers)
             asked = Asked(target.method, target.path, target.query, headers, whole.data)
             forward = self._guard.judge(tenant, seat.name, asked)

@@ -53,7 +53,7 @@ def decide_request(authority: RequestAuthority, sandbox: str, chunk_id: str, rev
         return outside_scope(settings, "rule")
     title, says = request.tenant.title, words_for(settings, request.route)
     try:
-        yes = authority.evidence.signed(request.tenant, RequestStatement.name_of(request.route))
+        yes = authority.evidence.signed(request.tenant, RequestStatement.name_of(request.tenant.name, request.route))
     except Refused as refused:
         if refused.code != UNSIGNED:
             raise
