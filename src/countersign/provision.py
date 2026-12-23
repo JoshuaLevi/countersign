@@ -25,8 +25,9 @@ from countersign.profiles import CREDENTIAL_ENV, render_profile
 # Has the python3 that the agent's helper needs; OpenShell matches the resolved path.
 DEFAULT_IMAGE = "docker.io/library/python:3.13-slim-bookworm"
 PROPOSALS_SETTING = "agent_policy_proposals_enabled"
-READY_PHASE = "Ready"
+READY_PHASE, STARTING_PHASE = "Ready", "Provisioning"
 READY_TIMEOUT_SECONDS = 180
+SETTLE_TIMEOUT_SECONDS = 60
 READY_POLL_SECONDS = 2.0
 ASKING_TRIES = 30  # a running sandbox looks for changed settings about every ten seconds
 # Inside a sandbox: 200 when its agent may propose a rule, 404 when it may not.
@@ -145,13 +146,30 @@ def sandbox_phase(cli: OpenShell, name: str) -> str | None:
     return found.group(1) if found else None
 
 
-def _wait_ready(cli: OpenShell, name: str, sleep: Callable[[float], None]) -> None:
-    deadline = time.monotonic() + READY_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
-        if sandbox_phase(cli, name) == READY_PHASE:
-            return
+def _until(done: Callable[[], bool], seconds: float, sleep: Callable[[float], None]) -> bool:
+    deadline = time.monotonic() + seconds
+    while not done():
+        if time.monotonic() >= deadline:
+            return False
         sleep(READY_POLL_SECONDS)
-    raise ProvisionError(f"sandbox {name} did not become {READY_PHASE}")
+    return True
+
+
+def _wait_ready(cli: OpenShell, name: str, sleep: Callable[[float], None]) -> None:
+    if not _until(lambda: sandbox_phase(cli, name) == READY_PHASE, READY_TIMEOUT_SECONDS, sleep):
+        raise ProvisionError(f"sandbox {name} did not become {READY_PHASE}")
+
+
+def remove_sandbox(cli: OpenShell, name: str, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Delete a sandbox, and wait until OpenShell has let go of its name.
+
+    A gateway that was just restarted is starting its sandboxes again. OpenShell 0.1.12 never finishes the
+    deletion of one that is not up yet: until the next restart its name stays taken, and nothing works in it.
+    """
+    _until(lambda: sandbox_phase(cli, name) != STARTING_PHASE, SETTLE_TIMEOUT_SECONDS, sleep)
+    cli.run("sandbox", "delete", name)
+    if not _until(lambda: look_up(cli, "sandbox", "get", name) is None, SETTLE_TIMEOUT_SECONDS, sleep):
+        raise ProvisionError(f"OpenShell does not let go of sandbox {name}: run scripts/gateway-ctl.sh restart, and try again")
 
 
 def provision(

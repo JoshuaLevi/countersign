@@ -18,7 +18,7 @@ from countersign.cards import CardStore
 from countersign.config import Processor
 from countersign.files import write_json
 from countersign.openclaw_setup import SetupError
-from countersign.provision import Files, OpenShell
+from countersign.provision import Files, OpenShell, ProvisionError
 from countersign.stripe.keys import save_key
 
 from .factories import CARD_A, TENANT_A, make_settings
@@ -149,10 +149,17 @@ def test_a_sandbox_made_for_other_settings_is_replaced(
     monkeypatch.setattr(cli_openclaw, "gateway_client", lambda: None)
     monkeypatch.setattr(cli_openclaw.wiring, "roster", lambda *_: SimpleNamespace(sandboxes_of=lambda _: tuple(policies)))
     monkeypatch.setattr(cli_openclaw, "PolicyReader", lambda: SimpleNamespace(effective_policy=policies.__getitem__))
-    removed: list[tuple[str, ...]] = []
-    monkeypatch.setattr(OpenShell, "run", lambda self, *args, **_: removed.append(args) or "")
+    asked: list[tuple[str, ...]] = []
+
+    def answer(_: OpenShell, *args: str, **__: Any) -> str:
+        asked.append(args)
+        if args[1] == "get" and ("sandbox", "delete", args[2]) in asked:
+            raise ProvisionError("Some requested entity was not found")
+        return "  Phase: Ready\n"
+
+    monkeypatch.setattr(OpenShell, "run", answer)
     assert run("openclaw-setup", HOME, *spaces(host)) == 0
-    assert removed == [("sandbox", "delete", "oc-old")]
+    assert [args for args in asked if args[1] == "delete"] == [("sandbox", "delete", "oc-old")]
     assert "oc-old" in capsys.readouterr().out
 
 

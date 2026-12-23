@@ -17,6 +17,7 @@ from countersign.provision import (
     OpenShell,
     ProvisionError,
     provision,
+    remove_sandbox,
     render_policy,
     sandbox_phase,
     teardown,
@@ -51,6 +52,7 @@ class FakeRunner:
         self.fail_on: str | None = None
         self.settings_answer = ""
         self.may_ask = ["200"]  # what a sandbox answers when its agent looks whether it may ask; the last one stays
+        self.starting = 0  # so many more looks until a sandbox is up again after a restart of the gateway
 
     def __call__(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         args = argv[1:]
@@ -83,9 +85,14 @@ class FakeRunner:
             case ["sandbox", "get"]:
                 if args[2] not in self.sandboxes:
                     return subprocess.CompletedProcess(argv, 1, "", unknown("sandbox"))
+                if self.sandboxes[args[2]] == "Provisioning":
+                    self.starting -= 1
+                    self.sandboxes[args[2]] = "Provisioning" if self.starting else "Ready"
                 out = f"Sandbox:\n\n  Id: 1\n  Name: {args[2]}\n  Phase: {self.sandboxes[args[2]]}\n  Restart policy: never\n"
             case ["sandbox", "create"]:
                 self.sandboxes[args[args.index("--name") + 1]] = "Ready"
+            case ["sandbox", "delete"] if self.sandboxes.get(args[2]) == "Provisioning":
+                self.sandboxes[args[2]] = "Deleting"  # and it stays that way, as with OpenShell 0.1.12
             case ["sandbox", "delete"]:
                 self.sandboxes.pop(args[2], None)
             case ["sandbox", "exec"]:
@@ -263,6 +270,20 @@ def test_phase_lookup_and_teardown(tmp_path: Path) -> None:
     assert sandbox_phase(cli, TENANT_A.sandbox) == "Ready"
     teardown(cli, TENANT_A)
     assert sandbox_phase(cli, TENANT_A.sandbox) is None
+
+
+def test_a_sandbox_that_is_starting_again_is_removed_once_it_is_up() -> None:
+    runner, waited = FakeRunner(), []
+    runner.sandboxes, runner.starting = {"oc-1": "Provisioning"}, 3
+    remove_sandbox(OpenShell(binary="openshell", runner=runner), "oc-1", waited.append)
+    assert runner.sandboxes == {} and len(waited) == 2
+
+
+def test_a_sandbox_that_openshell_does_not_let_go_of_is_reported_with_the_cure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("countersign.provision.SETTLE_TIMEOUT_SECONDS", 0)
+    stuck = OpenShell(binary="openshell", runner=lambda argv, **_: subprocess.CompletedProcess(argv, 0, "  Phase: Deleting\n", ""))
+    with pytest.raises(ProvisionError, match="oc-1.*gateway-ctl.sh restart"):
+        remove_sandbox(stuck, "oc-1", lambda _: None)
 
 
 def test_missing_binary_is_reported() -> None:

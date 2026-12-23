@@ -39,7 +39,13 @@ from countersign.openclaw_setup import (
     sandbox_stripe_url,
     workspace_in_use,
 )
-from countersign.provision import DEFAULT_IMAGE, OpenShell, enable_proposals, register_customer
+from countersign.provision import (
+    DEFAULT_IMAGE,
+    OpenShell,
+    enable_proposals,
+    register_customer,
+    remove_sandbox,
+)
 from countersign.rounds import memory_of
 from countersign.stripe.keys import load_key
 
@@ -71,7 +77,7 @@ def _drop_outdated(cli: OpenShell, settings: Settings, tenant: Tenant) -> None:
         if name.startswith(OPENCLAW_SANDBOX) and attachment_problem(
             PolicyReader().effective_policy(name), settings, tenant
         ):
-            cli.run("sandbox", "delete", name)
+            remove_sandbox(cli, name)
             print(f"sandbox:   {name} was made for other settings; OpenClaw makes a new one")
 
 
