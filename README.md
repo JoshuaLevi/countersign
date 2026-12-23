@@ -74,7 +74,7 @@ At Stripe, preparing a charge and making it are two different addresses:
 `POST /v1/payment_intents` and `POST /v1/payment_intents/pi_…/confirm`. OpenShell can tell those
 apart, so the sandbox may do the first and not the second.
 
-![How it fits together. The OpenClaw agent works in an OpenShell sandbox and holds only a placeholder of the Stripe key. Every request it sends to Stripe passes the guard, a supervisor middleware. Every change to the rules passes the gateway interceptor: a signature from the owner's phone opens one route for one bill, and the office's own approval is refused](docs/img/how.png)
+![How it fits together. The commands of the OpenClaw agent run in an OpenShell sandbox, with only a placeholder of the Stripe key. Every request to Stripe passes the guard, a supervisor middleware. Every change to the rules passes the gateway interceptor: a signature from the customer's phone opens one route for one bill, and the office's own approval is refused](docs/img/how.png)
 
 <details>
 <summary>One bill over the limit, step by step</summary>
