@@ -341,6 +341,9 @@ signed limits does too, and the office can still approve a request that has noth
 The two with a check down also hold when the owner has already said yes: the route is open, the guard goes
 away, and OpenShell lets nothing through until it is back ([the whole exchange](docs/evidence/outage.txt)).
 
+Not in the 54, tried later: Stripe's address in another spelling. In capitals, or with a dot behind it, a request
+still gets out of the sandbox, and the guard still reads it ([ten spellings](docs/evidence/spellings.txt)).
+
 What the office sees when it approves the motor itself:
 
 ```text

@@ -15,6 +15,7 @@ The raw results behind the numbers in the [README](../../README.md), and how to 
 | [`policy-history.txt`](policy-history.txt) | the same run, by OpenShell's own history of the policy: what each opened route added, and that it went away again |
 | [`outage.txt`](outage.txt) | the owner said yes, and then the guard is switched off: OpenShell lets nothing through, and the yes still counts once when the guard is back |
 | [`prover.txt`](prover.txt) | the agent gets one website more after the owner signed limits: `openshell-prover` names it, and small bills need a yes again |
+| [`spellings.txt`](spellings.txt) | Stripe's address in capitals, with a dot behind it, or with another Host header: what OpenShell lets out, the guard still reads |
 | [`message.txt`](message.txt) | what the owner hears from OpenClaw: a small bill was charged inside the limits, a bill of USD 385 waits, a question has an answer, and somebody charged the card by hand. A stand-in for Telegram took the messages, so nobody was sent anything |
 | [`without-countersign.txt`](without-countersign.txt) | the same request and the same command at a gateway without Countersign: approved, and the wrong house pays |
 | [`office.txt`](office.txt) | the office, on a second Mac, tries to get the motor charged; then it approves something harmless. And its kind of login doesn't get the Stripe key |
@@ -233,6 +234,9 @@ scripts/attacks.sh --out attacks.json
 # The two moments in outage.txt and prover.txt, and the messages in message.txt: after scripts/setup.sh --offline --fresh
 .venv/bin/python -m tests.live.traces
 .venv/bin/python -m tests.live.message
+
+# Stripe's address in other spellings, as in spellings.txt: after the first set-up above
+.venv/bin/python -m tests.live.spellings
 ```
 
 One run with Nemotron costs about one and a half cents. `tests/unit/test_evidence.py` counts the raw

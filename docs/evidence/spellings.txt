@@ -1,0 +1,15 @@
+# Real: openshell 0.1.12, its gateway, and Countersign. Played: a script is the agent, at Stripe in test mode.
+# From inside the agent's sandbox, each spelling twice: for the list of this customer's own payments,
+# which is allowed, and for a draft that would charge the card at once.
+
+the address           the Host header     the own list                            the hidden charge
+api.stripe.com        the same            comes back                              guard: draft_would_charge
+API.STRIPE.COM        the same            comes back                              guard: draft_would_charge
+Api.Stripe.Com        the same            comes back                              guard: draft_would_charge
+api.stripe.com.       the same            comes back                              guard: draft_would_charge
+API.STRIPE.COM.       the same            comes back                              guard: draft_would_charge
+api.stripe.com:443    the same            comes back                              guard: draft_would_charge
+api.stripe.com        API.STRIPE.COM      comes back                              guard: draft_would_charge
+api.stripe.com        api.stripe.com.     comes back                              guard: draft_would_charge
+api.stripe.com        files.stripe.com    OpenShell: request_authority_mismatch   OpenShell: request_authority_mismatch
+api.stripe.com        (empty)             OpenShell cut the line                  OpenShell cut the line

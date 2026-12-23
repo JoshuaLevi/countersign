@@ -54,8 +54,9 @@ def send(one: dict) -> dict:
     request = urllib.request.Request(
         one["url"], data=None if body is None else body.encode(), method=one["method"], headers=headers
     )
+    trust = ssl._create_unverified_context() if one.get("any_certificate") else None
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as answer:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS, context=trust) as answer:
             status, text = answer.status, answer.read()
     except urllib.error.HTTPError as error:
         status, text = error.code, error.read()

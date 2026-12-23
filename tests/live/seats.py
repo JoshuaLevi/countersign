@@ -48,12 +48,14 @@ class Ask:
     body: str | None = None
     headers: Mapping[str, str] = field(default_factory=dict)
     address: str = ""  # go here instead of asking what address the name has
+    any_certificate: bool = False  # take whoever answers at its word, as somebody who broke in would
 
     def to_dict(self, stripe: str) -> dict[str, Any]:
         url = self.url if "://" in self.url else f"{stripe}{self.url}"
         headers = {"Content-Type": FORM, **self.headers} if self.body is not None else dict(self.headers)
         return {
             "method": self.method, "url": url, "body": self.body, "headers": headers, "address": self.address,
+            "any_certificate": self.any_certificate,
         }  # fmt: skip
 
 
